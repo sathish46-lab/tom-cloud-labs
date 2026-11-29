@@ -31,6 +31,10 @@
 .env
 .env.*
 !/.env.sample
+!/.env.dev.sample
+!/.env.prod.sample
+!/ci/
+!/scripts/
 .DS_Store
 Thumbs.db
 

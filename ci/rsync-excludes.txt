@@ -1,0 +1,9 @@
+.env
+env.json
+*.log
+node_modules
+vendor
+/backups
+/storage
+/labs-control-panel/config.json
+/labs-control-panel/service-credentials.json

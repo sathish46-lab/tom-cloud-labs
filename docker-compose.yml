@@ -3,8 +3,9 @@ services:
   # vps — app + SSH + WireGuard (ONLY container with WG port open)
   # ===========================================================================
   vps:
-    image: dev_lab:latest
-    container_name: ${VPS_CONTAINER:-vps}
+    build: .
+    image: ${VPS_IMAGE:?Set VPS_IMAGE in .env}
+    container_name: ${VPS_CONTAINER:?Set VPS_CONTAINER in .env}
     cap_add:
       - NET_ADMIN
       - SYS_ADMIN
@@ -31,6 +32,14 @@ services:
       - SMTP_FROM=${SMTP_FROM:-contact@tomweb.in}
       - DOCKER_HOST=unix:///var/docker.sock
       - WIREGUARD_MODE=${WIREGUARD_MODE:-docker}
+      - WG_TUNNEL_PREFIX=${WG_TUNNEL_PREFIX:?Set WG_TUNNEL_PREFIX in .env}
+      - WG_PUBLIC_PORT=${WG_PORT:-51820}
+      - WG_ENDPOINT_HOST=${WG_ENDPOINT_HOST:-}
+      - DOCKER_IP_PREFIX=${DOCKER_IP_PREFIX:-10.20.128.}
+      - REDIS_INTERNAL_PASS=${REDIS_INTERNAL_PASS:?Set REDIS_INTERNAL_PASS in .env}
+      - PUBLISH_IP=${PUBLISH_IP:-127.0.0.1}
+      - FRONTEND_NET=${FRONTEND_NET:?Set FRONTEND_NET in .env}
+      - DOCKER_IP_PREFIX=${DOCKER_IP_PREFIX:?Set DOCKER_IP_PREFIX in .env}
       - RABBITMQ_USER=${RABBITMQ_USER:-admin}
       - RABBITMQ_PASS=${RABBITMQ_PASS:?Set RABBITMQ_PASS in .env file}
       - MONGO_USER=${MONGO_USER:-admin}
@@ -73,9 +82,9 @@ services:
       - ./init-services.sh:/usr/local/bin/init-services.sh
       - /var/run/docker.sock:/var/docker.sock
       - ./opt/labs-control-panel:/opt/labs-control-panel
-      - devlab-wireguard-conf:/etc/wireguard
-      - traefik-conf-data:/etc/traefik
-      - devlab-storage:/var/tomlabs/storage
+      - wireguard_conf:/etc/wireguard
+      - traefik_conf:/etc/traefik
+      - storage:/var/tomlabs/storage
     depends_on:
       prodmongo:
         condition: service_healthy
@@ -98,13 +107,12 @@ services:
       prod_internal:
         ipv4_address: 10.20.209.20
     ports:
-      - "${HTTP_PORT:-9080}:80"
-      - "${HTTPS_PORT:-9443}:443"
-      - "127.0.0.1:${MQS_PORT:-9081}:8081"
-      - "127.0.0.1:${MQS_MGMT_PORT:-9082}:8082"
-      - "${WG_PORT:-51821}:51820/udp"
-      - "51822:51820/udp"
-      - "${SSH_PORT:-2222}:22"
+      - "${PUBLISH_IP:-127.0.0.1}:${HTTP_PORT:-9080}:80"
+      - "${PUBLISH_IP:-127.0.0.1}:${HTTPS_PORT:-9443}:443"
+      - "${PUBLISH_IP:-127.0.0.1}:${MQS_PORT:-9081}:8081"
+      - "${PUBLISH_IP:-127.0.0.1}:${MQS_MGMT_PORT:-9082}:8082"
+      - "${WG_BIND:-0.0.0.0}:${WG_PORT:-51820}:51820/udp"
+      - "${PUBLISH_IP:-127.0.0.1}:${SSH_PORT:-2222}:22"
     stop_signal: SIGRTMIN+3
 
   # ===========================================================================
@@ -117,7 +125,7 @@ services:
     environment:
       REDIS_PASS: ${REDIS_PASS:?Set REDIS_PASS in .env}
     volumes:
-      - devlab-redis:/data
+      - platform_redis:/data
     networks:
       prod_internal:
         ipv4_address: 10.20.209.11
@@ -142,7 +150,7 @@ services:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: ${PRODMONGO_ROOT_PASS:?Set PRODMONGO_ROOT_PASS in .env}
     volumes:
-      - devlab-mongo:/data/db
+      - platform_mongo:/data/db
     networks:
       prod_internal:
         ipv4_address: 10.20.209.10
@@ -168,7 +176,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:-tomcloud}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
     volumes:
-      - mysql-service-data:/var/lib/mysql
+      - mysql_service:/var/lib/mysql
     networks:
       tomweb_services:
         ipv4_address: 10.20.208.16
@@ -186,7 +194,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-tomcloud}
     volumes:
-      - postgres-service-data:/var/lib/postgresql/data
+      - postgres_service:/var/lib/postgresql/data
     networks:
       tomweb_services:
         ipv4_address: 10.20.208.17
@@ -203,7 +211,7 @@ services:
     container_name: redis.tomweb.in
     command: redis-server --save "" --appendonly no
     volumes:
-      - redis-service-data:/data
+      - redis_service:/data
     networks:
       tomweb_services:
         ipv4_address: 10.20.208.18
@@ -237,7 +245,7 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-admin}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}
     volumes:
-      - mongo-service-data:/data/db
+      - mongo_service:/data/db
     networks:
       tomweb_services:
         ipv4_address: 10.20.208.20
@@ -320,7 +328,7 @@ services:
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Set MARIADB_ROOT_PASSWORD in .env file}
     volumes:
-      - mariadb-service-data:/var/lib/mysql
+      - mariadb_service:/var/lib/mysql
     networks:
       tomweb_services:
         ipv4_address: 10.20.208.26
@@ -340,7 +348,7 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:?Set RABBITMQ_PASS in .env}
     volumes:
-      - rabbitmq-service-data:/var/lib/rabbitmq
+      - rabbitmq_service:/var/lib/rabbitmq
     networks:
       tomweb_services:
         ipv4_address: 10.20.208.24
@@ -365,7 +373,7 @@ services:
     environment:
       - TUNNEL_TOKEN=${TUNNEL_TOKEN:-}
     networks:
-      - ${BACKEND_NET:-TomCloudLab_backend}
+      - labs_backend
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -388,7 +396,7 @@ services:
       - RRTYPE=A
       - CHECK_INTERVAL=60
     networks:
-      - ${BACKEND_NET:-TomCloudLab_backend}
+      - labs_backend
 
   # Legacy external app-data MongoDB — disabled by default
   mongodb:
@@ -402,7 +410,7 @@ services:
     volumes:
       - ./mongo-data:/data/db
     networks:
-      - ${BACKEND_NET:-TomCloudLab_backend}
+      - labs_backend
     ports:
       - "127.0.0.1:27018:27017"
     restart: always
@@ -410,17 +418,14 @@ services:
 networks:
   tomweb_services:
     name: tomweb_services
-    driver: bridge
-    ipam:
-      config:
-        - subnet: 10.20.208.0/24
+    external: true
 
   labs_backend:
-    name: ${BACKEND_NET:-dev_backend}
+    name: ${BACKEND_NET:?Set BACKEND_NET in .env}
     driver: bridge
 
   labs_frontend:
-    name: labs_frontend
+    name: ${FRONTEND_NET:?Set FRONTEND_NET in .env}
     external: true
 
   prod_internal:
@@ -432,36 +437,36 @@ networks:
         - subnet: 10.20.209.0/24
 
 volumes:
-  devlab-mongo:
-    name: devlab-mongo
+  platform_mongo:
+    name: ${VOL_PLATFORM_MONGO:?Set VOL_PLATFORM_MONGO in .env}
     external: true
-  devlab-redis:
-    name: devlab-redis
+  platform_redis:
+    name: ${VOL_PLATFORM_REDIS:?Set VOL_PLATFORM_REDIS in .env}
     external: true
-  redis-service-data:
-    name: redis-service-data
+  wireguard_conf:
+    name: ${VOL_WIREGUARD_CONF:?Set VOL_WIREGUARD_CONF in .env}
     external: true
-  postgres-service-data:
-    name: postgres-service-data
+  traefik_conf:
+    name: ${VOL_TRAEFIK_CONF:?Set VOL_TRAEFIK_CONF in .env}
     external: true
-  mysql-service-data:
-    name: mysql-service-data
+  storage:
+    name: ${VOL_STORAGE:?Set VOL_STORAGE in .env}
     external: true
-  mariadb-service-data:
-    name: mariadb-service-data
+  mongo_service:
+    name: ${VOL_MONGO_SERVICE:?Set VOL_MONGO_SERVICE in .env}
     external: true
-  rabbitmq-service-data:
-    name: rabbitmq-service-data
+  redis_service:
+    name: ${VOL_REDIS_SERVICE:?Set VOL_REDIS_SERVICE in .env}
     external: true
-  mongo-service-data:
-    name: mongo-service-data
+  mysql_service:
+    name: ${VOL_MYSQL_SERVICE:?Set VOL_MYSQL_SERVICE in .env}
     external: true
-  traefik-conf-data:
-    name: traefik-conf-data
+  postgres_service:
+    name: ${VOL_POSTGRES_SERVICE:?Set VOL_POSTGRES_SERVICE in .env}
     external: true
-  devlab-storage:
-    name: devlab-storage
+  mariadb_service:
+    name: ${VOL_MARIADB_SERVICE:?Set VOL_MARIADB_SERVICE in .env}
     external: true
-  devlab-wireguard-conf:
-    name: devlab-wireguard-conf
+  rabbitmq_service:
+    name: ${VOL_RABBITMQ_SERVICE:?Set VOL_RABBITMQ_SERVICE in .env}
     external: true

@@ -1,18 +1,19 @@
 # ============================================================================
-# Lightweight CI — gitleaks scan → deploy to the laptop target.
+# Lightweight CI — gitleaks scan → manual deploy to the laptop target.
 #
-#   scan   → gitleaks (fails the pipeline on a leak)
-#   image  → docker_probe / docker_image (MANUAL only, optional buttons)
-#   build  → grunt frontend build — KEPT but SKIPPED (rules: never). Assets
-#            are built locally (grunt) and shipped by deploy with labs/.
-#   deploy → rsync labs/, vpn-api/, opt/ to /Users/sathish/Downloads/TomCloudLab
-#            on the shared (laptop) runner. Re-enabled after scan passes.
+#   scan            → gitleaks (fails the pipeline on a leak)
+#   docker_probe    → MANUAL only, optional diagnostic
+#   docker_image    → MANUAL only, optional image build
+#   build           → grunt frontend build — KEPT but SKIPPED (rules: never)
+#   deploy_dry_run  → dry-run rsync preview (manual)
+#   deploy          → real rsync to /Users/sathish/Downloads/TomCloudLab (manual)
 #
-# The test job (isolated per-commit container boot) is REMOVED for now —
-# common-runner has no docker daemon. Restore it from git history when a
-# privileged runner exists. ENV_JSON CI variable stays set, unused for now.
+# The deploy jobs never copy .env, env.json, config.json, service-credentials.json,
+# backups/, logs, storage, node_modules, or vendor. They copy docker-compose.yml,
+# Dockerfile, scripts/, .env.dev.sample, .env.prod.sample.
 #
-# One-time setup (already done): ENV_JSON (File, redacted, never committed).
+# Before overwriting, current TomCloudLab runtime files are backed up to
+# TomCloudLab/backups/<timestamp>/.
 # ============================================================================
 
 stages:
@@ -47,6 +48,8 @@ docker_probe:
   # Run it during the pipeline if docker jobs fail to connect to a daemon.
   stage: image
   image: docker:cli
+  tags:
+    - shared
   when: manual
   allow_failure: true
   script:
@@ -65,6 +68,8 @@ docker_image:
   image: docker:cli
   services:
     - docker:dind
+  tags:
+    - shared
   variables:
     DOCKER_TLS_CERTDIR: ""
     DOCKER_HOST: tcp://docker:2375
@@ -128,34 +133,67 @@ build:
     - test -f labs/htdocs/assets/js/app.js
     - test -f labs/htdocs/assets/js/app.min.js
 
-deploy:
+deploy_dry_run:
   stage: deploy
-  # Shell executor on THIS Mac (local.local, id 547) — the remote
-  # common-runner (docker executor) cannot see the deploy target path.
   tags:
     - local
     - production
   only:
     refs:
       - master
-    changes:
-      - ".gitlab-ci.yml"
-      - "labs/**/*"
-      - "vpn-api/**/*"
-      - "opt/**/*"
-      - "session.json"
-      - "init-services.sh"
-      - "entrypoint.sh"
+  when: manual
+  variables:
+    RSYNC_EXCLUDES_FILE: ci/rsync-excludes.txt
   script:
-    # macOS shell: git 2.49 and openrsync are already present
+    - which rsync
+    - rsync --version
+    - echo "[deploy_dry_run] RSYNC_EXCLUDES_FILE=$RSYNC_EXCLUDES_FILE"
+    - cat "$RSYNC_EXCLUDES_FILE"
+    - echo "--- labs/ would delete ---"
+    - rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" labs/ /Users/sathish/Downloads/TomCloudLab/labs/ | grep -E '^deleting' || echo "(none)"
+    - echo "--- vpn-api/ would delete ---"
+    - rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" vpn-api/ /Users/sathish/Downloads/TomCloudLab/vpn-api/ | grep -E '^deleting' || echo "(none)"
+    - echo "--- opt/ would delete ---"
+    - rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" opt/ /Users/sathish/Downloads/TomCloudLab/opt/ | grep -E '^deleting' || echo "(none)"
+
+deploy:
+  stage: deploy
+  tags:
+    - local
+    - production
+  only:
+    refs:
+      - master
+  when: manual
+  variables:
+    RSYNC_EXCLUDES_FILE: ci/rsync-excludes.txt
+  script:
+    # 1. Back up current TomCloudLab runtime files before overwriting
+    - |
+      TS=$(date +%Y%m%d%H%M%S)
+      BACKUP_DIR="/Users/sathish/Downloads/TomCloudLab/backups/$TS"
+      mkdir -p "$BACKUP_DIR"
+      cp /Users/sathish/Downloads/TomCloudLab/docker-compose.yml "$BACKUP_DIR/" 2>/dev/null || true
+      cp /Users/sathish/Downloads/TomCloudLab/Dockerfile "$BACKUP_DIR/" 2>/dev/null || true
+      cp /Users/sathish/Downloads/TomCloudLab/entrypoint.sh "$BACKUP_DIR/" 2>/dev/null || true
+      cp /Users/sathish/Downloads/TomCloudLab/init-services.sh "$BACKUP_DIR/" 2>/dev/null || true
+      rsync -a /Users/sathish/Downloads/TomCloudLab/scripts/ "$BACKUP_DIR/scripts/" 2>/dev/null || true
+      echo "[deploy] Backed up TomCloudLab runtime files to $BACKUP_DIR"
+    # 2. Fetch and version-stamp
     - git fetch --unshallow --tags --force 2>/dev/null || git fetch --tags --force 2>/dev/null || true
     - git describe --tags --always > labs/.version
-    - rsync -av --delete --exclude vendor --exclude node_modules labs/ /Users/sathish/Downloads/TomCloudLab/labs/
-    - rsync -av --delete --exclude vendor --exclude node_modules vpn-api/ /Users/sathish/Downloads/TomCloudLab/vpn-api/
-    - rsync -av --delete --exclude labs-control-panel/config.json --exclude labs-control-panel/service-credentials.json opt/ /Users/sathish/Downloads/TomCloudLab/opt/
+    # 3. Ship shared files (never .env, env.json, config.json, credentials, backups, logs, storage, data)
+    - rsync -av --delete --exclude-from "$RSYNC_EXCLUDES_FILE" labs/ /Users/sathish/Downloads/TomCloudLab/labs/
+    - rsync -av --delete --exclude-from "$RSYNC_EXCLUDES_FILE" vpn-api/ /Users/sathish/Downloads/TomCloudLab/vpn-api/
+    - rsync -av --delete --exclude-from "$RSYNC_EXCLUDES_FILE" opt/ /Users/sathish/Downloads/TomCloudLab/opt/
     - cp session.json /Users/sathish/Downloads/TomCloudLab/session.json
     - cp init-services.sh /Users/sathish/Downloads/TomCloudLab/init-services.sh
     - cp entrypoint.sh /Users/sathish/Downloads/TomCloudLab/entrypoint.sh
+    - cp docker-compose.yml /Users/sathish/Downloads/TomCloudLab/docker-compose.yml
+    - cp Dockerfile /Users/sathish/Downloads/TomCloudLab/Dockerfile
+    - rsync -a --delete scripts/ /Users/sathish/Downloads/TomCloudLab/scripts/
+    - cp .env.dev.sample /Users/sathish/Downloads/TomCloudLab/.env.dev.sample
+    - cp .env.prod.sample /Users/sathish/Downloads/TomCloudLab/.env.prod.sample
     - cp run_tests.sh /Users/sathish/Downloads/TomCloudLab/run_tests.sh
   environment:
     name: production

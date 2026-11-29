@@ -8,6 +8,7 @@ set -u
 export MAIN_DOMAIN=${MAIN_DOMAIN:-tomweb.in}
 export VPN_DOMAIN=${VPN_DOMAIN:-vpn.tomweb.in}
 export MQS_DOMAIN=${MQS_DOMAIN:-mq.tomweb.in}
+export WG_TUNNEL_PREFIX=${WG_TUNNEL_PREFIX:?Set WG_TUNNEL_PREFIX in .env}
 
 echo "[INFO] Running post-boot container setup..."
 
@@ -97,7 +98,8 @@ fi
 # 1.8. Redis Configuration
 if systemctl is-active --quiet redis-server; then
     echo "[INFO] Configuring Redis Admin password..."
-    redis-cli ACL SETUSER default on '>tomlabs_redis_secret' ~* +@all 2>/dev/null || true
+    REDIS_INTERNAL_PASS="${REDIS_INTERNAL_PASS:?Set REDIS_INTERNAL_PASS in .env}"
+    redis-cli ACL SETUSER default on ">${REDIS_INTERNAL_PASS}" ~* +@all 2>/dev/null || true
     redis-cli ACL SAVE 2>/dev/null || true
 fi
 
@@ -194,6 +196,12 @@ if [ -n "$BRIDGE_ID" ]; then
     fi
     TUNNEL_SUBNET="${TUNNEL_PREFIX}0/16"
 
+    # Detect default-route interface for host-facing NAT/masquerade rules
+    DEF_IF=$(ip route show default 2>/dev/null | awk '{print $5; exit}')
+    if [ -z "$DEF_IF" ]; then
+        DEF_IF="eth0"
+    fi
+
     # Ensure forwarding rules between wg0 and Docker bridge
     iptables -C FORWARD -i wg0 -o wg0 -j ACCEPT 2>/dev/null || \
         iptables -A FORWARD -i wg0 -o wg0 -j ACCEPT 2>/dev/null
@@ -201,8 +209,8 @@ if [ -n "$BRIDGE_ID" ]; then
         iptables -A FORWARD -i wg0 -o "$BRIDGE_IF" -j ACCEPT 2>/dev/null
     iptables -C FORWARD -i "$BRIDGE_IF" -o wg0 -j ACCEPT 2>/dev/null || \
         iptables -A FORWARD -i "$BRIDGE_IF" -o wg0 -j ACCEPT 2>/dev/null
-    iptables -t nat -C POSTROUTING -s "$TUNNEL_SUBNET" -o eth0 -j MASQUERADE 2>/dev/null || \
-        iptables -t nat -A POSTROUTING -s "$TUNNEL_SUBNET" -o eth0 -j MASQUERADE 2>/dev/null
+    iptables -t nat -C POSTROUTING -s "$TUNNEL_SUBNET" -o "$DEF_IF" -j MASQUERADE 2>/dev/null || \
+        iptables -t nat -A POSTROUTING -s "$TUNNEL_SUBNET" -o "$DEF_IF" -j MASQUERADE 2>/dev/null
     
     # For each WireGuard peer, re-create the host route to its Docker container
     # Peer AllowedIPs maps to Docker IP

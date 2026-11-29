@@ -49,8 +49,11 @@ if [ -f /etc/wireguard/wg0.conf ]; then
     EXISTING_PEERS=$(awk '/^\[Peer\]/,0' /etc/wireguard/wg0.conf)
 fi
 
-# Detect Docker network name from config.json or env.json
-DOCKER_NETWORK=$(jq -r '.docker_network_name // empty' /opt/labs-control-panel/config.json 2>/dev/null)
+# Detect Docker network name — compose env var wins, then config.json, then env.json
+DOCKER_NETWORK="${FRONTEND_NET:-}"
+if [ -z "$DOCKER_NETWORK" ] || [ "$DOCKER_NETWORK" = "null" ]; then
+    DOCKER_NETWORK=$(jq -r '.docker_network_name // empty' /opt/labs-control-panel/config.json 2>/dev/null)
+fi
 if [ -z "$DOCKER_NETWORK" ] || [ "$DOCKER_NETWORK" = "null" ]; then
     DOCKER_NETWORK=$(jq -r '.docker_network_name // empty' /var/www/env.json 2>/dev/null)
 fi
@@ -69,13 +72,23 @@ else
     BRIDGE_IF=""
 fi
 
-# Fetch tunnel prefix from config or env.json
-TUNNEL_PREFIX=$(jq -r '.tunnel_ip // empty' /opt/labs-control-panel/config.json 2>/dev/null)
+# Detect default-route interface for host-facing NAT/masquerade rules
+DEF_IF=$(ip route show default 2>/dev/null | awk '{print $5; exit}')
+if [ -z "$DEF_IF" ]; then
+    DEF_IF="eth0"
+fi
+
+# Fetch tunnel prefix — compose env var (WG_TUNNEL_PREFIX) wins, then config.json, then env.json
+# Fail with a clear error if unset.
+TUNNEL_PREFIX="${WG_TUNNEL_PREFIX:-}"
+if [ -z "$TUNNEL_PREFIX" ] || [ "$TUNNEL_PREFIX" = "null" ]; then
+    TUNNEL_PREFIX=$(jq -r '.tunnel_ip // empty' /opt/labs-control-panel/config.json 2>/dev/null)
+fi
 if [ -z "$TUNNEL_PREFIX" ] || [ "$TUNNEL_PREFIX" = "null" ]; then
     TUNNEL_PREFIX=$(jq -r '.tunnel_ip // empty' /var/www/env.json 2>/dev/null)
 fi
 if [ -z "$TUNNEL_PREFIX" ] || [ "$TUNNEL_PREFIX" = "null" ]; then
-    echo "FATAL: tunnel_ip not set in config.json or env.json"
+    echo "FATAL: WG_TUNNEL_PREFIX not set in .env, config.json, or env.json"
     exit 1
 fi
 TUNNEL_IP="${TUNNEL_PREFIX}1/16"
@@ -85,14 +98,14 @@ TUNNEL_IP="${TUNNEL_PREFIX}1/16"
 cat <<EOF > /etc/wireguard/wg0.conf
 [Interface]
 Address = $TUNNEL_IP
-PostUp = iptables -A FORWARD -i wg0 -o eth0 -j ACCEPT
-PostUp = iptables -t nat -I POSTROUTING -o eth0 -j MASQUERADE
+PostUp = iptables -A FORWARD -i wg0 -o $DEF_IF -j ACCEPT
+PostUp = iptables -t nat -I POSTROUTING -o $DEF_IF -j MASQUERADE
 PostUp = iptables -I FORWARD 1 -i wg0 -d 10.20.209.0/24 -j DROP
 ${BRIDGE_IF:+PostUp = iptables -A FORWARD -i wg0 -o $BRIDGE_IF -j ACCEPT}
 ${BRIDGE_IF:+PostUp = iptables -t nat -I POSTROUTING -o $BRIDGE_IF -j MASQUERADE}
-PreDown = iptables -D FORWARD -i wg0 -o eth0 -j ACCEPT
-PreDown = iptables -t nat -D POSTROUTING -o eth0 -j MASQUERADE
-PreDown = iptables -D FORWARD -i wg0 -d 10.20.209.0/24 -j DROP
+PreDown = iptables -D FORWARD -i wg0 -o $DEF_IF -j ACCEPT
+PreDown = iptables -t nat -D POSTROUTING -o $DEF_IF -j MASQUERADE
+PreDown = iptables -D FORWARD 1 -i wg0 -d 10.20.209.0/24 -j DROP
 ${BRIDGE_IF:+PreDown = iptables -D FORWARD -i wg0 -o $BRIDGE_IF -j ACCEPT}
 ${BRIDGE_IF:+PreDown = iptables -t nat -D POSTROUTING -o $BRIDGE_IF -j MASQUERADE}
 ListenPort = 51820
@@ -118,12 +131,35 @@ sed -i '/^$/{ N; /^\n$/d }' /etc/wireguard/wg0.conf
 chmod 600 /etc/wireguard/wg0.conf
 echo "[INFO] WireGuard config regenerated (peers preserved)."
 
-# Bring up the WireGuard interface
-if command -v wg-quick > /dev/null 2>&1; then
-    wg-quick up wg0 2>/dev/null || echo "[WARN] wg-quick up wg0 failed (may already be up or missing NET_ADMIN)"
-    echo "[INFO] WireGuard interface activated."
+# Overlap guard: skip WireGuard if tunnel subnet overlaps another interface/route (except wg0/lo)
+TUNNEL_SUBNET="${TUNNEL_PREFIX}0/16"
+OVERLAP_DETECTED=""
+# Check interface addresses
+for iface in $(ip -br addr 2>/dev/null | awk '{print $1}' | grep -v '^lo$' | grep -v '^wg0$'); do
+    if ip addr show "$iface" 2>/dev/null | grep -qE "inet ${TUNNEL_PREFIX}[0-9]"; then
+        OVERLAP_DETECTED="$iface (address ${TUNNEL_PREFIX}...)"
+        break
+    fi
+done
+# Check routes (exclude wg0's own connected route)
+if [ -z "$OVERLAP_DETECTED" ]; then
+    OVERLAP_ROUTE=$(ip route show 2>/dev/null | grep -E "${TUNNEL_PREFIX}[0-9]+\.[0-9]+" | grep -v "dev wg0" | head -n 1)
+    if [ -n "$OVERLAP_ROUTE" ]; then
+        OVERLAP_DETECTED="route: $OVERLAP_ROUTE"
+    fi
+fi
+
+if [ -n "$OVERLAP_DETECTED" ]; then
+    echo "[FATAL] Tunnel subnet $TUNNEL_SUBNET overlaps $OVERLAP_DETECTED — skipping WireGuard startup."
+    echo "[FATAL] Web app will still start without WireGuard."
 else
-    echo "[WARN] wg-quick not found — WireGuard interface not activated."
+    # Bring up the WireGuard interface
+    if command -v wg-quick > /dev/null 2>&1; then
+        wg-quick up wg0 || echo "[ERROR] wg-quick up wg0 failed (may already be up or missing NET_ADMIN)"
+        echo "[INFO] WireGuard interface activated."
+    else
+        echo "[WARN] wg-quick not found — WireGuard interface not activated."
+    fi
 fi
 
 # Fix Docker socket permissions so www-data can run docker stop/start
@@ -134,13 +170,17 @@ if [ -S /var/docker.sock ]; then
     echo "[INFO] Docker socket permissions fixed for www-data."
 fi
 
-# WireGuard Endpoint Resolution (Docker vs VPS mode)
+# WireGuard Endpoint Resolution
 WG_MODE="${WIREGUARD_MODE:-docker}"
-WG_PORT=$(jq -r '.wireguard_endpoint_port // 51820' /var/www/env.json 2>/dev/null || echo "51820")
+WG_PORT="${WG_PUBLIC_PORT:-51820}"
 
-if [ "$WG_MODE" = "vps" ]; then
+if [ -n "$WG_ENDPOINT_HOST" ]; then
+    # Explicit endpoint host from .env (e.g. 127.0.0.1 for dev, vpn.tomweb.in for prod)
+    WG_ENDPOINT="${WG_ENDPOINT_HOST}:${WG_PORT}"
+    echo "[INFO] WireGuard Endpoint: ${WG_ENDPOINT} (from WG_ENDPOINT_HOST)"
+elif [ "$WG_MODE" = "vps" ]; then
     # VPS mode: prefer VPS_PUBLIC_IP env var, fallback to auto-detect
-    if [ -n "$VPS_PUBLIC_IP" ]; then
+    if [ -n "${VPS_PUBLIC_IP:-}" ]; then
         WG_ENDPOINT="${VPS_PUBLIC_IP}:${WG_PORT}"
         echo "[INFO] WireGuard Mode: VPS (using VPS_PUBLIC_IP=${VPS_PUBLIC_IP})"
     else
@@ -160,6 +200,7 @@ else
 fi
 
 export WG_ENDPOINT
+export WG_PORT
 
 # 2. Generate Apache Configuration Files
 echo "[INFO] Generating Apache Configuration..."
@@ -568,6 +609,50 @@ if [ -f "/var/www/env.json" ]; then
         mv /var/www/env.json.tmp /var/www/env.json
         chown www-data:www-data /var/www/env.json
     fi
+
+    # Inject WireGuard tunnel prefix into env.json
+    if [ -n "$TUNNEL_PREFIX" ]; then
+        echo "[INFO] Injecting tunnel_ip ($TUNNEL_PREFIX) into env.json..."
+        jq --arg tp "$TUNNEL_PREFIX" '.tunnel_ip = $tp' /var/www/env.json > /var/www/env.json.tmp && \
+        mv /var/www/env.json.tmp /var/www/env.json
+        chown www-data:www-data /var/www/env.json
+    fi
+
+    # Inject Docker IP prefix into env.json
+    if [ -n "${DOCKER_IP_PREFIX:-}" ]; then
+        echo "[INFO] Injecting docker_ip ($DOCKER_IP_PREFIX) into env.json..."
+        jq --arg dip "$DOCKER_IP_PREFIX" '.docker_ip = $dip' /var/www/env.json > /var/www/env.json.tmp && \
+        mv /var/www/env.json.tmp /var/www/env.json
+        chown www-data:www-data /var/www/env.json
+    fi
+
+    # Inject Docker network name into env.json
+    if [ -n "$DOCKER_NETWORK" ]; then
+        echo "[INFO] Injecting docker_network_name ($DOCKER_NETWORK) into env.json..."
+        jq --arg dn "$DOCKER_NETWORK" '.docker_network_name = $dn' /var/www/env.json > /var/www/env.json.tmp && \
+        mv /var/www/env.json.tmp /var/www/env.json
+        chown www-data:www-data /var/www/env.json
+    fi
+
+    # Inject Redis internal password into env.json (redis_admin_pass + redis_pass)
+    if [ -n "${REDIS_INTERNAL_PASS:-}" ]; then
+        echo "[INFO] Injecting Redis internal password into env.json..."
+        jq --arg rp "$REDIS_INTERNAL_PASS" '.redis_admin_pass = $rp | .redis_pass = $rp' /var/www/env.json > /var/www/env.json.tmp && \
+        mv /var/www/env.json.tmp /var/www/env.json
+        chown www-data:www-data /var/www/env.json
+    fi
+fi
+
+# Same per-env keys into config.json (labsctl/config.py reads config.json)
+if [ -f "/opt/labs-control-panel/config.json" ]; then
+    echo "[INFO] Injecting per-env keys into config.json..."
+    TMP_CFG=$(mktemp)
+    jq --arg dip "${DOCKER_IP_PREFIX:?Set DOCKER_IP_PREFIX in .env}" \
+       --arg tp "${TUNNEL_PREFIX:?Set WG_TUNNEL_PREFIX in .env}" \
+       --arg dn "$DOCKER_NETWORK" \
+       '.docker_ip = $dip | .tunnel_ip = $tp | .docker_network_name = $dn' \
+       /opt/labs-control-panel/config.json > "$TMP_CFG" && \
+    mv "$TMP_CFG" /opt/labs-control-panel/config.json
 fi
 
 # Inject DATABASE_FILE into env.json database_file (only if set)
