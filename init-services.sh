@@ -50,6 +50,7 @@ if systemctl is-active --quiet rabbitmq-server; then
         sleep 2
     done
     # Rotate the admin password from .env on every boot (safe to re-run).
+    rabbitmqctl change_password "${MQ_ADMIN}" "${MQ_ADMIN_PASS}" 2>/dev/null || true
     rabbitmqctl set_user_tags "${MQ_ADMIN}" administrator || true
     rabbitmqctl set_permissions -p / "${MQ_ADMIN}" ".*" ".*" ".*" || true
 

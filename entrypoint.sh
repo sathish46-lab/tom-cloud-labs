@@ -796,7 +796,12 @@ until rabbitmqctl await_online_nodes 1 2>/dev/null; do sleep 1; done
 ENVJSON=/var/www/env.json
 MQ_USER=$(python3 -c "import json; print(json.load(open('$ENVJSON'))['amqp_user'])" 2>/dev/null || echo 'admin')
 MQ_PASS=$(python3 -c "import json; print(json.load(open('$ENVJSON'))['amqp_pass'])" 2>/dev/null || echo '')
+# add_user creates if new; change_password rotates on every boot so a new
+# .env value takes effect on restart with nothing else to edit. Both are
+# safe to re-run (add_user is a no-op for an existing user, change_password
+# updates it).
 rabbitmqctl add_user "$MQ_USER" "$MQ_PASS" 2>/dev/null || true
+rabbitmqctl change_password "$MQ_USER" "$MQ_PASS" 2>/dev/null || true
 rabbitmqctl set_user_tags "$MQ_USER" administrator 2>/dev/null
 rabbitmqctl set_permissions -p / "$MQ_USER" ".*" ".*" ".*" 2>/dev/null || true
 
