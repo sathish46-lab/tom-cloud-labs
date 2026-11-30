@@ -62,7 +62,12 @@ try {
     }
     
     $ssh_key_selection = $_POST['ssh_key_selection'] ?? null;
-    if ($ssh_key_selection === '' || $ssh_key_selection === 'all' || $ssh_key_selection === 'null') {
+    // Normalize to array: null/''/'all' = all keys; otherwise array of key IDs
+    if ($ssh_key_selection === null || $ssh_key_selection === '' || $ssh_key_selection === 'all' || $ssh_key_selection === 'null') {
+        $ssh_key_selection = null;
+    } elseif (is_string($ssh_key_selection)) {
+        $ssh_key_selection = [$ssh_key_selection];
+    } elseif (!is_array($ssh_key_selection)) {
         $ssh_key_selection = null;
     }
     

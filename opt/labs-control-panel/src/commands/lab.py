@@ -760,24 +760,46 @@ service apache2 reload 2>/dev/null || true
         self.log(f"Configuring user environment for {username}...")
 
         # Determine which SSH keys to deploy for this lab
-        ssh_key_selection = lab_data.get("ssh_key_selection")
+        ssh_key_selection = job_data.get("ssh_key_selection")
         if ssh_key_selection:
-            # Deploy only the selected key — validate it exists, belongs to this user, not deleted
-            try:
-                selected_oid = ObjectId(ssh_key_selection)
-            except Exception:
-                self._fail_deploy(instance_id, f"Invalid SSH key selection: {ssh_key_selection}")
-                return
-            selected_key = self.db.ssh_keys.find_one(
-                {"_id": selected_oid, "username": username, "status": {"$ne": "deleted"}}
-            ) if self.db is not None else None
-            if not selected_key:
-                self._fail_deploy(instance_id, f"Selected SSH key not found or revoked: {ssh_key_selection}")
-                return
-            user_keys = [selected_key]
-            self.log(f"Deploying with selected SSH key: {selected_key.get('fingerprint', 'unknown')}")
+            # Normalize to list
+            if isinstance(ssh_key_selection, str):
+                ssh_key_selection = [ssh_key_selection]
+            elif not isinstance(ssh_key_selection, list):
+                ssh_key_selection = []
+
+            if len(ssh_key_selection) == 0:
+                # User explicitly selected no keys → empty authorized_keys
+                user_keys = []
+                self.log("Deploying with no SSH keys (user selected none)")
+            elif len(ssh_key_selection) == 1 and ssh_key_selection[0] == "":
+                # Empty string = explicit no keys
+                user_keys = []
+                self.log("Deploying with no SSH keys (user selected none)")
+            else:
+                # Validate each key ID: exists, belongs to this user, not deleted
+                selected_keys = []
+                for key_id_str in ssh_key_selection:
+                    try:
+                        key_oid = ObjectId(key_id_str)
+                    except Exception:
+                        self._fail_deploy(instance_id, f"Invalid SSH key ID: {key_id_str}")
+                        return
+                    key_doc = self.db.ssh_keys.find_one(
+                        {"_id": key_oid, "username": username, "status": {"$ne": "deleted"}}
+                    ) if self.db is not None else None
+                    if not key_doc:
+                        self._fail_deploy(
+                            instance_id,
+                            f"Selected SSH key not found, revoked, or not owned: {key_id_str}"
+                        )
+                        return
+                    selected_keys.append(key_doc)
+                user_keys = selected_keys
+                fingerprints = [k.get("fingerprint", "unknown") for k in selected_keys]
+                self.log(f"Deploying with {len(selected_keys)} selected SSH key(s): {', '.join(fingerprints)}")
         else:
-            # Deploy all active keys (default behavior)
+            # Deploy all active keys (default behavior when ssh_key_selection is null/absent)
             user_keys = list(self.db.ssh_keys.find({"username": username, "status": {"$ne": "deleted"}})) if self.db is not None else []
             self.log(f"Syncing ssh authorized_keys for {username} ({len(user_keys)} key(s))")
 
