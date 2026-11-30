@@ -19,9 +19,11 @@ if (!$keyId || !is_string($keyId) || trim($keyId) === '') {
     api_json(['status' => 'error', 'error' => 'Missing or invalid key ID'], 400);
 }
 
-// Validate ObjectId format before using it in a MongoDB query.
-// This prevents malformed-ID exceptions and blocks ObjectId injection.
-if (!MongoDB\BSON\ObjectId::isValid($keyId)) {
+// Validate ObjectId format by attempting construction.
+// isValid() is not available in older driver versions; catch the exception instead.
+try {
+    $keyObjectId = new MongoDB\BSON\ObjectId($keyId);
+} catch (MongoDB\Driver\Exception\InvalidArgumentException $e) {
     api_json(['status' => 'error', 'error' => 'Invalid key ID format'], 400);
 }
 
@@ -31,7 +33,7 @@ $db = DatabaseConnection::getDefaultDatabase();
 // This prevents IDOR (deleting another user's key) and double-delete errors.
 $existingKey = $db->ssh_keys->findOne(
     [
-        '_id' => new MongoDB\BSON\ObjectId($keyId),
+        '_id' => $keyObjectId,
         'user_id' => $user->getUserId(),
         'status' => ['$ne' => 'deleted'],
     ],
@@ -45,7 +47,7 @@ if (!$existingKey) {
 // Soft-delete: mark as deleted with audit trail. Never physically remove
 // the record so audit history is preserved.
 $updateResult = $db->ssh_keys->updateOne(
-    ['_id' => new MongoDB\BSON\ObjectId($keyId)],
+    ['_id' => $keyObjectId],
     [
         '$set' => [
             'status' => 'deleted',
