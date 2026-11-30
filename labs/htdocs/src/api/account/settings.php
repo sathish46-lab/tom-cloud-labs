@@ -120,7 +120,7 @@ $services['redis']['used'] = count($redisUsers);
 $services['total']['used'] += $services['redis']['used'];
 
 // ── SSH Keys ──
-$sshKeys = $db->ssh_keys->find(['user_id' => $userId, 'status' => ['$ne' => 'deleted']], ['sort' => ['created_at' => -1]])->toArray();
+    $sshKeys = $db->ssh_keys->find(['username' => $username, 'status' => ['$ne' => 'deleted']], ['sort' => ['created_at' => -1]])->toArray();
 $platformKeys = [];
 foreach ($sshKeys as $key) {
     $platformKeys[] = [
