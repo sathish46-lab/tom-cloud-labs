@@ -48,24 +48,37 @@ def _cleanup_old_run_files():
         print(f" [!] run-file cleanup failed: {e}")
 
 def _publish_to_dlq(job_data, reason="unknown"):
-    """Publish failed job to Dead Letter Queue for later inspection."""
+    """Publish a rejected/failed job to the Dead Letter Queue."""
+    conn = None
     try:
+        try:
+            orig = json.loads(job_data)
+        except Exception:
+            orig = job_data
         conn = _get_amqp_connection()
         ch = conn.channel()
-        ch.queue_declare(queue=DLQ_NAME, durable=True)
-        
-        dlq_message = json.dumps({
-            'original_job': job_data,
+        ch.queue_declare(queue=DLQ_NAME, durable=True,
+                         arguments={'x-message-ttl': 604800000})
+        body = json.dumps({
+            'original_job': orig,
             'failure_reason': reason,
             'failed_at': time.strftime('%Y-%m-%d %H:%M:%S'),
-        })
-        
-        msg = pika.BasicMessage(body=dlq_message.encode(), delivery_mode=2)  # Persistent
-        ch.basic_publish(exchange='', routing_key=DLQ_NAME, body=msg.body)
-        conn.close()
-        _file_log(f"[DLQ] Published failed job to {DLQ_NAME}: {reason}")
+        }).encode()
+        ch.basic_publish(
+            exchange='',
+            routing_key=DLQ_NAME,
+            body=body,
+            properties=pika.BasicProperties(delivery_mode=2),
+        )
+        _file_log(f"[DLQ] Published rejected job to {DLQ_NAME}: {reason}")
     except Exception as e:
-        _file_log(f"[DLQ ERROR] Failed to publish to DLQ: {e}")
+        _file_log(f"[DLQ ERROR] Failed to publish to DLQ: {_redact_uri(e)}")
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 # ── MongoDB (platform DB) ──────────────────────────────────────────
 # The worker MUST use the exact database_file URI from env.json. Rebuilding it
@@ -174,6 +187,125 @@ def _get_mongo_client(db_name='tom_labs_instances_db'):
         _MONGO_BACKOFF['next_try'] = 0.0
     return _MONGO_CLIENT[db_name]
 
+
+# ── Job intake validation (B3) ──────────────────────────────────────
+SAFE_HASH_RE = re.compile(r'^[A-Za-z0-9._-]{1,64}$')
+SAFE_USER_RE = re.compile(r'^[A-Za-z0-9._@-]{1,64}$')
+SAFE_LAB_RE = re.compile(r'^[A-Za-z0-9._-]{1,128}$')
+HOST_RE = re.compile(r'^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$')
+
+INSTANCE_ACTIONS = {'deploy', 'stop', 'start', 'build'}
+CHALLENGE_ACTIONS = {'deploy', 'stop', 'start', 'build', 'remove'}
+LAB_ACTIONS = {'deploy', 'stop', 'pause', 'resume', 'unpause', 'start', 'remove',
+               'redeploy', 'update', 'ensure-codeserver', 'code-status',
+               'run-script', 'apply-preferences', 'build'}
+
+DOMAIN_ENV_KEYS = [
+    ('default_code_server_domain', None),
+    ('instance_domain_zone', None),
+    ('code_domain', 'CODE_DOMAIN'),
+    ('main_domain', 'MAIN_DOMAIN'),
+    ('mq_domain', 'MQS_DOMAIN'),
+    ('vpn_domain', 'VPN_DOMAIN'),
+]
+
+
+def _domain_suffixes():
+    env = _load_env_config()
+    out = set()
+    for k, envk in DOMAIN_ENV_KEYS:
+        v = env.get(k) or (os.environ.get(envk) if envk else None)
+        if isinstance(v, str) and v.strip():
+            out.add(v.strip().lstrip('.').lower())
+    return out
+
+
+def _validate_job(job):
+    """Validate + normalise an incoming job. Returns (ok_dict, None) or (None, reason)."""
+    if not isinstance(job, dict):
+        return None, "job is not a JSON object"
+
+    action = job.get('action', 'deploy')
+    if not isinstance(action, str):
+        return None, "action must be a string"
+
+    is_challenge = job.get('is_challenge')
+    if 'is_challenge' in job and not isinstance(is_challenge, bool):
+        return None, "is_challenge must be boolean"
+    is_challenge = bool(is_challenge)
+
+    lab = job.get('lab', 'essentials')
+    if not isinstance(lab, str) or not SAFE_LAB_RE.match(lab):
+        return None, "invalid lab"
+
+    if is_challenge:
+        allowed = CHALLENGE_ACTIONS
+    elif lab == 'instance':
+        allowed = INSTANCE_ACTIONS
+    else:
+        allowed = LAB_ACTIONS
+    if action not in allowed:
+        return None, f"action not allowed for {lab}: {action}"
+
+    instance_hash = job.get('hash')
+    if not isinstance(instance_hash, str) or not SAFE_HASH_RE.match(instance_hash):
+        return None, "invalid hash"
+
+    user = job.get('user')
+    if not isinstance(user, str) or not SAFE_USER_RE.match(user):
+        return None, "invalid user"
+
+    if 'test_mode' in job and not isinstance(job['test_mode'], bool):
+        return None, "test_mode must be boolean"
+
+    if is_challenge:
+        cid = job.get('challenge_id')
+        if not isinstance(cid, str) or not SAFE_LAB_RE.match(cid):
+            return None, "invalid challenge_id"
+
+    allowed_suffixes = _domain_suffixes()
+    for key in ('vsc_domain', 'minio_console_domain', 'minio_api_domain', 'n8n_domain'):
+        val = job.get(key)
+        if val in (None, ''):
+            continue
+        if not isinstance(val, str) or not HOST_RE.match(val):
+            return None, f"invalid {key}"
+        if allowed_suffixes and not any(val == s or val.endswith('.' + s)
+                                        for s in allowed_suffixes):
+            return None, f"{key} outside configured domains"
+
+    return {
+        'action': action,
+        'is_challenge': is_challenge,
+        'lab': lab,
+        'hash': instance_hash,
+        'user': user,
+    }, None
+
+
+def _job_owned(ok):
+    """True only if the platform DB says this hash belongs to this user (+lab).
+    Returns None when the DB cannot be reached (caller must NOT run the job)."""
+    hash_ = ok['hash']
+    user = ok['user']
+    lab = ok['lab']
+    if ok['is_challenge']:
+        db = _get_mongo_client('tom_labs_db')
+        if db is None:
+            return None
+        return bool(db.challenge_instances.find_one(
+            {'instance_hash': hash_, 'username': user}, {'_id': 1}))
+    if lab == 'instance':
+        db = _get_mongo_client('tom_labs_instances_db')
+        if db is None:
+            return None
+        return bool(db.instances.find_one(
+            {'instance_hash': hash_, 'username': user}, {'_id': 1}))
+    db = _get_mongo_client('tom_labs_db')
+    if db is None:
+        return None
+    return bool(db.machine_labs.find_one(
+        {'instance_hash': hash_, 'username': user}, {'_id': 1}))
 
 def _get_amqp_connection():
     creds = pika.PlainCredentials(AMQP_USER, AMQP_PASS)
@@ -366,12 +498,30 @@ def _run_job(job_data):
 
     try:
         job = json.loads(job_data)
-        instance_hash = job.get('hash')
-        routing_key = f"logs.{instance_hash}"
-        user = job.get('user')
-        action = job.get('action', 'deploy')
-        lab = job.get('lab', 'essentials')
+        early_hash = job.get('hash') if isinstance(job, dict) else None
+
+        ok, reason = _validate_job(job)
+        if ok is None:
+            _file_log(f"[REJECT] {reason} | hash={early_hash if isinstance(early_hash, str) else '-'}")
+            _publish_to_dlq(job_data, reason=f"validation: {reason}")
+            return
+
+        owned = _job_owned(ok)
+        if owned is None:
+            _file_log(f"[REJECT] platform DB unavailable | action={ok['action']} hash={ok['hash']}")
+            _publish_to_dlq(job_data, reason="platform DB unavailable; job not executed")
+            return
+        if not owned:
+            _file_log(f"[REJECT] hash/user not owned in DB | action={ok['action']} hash={ok['hash']}")
+            _publish_to_dlq(job_data, reason="hash/user not owned in DB")
+            return
+
+        instance_hash = ok['hash']
+        user = ok['user']
+        action = ok['action']
+        lab = ok['lab']
         run_id = job.get('run_id')
+        routing_key = f"logs.{instance_hash}"
 
         # Per-run log file — the gap-fill source for browser WS reconnects.
         # Filename is stable: explicit run_id, else instance_hash (legacy jobs).
