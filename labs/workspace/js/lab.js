@@ -1213,6 +1213,12 @@ async function executeRedeploy(labType) {
       }
     });
 
+    // SSH key selection for this redeploy
+    const sshKeyEl = document.getElementById("ssh_key_selection");
+    if (sshKeyEl) {
+      formData.append("ssh_key_selection", sshKeyEl.value);
+    }
+
     const response = await fetch("/api/labs/deploy", {
       method: "POST",
       body: formData,

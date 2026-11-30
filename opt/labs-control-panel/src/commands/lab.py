@@ -12,6 +12,7 @@ import tempfile
 from src.router import Command
 from src.config import validate_username, validate_name
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
+from bson import ObjectId
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
@@ -758,10 +759,30 @@ service apache2 reload 2>/dev/null || true
         # Phase: CONFIGURE — User environment
         self.log(f"Configuring user environment for {username}...")
 
-        user_keys = list(self.db.ssh_keys.find({"username": username, "status": {"$ne": "deleted"}})) if self.db is not None else []
+        # Determine which SSH keys to deploy for this lab
+        ssh_key_selection = lab_data.get("ssh_key_selection")
+        if ssh_key_selection:
+            # Deploy only the selected key — validate it exists, belongs to this user, not deleted
+            try:
+                selected_oid = ObjectId(ssh_key_selection)
+            except Exception:
+                self._fail_deploy(instance_id, f"Invalid SSH key selection: {ssh_key_selection}")
+                return
+            selected_key = self.db.ssh_keys.find_one(
+                {"_id": selected_oid, "username": username, "status": {"$ne": "deleted"}}
+            ) if self.db is not None else None
+            if not selected_key:
+                self._fail_deploy(instance_id, f"Selected SSH key not found or revoked: {ssh_key_selection}")
+                return
+            user_keys = [selected_key]
+            self.log(f"Deploying with selected SSH key: {selected_key.get('fingerprint', 'unknown')}")
+        else:
+            # Deploy all active keys (default behavior)
+            user_keys = list(self.db.ssh_keys.find({"username": username, "status": {"$ne": "deleted"}})) if self.db is not None else []
+            self.log(f"Syncing ssh authorized_keys for {username} ({len(user_keys)} key(s))")
+
         auth_content = "\n".join([k['public_key'] for k in user_keys if 'public_key' in k])
         ssh_enabled = len(user_keys) > 0
-        self.log(f"Syncing ssh authorized_keys for {username} ({len(user_keys)} key(s))")
 
         # Staged preferences (password persistence across redeploy)
         staged_creds = lab_data.get("staged_preferences", {})

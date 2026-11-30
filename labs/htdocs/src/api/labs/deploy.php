@@ -61,6 +61,11 @@ try {
         }
     }
     
+    $ssh_key_selection = $_POST['ssh_key_selection'] ?? null;
+    if ($ssh_key_selection === '' || $ssh_key_selection === 'all' || $ssh_key_selection === 'null') {
+        $ssh_key_selection = null;
+    }
+    
     // Compute docker_ip from internal_ip (last octet)
     // Uses labs_bridge network subnet 172.30.0.0/16
     $computeDockerIp = function($ip) {
@@ -98,6 +103,7 @@ try {
                 'gui_domain'    => $gui_domain,
                 'expose_web'    => $expose_web,
                 'http_proxies'  => $httpProxies,
+                'ssh_key_selection' => $ssh_key_selection,
                 'status'        => 'deploying',
                 'deploy_run_id' => $runId,
                 'created_at'    => time(),
@@ -145,6 +151,7 @@ try {
                 'code_domain'  => $code_domain,
                 'gui_domain'   => $gui_domain,
                 'http_proxies' => $httpProxies,
+                'ssh_key_selection' => $ssh_key_selection,
                 'storage_path' => storage_base_path() . "/" . md5($user->getEmail()),
                 'internal_ip'  => $internalIp,
                 'docker_ip'    => $dockerIp,
@@ -190,6 +197,7 @@ try {
         'hash' => $instanceHash, 
         'user' => $user->getUsername(),
         'vsc_domain' => $code_domain,
+        'ssh_key_selection' => $ssh_key_selection,
         'run_id' => $runId,
     ];
 

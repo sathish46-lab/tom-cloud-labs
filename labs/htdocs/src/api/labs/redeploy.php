@@ -350,6 +350,24 @@ ob_start();
                 </div>
                 <?php endif; ?>
 
+                <!-- SSH KEY SELECTION -->
+                <p class="mb-2 mt-3 modal-section-title">SSH KEYS</p>
+                <div class="row mb-3 align-items-center">
+                    <label class="col-sm-4 small fw-bold text-secondary">Deploy with keys</label>
+                    <div class="col-sm-8">
+                        <select id="ssh_key_selection" class="form-select bg-transparent border-secondary border-opacity-25 shadow-none rounded-pill px-3 text-white">
+                            <option value="" selected>All enabled keys (default)</option>
+                            <?php 
+                                $sshKeys = $db->ssh_keys->find(['username' => $user->getUsername(), 'status' => ['$ne' => 'deleted']], ['sort' => ['created_at' => -1]])->toArray();
+                                foreach ($sshKeys as $key): 
+                            ?>
+                            <option value="<?= htmlspecialchars((string)$key['_id']) ?>"><?= htmlspecialchars($key['title'] ?? 'Untitled') ?> (<?= htmlspecialchars(substr($key['fingerprint'], 7, 12) ?? 'unknown') ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-text small opacity-50 mb-3 px-1">Which of your SSH keys land in this instance's <code>authorized_keys</code>. Leave empty for all your enabled keys (default). Applies on next redeploy.</div>
+
                 <div class="d-flex align-items-start gap-2 mt-4 mb-2 px-1">
                     <i class='bx bxs-info-square text-secondary opacity-50 info-icon-micro'></i>
                     <div class="text-secondary opacity-75 info-text-micro">
