@@ -46,6 +46,7 @@ class LabCmd(Command):
             "code-status":      (self._code_status_cmd, "Check if code-server is running", "labsctl lab code-status --hash=HASH --user=USER"),
             "run-script":   (self._run_script_cmd, "Run the lab's init.sh",   "labsctl lab run-script --hash=HASH --user=USER"),
             "apply-preferences": (self._apply_preferences_cmd, "Hot-reload Traefik + run init.sh", "labsctl lab apply-preferences --hash=HASH --user=USER"),
+            "rotate-secrets":   (self._rotate_secrets, "Rotate code-server/VNC passwords", "labsctl lab rotate-secrets --hash=HASH|--all [--dry-run] [--yes]"),
         }
 
     def _get_deploy_data(self, instance_id):
@@ -1665,3 +1666,95 @@ done
         self._stop(args)
         time.sleep(2)
         self._deploy(args)
+
+    # ── Rotate Secrets ──────────────────────────────────────────
+
+    def _rotate_secrets(self, args):
+        """Rotate code-server/VNC passwords for one or all labs."""
+        instance_id = args.hash
+        do_all = args.flag("all")
+        dry_run = args.flag("dry-run")
+        confirm = args.flag("yes")
+
+        if not do_all and not instance_id:
+            self.log("Missing --hash or --all", "error")
+            return
+        if not dry_run and not confirm:
+            self.log("Refusing to rotate without --yes (use --dry-run to preview)", "error")
+            return
+
+        if do_all:
+            labs = list(self.db.machine_labs.find(
+                {},
+                {'instance_hash': 1, 'username': 1, 'lab_type': 1, 'status': 1, 'credentials': 1}
+            ))
+        else:
+            lab_data = self._get_deploy_data(instance_id)
+            if not lab_data:
+                self._fail_deploy(instance_id, f"Lab not found: {instance_id}")
+                return
+            labs = [lab_data]
+
+        rotated = 0
+        skipped = 0
+        short_hash = lambda h: (h[:8] + "...") if h and len(h) > 8 else (h or "-")
+
+        for lab in labs:
+            iid = lab.get("instance_hash")
+            username = lab.get("username")
+            lab_type = lab.get("lab_type", "")
+            status = lab.get("status", "")
+
+            if not iid or not username:
+                skipped += 1
+                continue
+
+            new_pass = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(20))
+
+            if dry_run:
+                self.log(f"[DRY-RUN] {short_hash(iid)} ({username}, {lab_type}, {status})")
+                rotated += 1
+                continue
+
+            # Update MongoDB credentials
+            existing_creds = lab.get("credentials", {}) or {}
+            self.db.machine_labs.update_one(
+                {"instance_hash": iid},
+                {"$set": {
+                    "credentials.password": new_pass,
+                    "credentials.code_server_pass": new_pass,
+                    "credentials.su_pass": existing_creds.get("su_pass", f"{username}@098"),
+                    "credentials.vnc_pass": new_pass if "gui" in lab_type else existing_creds.get("vnc_pass", new_pass),
+                }}
+            )
+
+            if status == "running" and self.docker_running(iid):
+                user_home = f"/home/{username}"
+                config_path = f"{user_home}/.config/code-server/config.yaml"
+                pw_b64 = base64.b64encode(f'password: "{new_pass}"\n'.encode()).decode()
+
+                prep_cmd = (
+                    f"docker exec -u {username} {iid} bash -c '"
+                    f"mkdir -p {user_home}/.config/code-server && "
+                    f"echo {pw_b64} | base64 -d > {config_path} && "
+                    f"chmod 600 {config_path}'"
+                )
+                self.run(prep_cmd, capture=True)
+
+                self.run(f"docker exec {iid} pkill -9 -u {username} -f code-server 2>/dev/null || true", capture=True)
+                time.sleep(1)
+                start_cmd = (
+                    f"screen -X -S codeserver quit >/dev/null 2>&1; "
+                    f"screen -d -m -S codeserver code-server "
+                    f"--config {config_path} --bind-addr 0.0.0.0:8080 "
+                    f"--app-name \"TomCloud Lab\" --disable-telemetry --disable-update-check"
+                )
+                self.run(f"docker exec -d -u {username} {iid} bash -c '{start_cmd}'", capture=True)
+
+                self.log(f"Rotated {short_hash(iid)}")
+            else:
+                self.log(f"Rotated {short_hash(iid)} (stopped, applies on next start)")
+
+            rotated += 1
+
+        self.log(f"Rotation complete: {rotated} rotated, {skipped} skipped")
