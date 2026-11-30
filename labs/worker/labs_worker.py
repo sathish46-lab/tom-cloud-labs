@@ -111,6 +111,16 @@ def _redact_uri(text):
     return re.sub(r'mongodb(\+srv)?://[^\s]+', 'mongodb://<redacted>', str(text))
 
 
+_SECRET_RE = re.compile(
+    r'(?i)(password|passwd|pass\b|secret|token|priv_key|private_key|secret_key|access_key|vnc_pass|su_pass|code_pass)\s*[:=]\s*\S+'
+)
+
+
+def _redact_secret(text):
+    """Redact passwords, keys, tokens from text before logging or streaming."""
+    return _SECRET_RE.sub(lambda m: m.group(1) + '=<redacted>', str(text))
+
+
 def _mongo_uri():
     """Platform Mongo URI: database_file verbatim, else MONGO_* fallback."""
     global _MONGO_URI
@@ -485,6 +495,7 @@ def _run_job(job_data):
     def emit(msg, record=False):
         """Single funnel for user-visible lines: seq + per-run file + AMQP (+ Mongo buffer)."""
         state['seq'] += 1
+        msg = _redact_secret(msg)
         try:
             if state['path']:
                 with open(state['path'], 'a') as fh:

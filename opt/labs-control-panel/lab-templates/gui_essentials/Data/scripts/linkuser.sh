@@ -1,8 +1,9 @@
 #!/bin/bash
 # linkuser.sh — User setup for GUI Essentials: password, SSH, WireGuard, storage, bash config
-# $1=Username, $2=PublicKeys, $3=DockerIP, $4=CodePassword
-# $5=LabPrivateKey, $6=TunnelIP, $7=ServerPublicKey
-# $8=UserEmail, $9=N8nDomain, $10=VPSDockerIP, $11=SuPass, $12=VncPass
+# $1=Username, $2=PublicKeys, $3=DockerIP
+# $6=TunnelIP, $7=ServerPublicKey
+# $8=UserEmail, $9=N8nDomain, $10=VPSDockerIP
+# $13=SecretsFile (CODE_PASS, LAB_PRIV_KEY, SU_PASS, VNC_PASS)
 
 set -e
 trap 'echo "[!] linkuser.sh failed at line $LINENO: $BASH_COMMAND"' ERR
@@ -13,14 +14,17 @@ trap 'echo "[!] linkuser.sh failed at line $LINENO: $BASH_COMMAND"' ERR
 USER_NAME=$1
 PUB_KEYS=$2
 DOCKER_IP=$3
-CODE_PASS=$4
-LAB_PRIV_KEY=$5
 TUNNEL_IP=$6
 SERVER_PUBKEY=$7
 USER_EMAIL=$8
 VPS_DOCKER_IP=${10}
-SU_PASS=${11}
-VNC_PASS=${12}
+SECRETS_FILE=$13
+
+[ -r "$SECRETS_FILE" ] && . "$SECRETS_FILE"
+CODE_PASS="${CODE_PASS:-}"
+LAB_PRIV_KEY="${LAB_PRIV_KEY:-}"
+SU_PASS="${SU_PASS:-}"
+VNC_PASS="${VNC_PASS:-}"
 
 # Compute hash from email (matches Python hashlib.md5)
 USER_HASH=$(echo -n "$USER_EMAIL" | md5sum | cut -d' ' -f1)

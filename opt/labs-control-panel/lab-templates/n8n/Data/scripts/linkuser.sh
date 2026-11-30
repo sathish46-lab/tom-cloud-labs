@@ -1,20 +1,25 @@
 #!/bin/bash
 # linkuser.sh - n8n Version
-# $1=Username, $2=PublicKeys, $3=DockerIP, $4=CodePassword/N8NPassword
-# $5=LabPrivateKey, $6=TunnelIP, $7=ServerPublicKey, $8=UserEmail
+# $1=Username, $2=PublicKeys, $3=DockerIP
+# $6=TunnelIP, $7=ServerPublicKey, $8=UserEmail
 # $9=WebhookDomain, $10=VPSDockerIP
+# $13=SecretsFile (CODE_PASS, LAB_PRIV_KEY, SU_PASS, VNC_PASS)
 
 USER_NAME=$1
 PUB_KEYS=$2
 DOCKER_IP=$3
-CODE_PASS=$4
-LAB_PRIV_KEY=$5
 TUNNEL_IP=$6
 SERVER_PUBKEY=$7
 USER_EMAIL=$8
 WEBHOOK_DOMAIN=$9
 VPS_DOCKER_IP=${10}
-SU_PASS=${11}
+SECRETS_FILE=$13
+
+[ -r "$SECRETS_FILE" ] && . "$SECRETS_FILE"
+CODE_PASS="${CODE_PASS:-}"
+LAB_PRIV_KEY="${LAB_PRIV_KEY:-}"
+SU_PASS="${SU_PASS:-}"
+VNC_PASS="${VNC_PASS:-}"
 
 # Fallback for email if empty (legacy support)
 if [ -z "$USER_EMAIL" ]; then
@@ -117,6 +122,7 @@ password: $CODE_PASS
 cert: false
 CODE_CONFIG
 chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME/.config" 2>&1 || true
+chmod 600 "$USER_CONFIG"
 echo "[✓] Code-server configured — starts on Launch Code IDE"
 
 # 7. Persistent Linking (Clean Structure)

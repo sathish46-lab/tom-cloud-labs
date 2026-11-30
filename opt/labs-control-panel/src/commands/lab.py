@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import json
 import time
@@ -7,6 +8,7 @@ import string
 import base64
 import shlex
 import subprocess
+import tempfile
 from src.router import Command
 from src.config import validate_username, validate_name
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
@@ -455,7 +457,7 @@ class LabCmd(Command):
             else:
                 self.log(f"WARNING: Peer registration may have failed for {tunnel_ip}", "warn")
 
-        self.log(f"Public Key: {lab_pub_key}")
+        self.log("WireGuard keys generated.")
 
         code, server_pub_key = self.run("wg show wg0 public-key 2>/dev/null", capture=True)
         if not server_pub_key:
@@ -776,7 +778,7 @@ service apache2 reload 2>/dev/null || true
         else:
             su_pass = existing_creds.get("su_pass", f"{username}@098")
 
-        self.log(f"sudo Password: {su_pass}")
+        self.log("System password set from credentials.")
 
         # Execute linkuser.sh
         self.log("Configuring user environment...")
@@ -793,23 +795,35 @@ service apache2 reload 2>/dev/null || true
         staged = lab_data.get("staged_preferences", {})
         vnc_pass = staged.get("vnc_pass") or lab_data.get("credentials", {}).get("vnc_pass") or dynamic_pass
 
-        link_cmd = (
-            f'docker exec {instance_id} {link_script} '
-            f'"{username}" "{escaped_auth}" "{docker_ip}" "{dynamic_pass}" '
-            f'"{lab_priv_key}" "{tunnel_ip}" "{server_pub_key}" '
-            f'"{user_email}" "" "{vps_docker_ip}" "{su_pass}" "{vnc_pass}"'
-        )
-        code, out = self.run(link_cmd)
+        secrets_fd, secrets_path = tempfile.mkstemp(prefix="labs_secrets_")
+        try:
+            with os.fdopen(secrets_fd, 'w') as sf:
+                sf.write(f"CODE_PASS={dynamic_pass}\n")
+                sf.write(f"LAB_PRIV_KEY={lab_priv_key}\n")
+                sf.write(f"SU_PASS={su_pass}\n")
+                sf.write(f"VNC_PASS={vnc_pass}\n")
+            os.chmod(secrets_path, 0o600)
+
+            link_cmd = (
+                f'docker exec {instance_id} {link_script} '
+                f'"{username}" "{escaped_auth}" "{docker_ip}" "" '
+                f'"" "{tunnel_ip}" "{server_pub_key}" '
+                f'"{user_email}" "" "{vps_docker_ip}" "" "" "{secrets_path}"'
+            )
+            code, out = self.run(link_cmd)
+        finally:
+            try:
+                os.unlink(secrets_path)
+            except OSError:
+                pass
         if code != 0:
             self._fail_deploy(instance_id, "linkuser.sh failed. Check output above for details.")
             return
 
-        # Capture generated VNC password from linkuser.sh output
-        import re
         vnc_match = re.search(r'\[VNC_PASS_RESULT\](.+?)\[/VNC_PASS_RESULT\]', out or "")
         if vnc_match:
             dynamic_pass = vnc_match.group(1).strip()
-            self.log(f"Generated VNC password: {dynamic_pass}")
+            self.log("VNC password captured from linkuser output.")
 
         # Phase: POST-LINK — WireGuard routing & DNS fix inside container
         if tunnel_ip:
