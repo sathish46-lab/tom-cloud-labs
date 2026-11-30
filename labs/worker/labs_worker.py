@@ -10,6 +10,7 @@ import queue
 import pymongo
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from urllib.parse import quote_plus
 
 # Configuration
 AMQP_HOST = os.environ.get('RABBITMQ_HOST', '127.0.0.1')
@@ -66,38 +67,113 @@ def _publish_to_dlq(job_data, reason="unknown"):
     except Exception as e:
         _file_log(f"[DLQ ERROR] Failed to publish to DLQ: {e}")
 
-def _get_mongo_client(db_name='tom_labs_instances_db'):
-    mongo_user = os.environ.get('MONGO_USER', '')
-    mongo_pass = os.environ.get('MONGO_PASS', '')
-    mongo_host = os.environ.get('MONGO_HOST', '127.0.0.1')
-    mongo_port = os.environ.get('MONGO_PORT', '27018')
+# ── MongoDB (platform DB) ──────────────────────────────────────────
+# The worker MUST use the exact database_file URI from env.json. Rebuilding it
+# (old behaviour: regex + forced authSource=admin) silently broke auth and
+# left the reaper in a retry loop (F-09).
+_MONGO_LOCK = threading.Lock()
+_MONGO_CLIENT = None
+_MONGO_URI = None
+_MONGO_ENV = None
+_MONGO_BACKOFF = {'next_try': 0.0, 'delay': 15.0}
 
-    env_paths = ['/var/www/env.json', '/host_www/www/env.json', '../../env.json']
-    for ep in env_paths:
+
+def _load_env_config():
+    """Read env.json once; retry if none found yet. Never caches an empty result."""
+    global _MONGO_ENV
+    if _MONGO_ENV:
+        return _MONGO_ENV
+    for ep in ('/var/www/env.json', '/host_www/www/env.json', '../../env.json'):
         try:
             with open(ep) as f:
-                env_cfg = json.load(f)
-            db_file = env_cfg.get('database_file', '')
-            if db_file and '://' in db_file:
-                import re
-                m = re.match(r'mongodb://([^:]+):([^@]+)@([^:/]+):(\d+)/', db_file)
-                if m:
-                    mongo_user = m.group(1)
-                    mongo_pass = m.group(2)
-                    mongo_host = m.group(3)
-                    mongo_port = m.group(4)
-            elif not mongo_user:
-                mongo_user = env_cfg.get('mongo_user', '')
-                mongo_pass = env_cfg.get('mongo_pass', '')
-            if mongo_user and mongo_pass:
-                break
-        except (FileNotFoundError, KeyError):
+                _MONGO_ENV = json.load(f)
+            return _MONGO_ENV
+        except (FileNotFoundError, ValueError):
             continue
+    return {}
 
-    if not mongo_user or not mongo_pass:
+
+def _redact_uri(text):
+    """Never let a credential-bearing URI reach a log line."""
+    return re.sub(r'mongodb(\+srv)?://[^\s]+', 'mongodb://<redacted>', str(text))
+
+
+def _mongo_uri():
+    """Platform Mongo URI: database_file verbatim, else MONGO_* fallback."""
+    global _MONGO_URI
+    if _MONGO_URI:
+        return _MONGO_URI
+    env = _load_env_config()
+    db_file = (env.get('database_file') or '').strip()
+    if db_file.startswith(('mongodb://', 'mongodb+srv://')):
+        _MONGO_URI = db_file
+        return _MONGO_URI
+    user = os.environ.get('MONGO_USER') or env.get('mongo_user') or ''
+    pwd = os.environ.get('MONGO_PASS') or env.get('mongo_pass') or ''
+    host = os.environ.get('MONGO_HOST') or env.get('mongo_host') or '127.0.0.1'
+    port = os.environ.get('MONGO_PORT') or env.get('mongo_port') or '27017'
+    if not user or not pwd:
         return None
-    uri = f"mongodb://{mongo_user}:{mongo_pass}@{mongo_host}:{mongo_port}/?authSource=admin"
-    return pymongo.MongoClient(uri, serverSelectionTimeoutMS=3000)[db_name]
+    _MONGO_URI = (
+        f"mongodb://{quote_plus(user)}:{quote_plus(pwd)}@{host}:{port}/"
+        f"?authSource=admin"
+    )
+    return _MONGO_URI
+
+
+def _get_mongo_client(db_name='tom_labs_instances_db'):
+    """Return a database handle, or None. One log line per real attempt.
+    The lock is never held while pinging Mongo, so a slow/stuck DB cannot
+    starve every worker thread.
+    """
+    global _MONGO_CLIENT
+    # Fast path: cached client already authenticated.
+    if _MONGO_CLIENT is not None:
+        return _MONGO_CLIENT[db_name]
+
+    with _MONGO_LOCK:
+        if _MONGO_CLIENT is not None:
+            return _MONGO_CLIENT[db_name]
+
+        now = time.time()
+        if now < _MONGO_BACKOFF['next_try']:
+            return None
+
+        uri = _mongo_uri()
+        if not uri:
+            _file_log("[MONGO] database_file missing in env.json and no MONGO_* fallback")
+            _MONGO_BACKOFF['next_try'] = now + _MONGO_BACKOFF['delay']
+            return None
+        # Copy the URI out of the lock so the (potentially slow) ping runs
+        # without holding it.
+        ping_uri = uri
+
+    # Bounded connect + auth ping outside the lock so a stuck DB cannot
+    # starve worker threads. socketTimeoutMS keeps a stale socket from
+    # hanging forever (this previously blocked every _run_job).
+    try:
+        client = pymongo.MongoClient(
+            ping_uri,
+            serverSelectionTimeoutMS=3000,
+            connectTimeoutMS=5000,
+            socketTimeoutMS=5000,
+            connect=False,
+        )
+        client.admin.command('ping')  # forces auth against the real URI
+    except Exception as e:
+        delay = _MONGO_BACKOFF['delay']
+        with _MONGO_LOCK:
+            _MONGO_BACKOFF['next_try'] = now + delay
+            _MONGO_BACKOFF['delay'] = min(delay * 2, 300.0)
+        _file_log(f"[MONGO] database unavailable (retry in {int(delay)}s): {_redact_uri(e)}")
+        return None
+
+    with _MONGO_LOCK:
+        _MONGO_CLIENT = client
+        _MONGO_BACKOFF['delay'] = 15.0
+        _MONGO_BACKOFF['next_try'] = 0.0
+    return _MONGO_CLIENT[db_name]
+
 
 def _get_amqp_connection():
     creds = pika.PlainCredentials(AMQP_USER, AMQP_PASS)
