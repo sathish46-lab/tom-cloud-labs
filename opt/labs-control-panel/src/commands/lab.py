@@ -257,7 +257,7 @@ class LabCmd(Command):
     # ── Deploy ──────────────────────────────────────────────────
 
     def _deploy(self, args):
-        instance_id = args.hash
+        instance_id = self._require_hash(args)
         username = args.user
 
         if not instance_id:
@@ -276,6 +276,12 @@ class LabCmd(Command):
             username = lab_data.get("username")
         if not username:
             self._fail_deploy(instance_id, "Missing --user and no user in DB")
+            return
+
+        try:
+            username = validate_username(username)
+        except ValueError as e:
+            self._fail_deploy(instance_id, f"Invalid username: {e}")
             return
 
         template_name = lab_data.get("template_name") or lab_data.get("lab_type")
@@ -1260,6 +1266,16 @@ done
         self.log("Traefik configuration reloaded.", "success")
         self._run_script_cmd(args)
 
+    def _require_hash(self, args):
+        """Validate --hash before it is interpolated into a shell command."""
+        if not args.hash:
+            return None
+        try:
+            return validate_name(args.hash, "hash")
+        except ValueError as e:
+            self.log(f"Invalid --hash: {e}", "error")
+            return None
+
     def _resolve_user_hash_args(self, args):
         """Validate and return (instance_id, username) from --hash/--user, or (None, None)."""
         try:
@@ -1276,7 +1292,7 @@ done
     # ── Stop ────────────────────────────────────────────────────
 
     def _stop(self, args):
-        instance_id = args.hash
+        instance_id = self._require_hash(args)
         if not instance_id:
             self.log("Missing --hash", "error")
             return
@@ -1337,7 +1353,7 @@ done
             "Marking the lab need_redeploy.", "warn")
 
     def _pause(self, args):
-        instance_id = args.hash
+        instance_id = self._require_hash(args)
         if not instance_id:
             self.log("Missing --hash", "error")
             sys.exit(1)
@@ -1377,7 +1393,7 @@ done
         self.log(f"Lab {instance_id} is paused.", "success")
 
     def _resume(self, args):
-        instance_id = args.hash
+        instance_id = self._require_hash(args)
         if not instance_id:
             self.log("Missing --hash", "error")
             sys.exit(1)
@@ -1430,7 +1446,7 @@ done
     # ── Start ───────────────────────────────────────────────────
 
     def _start(self, args):
-        instance_id = args.hash
+        instance_id = self._require_hash(args)
         if not instance_id:
             self.log("Missing --hash", "error")
             return
@@ -1480,10 +1496,10 @@ done
     # ── Remove ──────────────────────────────────────────────────
 
     def _remove(self, args):
-        instance_id = args.hash
+        instance_id = self._require_hash(args)
         if not instance_id:
             self.log("Missing --hash", "error")
-            return
+            sys.exit(1)
 
         lab_data = self._get_deploy_data(instance_id)
         username = lab_data.get("username") if lab_data else None
@@ -1502,7 +1518,7 @@ done
     # ── Info ────────────────────────────────────────────────────
 
     def _info(self, args):
-        instance_id = args.hash
+        instance_id = self._require_hash(args)
         if not instance_id:
             self.log("Missing --hash", "error")
             return
@@ -1517,7 +1533,7 @@ done
     # ── Shell ───────────────────────────────────────────────────
 
     def _shell(self, args):
-        instance_id = args.hash
+        instance_id = self._require_hash(args)
         if not instance_id:
             self.log("Missing --hash", "error")
             return
@@ -1585,7 +1601,7 @@ done
     # ── Redeploy ──────────────────────────────────────────────
 
     def _redeploy(self, args):
-        instance_id = args.hash
+        instance_id = self._require_hash(args)
         if not instance_id:
             self.log("Missing --hash", "error")
             return
@@ -1609,7 +1625,7 @@ done
     # ── Update ────────────────────────────────────────────────
 
     def _update(self, args):
-        instance_id = args.hash
+        instance_id = self._require_hash(args)
         if not instance_id:
             self.log("Missing --hash", "error")
             return
