@@ -373,11 +373,11 @@ ob_start();
                                     $sshKeys = $db->ssh_keys->find(['username' => $user->getUsername(), 'status' => ['$ne' => 'deleted']], ['sort' => ['created_at' => -1]])->toArray();
                                     foreach($sshKeys as $k): 
                                 ?>
-                                <div class="form-check ssh-key-item p-2 rounded mx-1 mb-1 cursor-pointer" onclick="toggleSshKey('<?= htmlspecialchars((string)$key['_id']) ?>')">
-                                    <input class="form-check-input ssh-key-checkbox ms-0 me-2" type="checkbox" value="<?= htmlspecialchars((string)$key['_id']) ?>" id="ssh_key_<?= htmlspecialchars((string)$key['_id']) ?>" onclick="event.stopPropagation()">
-                                    <label class="form-check-label text-white small" for="ssh_key_<?= htmlspecialchars((string)$key['_id']) ?>">
-                                        <?= htmlspecialchars($key['title'] ?? 'Untitled') ?>
-                                        <span class="badge bg-secondary ms-1"><?= htmlspecialchars(substr($key['fingerprint'], 7, 12) ?? 'unknown') ?></span>
+                                <div class="form-check ssh-key-item p-2 rounded mx-1 mb-1 cursor-pointer" onclick="toggleSshKey('<?= htmlspecialchars((string)$k['_id']) ?>')">
+                                    <input class="form-check-input ssh-key-checkbox ms-0 me-2" type="checkbox" value="<?= htmlspecialchars((string)$k['_id']) ?>" id="ssh_key_<?= htmlspecialchars((string)$k['_id']) ?>" onclick="event.stopPropagation()">
+                                    <label class="form-check-label text-white small" for="ssh_key_<?= htmlspecialchars((string)$k['_id']) ?>">
+                                        <?= htmlspecialchars($k['title'] ?? 'Untitled') ?>
+                                        <span class="badge bg-secondary ms-1"><?= htmlspecialchars(substr($k['fingerprint'], 7, 12) ?? 'unknown') ?></span>
                                     </label>
                                 </div>
                                 <?php endforeach; ?>
