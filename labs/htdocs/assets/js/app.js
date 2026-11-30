@@ -21813,6 +21813,7 @@ async function handleDeploy(btn, labType) {
     setTimeout(() => {
       updateSelectedDomains();
       updateDomainAvailability();
+      initSshKeySelection(window.savedSshKeys);
     }, 200);
   } catch (e) {
     console.error("Deploy Error:", e);
@@ -21857,10 +21858,10 @@ async function executeRedeploy(labType) {
   const proxyPorts = Array.from(modalEl.querySelectorAll("input[name='deploy_proxy_port[]']")).map(el => el.value);
   const proxyDomains = Array.from(modalEl.querySelectorAll("select[name='deploy_proxy_domain[]']")).map(el => el.value);
 
-  modal.hide();
-  Dashboard.isProcessing = true;
-  if (typeof ActivityTracker !== "undefined")
-    ActivityTracker.setProcessing(true);
+    modal.hide();
+    Dashboard.isProcessing = true;
+    if (typeof ActivityTracker !== "undefined")
+        ActivityTracker.setProcessing(true);
 
   // Add Grow Animation to Deployment Button (matches Stop/Launch behavior)
   const deployBtn = document.getElementById("btn-deploy-action"); // Modal button
@@ -21906,6 +21907,15 @@ async function executeRedeploy(labType) {
         formData.append("deploy_proxy_domain[]", proxyDomains[idx]);
       }
     });
+
+    // SSH key selection for this redeploy (multi-select array)
+    const sshKeyEl = document.getElementById("ssh_key_selection");
+    const checkedSshKeys = modalEl.querySelectorAll(".ssh-key-checkbox:checked");
+    checkedSshKeys.forEach((cb) => formData.append("ssh_key_selection[]", cb.value));
+    if (sshKeyEl && checkedSshKeys.length === 0) {
+      // Explicitly send empty to signal "no keys selected" (user chose none)
+      formData.append("ssh_key_selection[]", "");
+    }
 
     const response = await fetch("/api/labs/deploy", {
       method: "POST",
@@ -22679,6 +22689,135 @@ function selectAllDomains() {
   const checkboxes = document.querySelectorAll(".domain-selector");
   checkboxes.forEach((cb) => (cb.checked = true));
   updateSelectedDomains();
+}
+
+/**
+ * SSH Key multi-select — mirrors domain multi-select
+ */
+
+/**
+ * Filter SSH keys as you type in the search box.
+ */
+function filterSshKeys() {
+  const searchVal = document
+    .getElementById("ssh_key_input")
+    .value.toLowerCase();
+  const dropdown = document.getElementById("ssh_key_dropdown");
+  const items = document.querySelectorAll(".ssh-key-item");
+  const arrow = document.getElementById("ssh_dropdown_arrow");
+
+  if (searchVal.length > 0) {
+    dropdown.style.display = "block"; // Show to display results
+    arrow.classList.replace("bx-chevron-down", "bx-chevron-up");
+
+    items.forEach((item) => {
+      const text = item.innerText.toLowerCase();
+      item.style.display = text.includes(searchVal) ? "block" : "none";
+    });
+  } else {
+    // If search is cleared, hide the list unless it was manually expanded
+    if (!window.sshDropdownManuallyExpanded) {
+      dropdown.style.display = "none";
+      arrow.classList.replace("bx-chevron-up", "bx-chevron-down");
+    }
+  }
+}
+
+/**
+ * Toggle the SSH key dropdown specifically for the arrow click.
+ */
+function toggleSshKeyDropdown(event) {
+  if (event) event.stopPropagation();
+  const dropdown = document.getElementById("ssh_key_dropdown");
+  const arrow = document.getElementById("ssh_dropdown_arrow");
+  const isHidden = dropdown.style.display === "none" || dropdown.style.display === "";
+
+  if (isHidden) {
+    dropdown.style.display = "block";
+    arrow.style.transform = "rotate(180deg)";
+  } else {
+    dropdown.style.display = "none";
+    arrow.style.transform = "rotate(0deg)";
+  }
+}
+
+/**
+ * Global state tracker for SSH key dropdown manual expansion.
+ */
+window.sshDropdownManuallyExpanded = false;
+
+/**
+ * Update SSH key chip display based on checked checkboxes.
+ */
+function updateSelectedSshKeys() {
+  const display = document.getElementById("selected_ssh_keys_display");
+  const searchInput = document.getElementById("ssh_key_input");
+  const checkedBoxes = document.querySelectorAll(".ssh-key-checkbox:checked");
+
+  display.innerHTML = "";
+
+  if (checkedBoxes.length > 0) {
+    searchInput.placeholder = ""; // Hide placeholder if keys are selected
+    checkedBoxes.forEach((checkbox) => {
+      const chip = document.createElement("span");
+      chip.className =
+        "border border-secondary border-opacity-25 rounded text-white opacity-75 d-inline-flex align-items-center px-2 py-1";
+      chip.style.fontSize = "11px";
+      chip.innerHTML = `
+                <span>${Dashboard.escapeHtml(checkbox.value)}</span>
+                <i class='bx bx-x ms-1 opacity-50 hover-opacity-100 transition-all' style="cursor:pointer; font-size: 14px;" onclick="removeSshKeyChip('${Dashboard.escapeHtml(checkbox.id)}'); event.stopPropagation();"></i>
+            `;
+      display.appendChild(chip);
+    });
+  } else {
+    searchInput.placeholder = "Click to select SSH keys...";
+  }
+}
+
+/**
+ * Remove an SSH key chip (uncheck the checkbox).
+ * @param {string} checkboxId - ID of checkbox to uncheck
+ */
+function removeSshKeyChip(checkboxId) {
+  const checkbox = document.getElementById(checkboxId);
+  if (checkbox) {
+    checkbox.checked = false;
+    updateSelectedSshKeys();
+  }
+}
+
+/**
+ * Select all SSH keys.
+ */
+function selectAllSshKeys() {
+  const checkboxes = document.querySelectorAll(".ssh-key-checkbox");
+  checkboxes.forEach((cb) => (cb.checked = true));
+  updateSelectedSshKeys();
+}
+
+/**
+ * Toggle a single SSH key checkbox.
+ * @param {string} keyId - The key ID (ObjectId string) to toggle
+ */
+function toggleSshKey(keyId) {
+  const checkbox = document.getElementById("ssh_key_" + keyId);
+  if (checkbox) {
+    checkbox.checked = !checkbox.checked;
+    updateSelectedSshKeys();
+  }
+}
+
+/**
+ * Initialize SSH key selection from saved value (if any) on modal open.
+ */
+function initSshKeySelection(savedKeyIds) {
+  if (!savedKeyIds) return;
+  const keyIds = Array.isArray(savedKeyIds) ? savedKeyIds : [savedKeyIds];
+  keyIds.forEach((kid) => {
+    const checkbox = document.getElementById("ssh_key_" + kid);
+    if (checkbox) checkbox.checked = true;
+  });
+  updateSelectedSshKeys();
 }
 
 /**

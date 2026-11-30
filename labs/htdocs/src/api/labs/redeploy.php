@@ -370,7 +370,10 @@ ob_start();
                             <hr class="border-secondary opacity-25 my-1">
                             <div id="ssh_key_list">
                                 <?php 
-                                    $sshKeys = $db->ssh_keys->find(['username' => $user->getUsername(), 'status' => ['$ne' => 'deleted']], ['sort' => ['created_at' => -1]])->toArray();
+                                    $debugUsername = $user->getUsername();
+                                    error_log("REDEPDEBUG: getUsername()=" . var_export($debugUsername, true));
+                                    $sshKeys = $db->ssh_keys->find(['username' => $debugUsername, 'status' => ['$ne' => 'deleted']], ['sort' => ['created_at' => -1]])->toArray();
+                                    error_log("REDEPDEBUG: sshKeys count=" . count($sshKeys));
                                     foreach($sshKeys as $k): 
                                 ?>
                                 <div class="form-check ssh-key-item p-2 rounded mx-1 mb-1 cursor-pointer" onclick="toggleSshKey('<?= htmlspecialchars((string)$k['_id']) ?>')">
