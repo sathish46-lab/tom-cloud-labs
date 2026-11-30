@@ -316,8 +316,8 @@ $classString = implode(' ', $htmlClasses);
     <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
     <script>
       window.MQ_CREDENTIALS = {
-        user: <?= json_encode(get_config('amqp_user') ?? 'admin') ?>,
-        pass: <?= json_encode(get_config('amqp_pass') ?? '') ?>
+        user: <?= json_encode(get_config('amqp_web_user') ?? '') ?>,
+        pass: <?= json_encode(get_config('amqp_web_pass') ?? '') ?>
       };
     </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/parallax/3.1.0/parallax.min.js"></script>

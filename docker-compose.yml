@@ -42,6 +42,10 @@ services:
       - DOCKER_IP_PREFIX=${DOCKER_IP_PREFIX:?Set DOCKER_IP_PREFIX in .env}
       - RABBITMQ_USER=${RABBITMQ_USER:-admin}
       - RABBITMQ_PASS=${RABBITMQ_PASS:?Set RABBITMQ_PASS in .env file}
+      # Browser-facing web-stomp user (subscribe-only). The admin creds above
+      # stay server-side only (worker + RabbitClient); never sent to a browser.
+      - MQ_WEB_USER=${MQ_WEB_USER:-labs_web}
+      - MQ_WEB_PASS=${MQ_WEB_PASS:?Set MQ_WEB_PASS in .env file}
       - MONGO_USER=${MONGO_USER:-admin}
       - MONGO_PASS=${MONGO_PASS:?Set MONGO_PASS in .env file}
       - MONGO_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:-${MONGO_PASS}}

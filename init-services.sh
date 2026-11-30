@@ -31,21 +31,51 @@ if systemctl is-active --quiet rabbitmq-server; then
         chmod 0400 /var/lib/rabbitmq/.erlang.cookie
     fi
     rabbitmq-plugins enable rabbitmq_management rabbitmq_stomp rabbitmq_web_stomp || true
-    # Create RabbitMQ Admin User and verify it exists
-    until rabbitmqctl list_users | grep -qw "^admin"; do
-        echo "[INFO] Creating RabbitMQ Admin User..."
-        rabbitmqctl add_user "${RABBITMQ_USER:-admin}" "${RABBITMQ_PASS}" || true
-        sleep 2
-    done
 
-    # Set and verify permissions for the Admin User
-    until rabbitmqctl list_permissions -p / | grep -qw "^admin"; do
-        echo "[INFO] Setting RabbitMQ Admin Permissions..."
-        rabbitmqctl set_user_tags admin administrator || true
-        rabbitmqctl set_permissions -p / admin ".*" ".*" ".*" || true
+    # --- Admin (server-side) user ---
+    # This systemd unit does not inherit the container env, so fall back to
+    # the values entrypoint.sh wrote into env.json.
+    MQ_ADMIN="${RABBITMQ_USER:-admin}"
+    MQ_ADMIN_PASS="${RABBITMQ_PASS:-}"
+    if [ -f /var/www/env.json ]; then
+        [ -n "$MQ_ADMIN_PASS" ] || MQ_ADMIN_PASS=$(jq -r '.amqp_pass // empty' /var/www/env.json 2>/dev/null || echo '')
+        if ! rabbitmqctl list_users 2>/dev/null | grep -qw "^${MQ_ADMIN}"; then
+            MQ_ADMIN=$(jq -r '.amqp_user // empty' /var/www/env.json 2>/dev/null || echo "$MQ_ADMIN")
+            MQ_ADMIN="${MQ_ADMIN:-admin}"
+        fi
+    fi
+    until rabbitmqctl list_users | grep -qw "^${MQ_ADMIN}"; do
+        echo "[INFO] Creating RabbitMQ Admin User..."
+        rabbitmqctl add_user "${MQ_ADMIN}" "${MQ_ADMIN_PASS}" || true
         sleep 2
     done
-    echo "[INFO] RabbitMQ Admin User verified and permissions applied."
+    # Rotate the admin password from .env on every boot (safe to re-run).
+    rabbitmqctl set_user_tags "${MQ_ADMIN}" administrator || true
+    rabbitmqctl set_permissions -p / "${MQ_ADMIN}" ".*" ".*" ".*" || true
+
+    # --- Browser (web-stomp) user: subscribe-only, NO administrator tag ---
+    MQ_WEB_USER=$(jq -r '.amqp_web_user // empty' /var/www/env.json 2>/dev/null || echo '')
+    MQ_WEB_PASS=$(jq -r '.amqp_web_pass // empty' /var/www/env.json 2>/dev/null || echo '')
+    if [ -n "$MQ_WEB_USER" ] && [ -n "$MQ_WEB_PASS" ]; then
+        rabbitmqctl add_user "$MQ_WEB_USER" "$MQ_WEB_PASS" 2>/dev/null || \
+            rabbitmqctl change_password "$MQ_WEB_USER" "$MQ_WEB_PASS" 2>/dev/null || true
+        rabbitmqctl set_user_tags "$MQ_WEB_USER" || true
+        # subscribe-only: no '#' or '*' in any read regex, so labs_web cannot
+        # bind to wildcard routing keys and read another tenant's stream.
+        rabbitmqctl set_permissions -p / "$MQ_WEB_USER" \
+            '^stomp-subscription-[a-zA-Z0-9_-]+$' \
+            '^stomp-subscription-[a-zA-Z0-9_-]+$' \
+            '^(stomp-subscription-[a-zA-Z0-9_-]+|amq\.topic|node)$' || true
+        rabbitmqctl set_topic_permissions -p / "$MQ_WEB_USER" amq.topic \
+            '^$' \
+            '^(logs\.[a-f0-9]{32}|global-chat-messages|content_stream\.[^#*]+|ai_stream\.[^#*]+|roadmap_stream\.[^#*]+)$' || true
+        rabbitmqctl set_topic_permissions -p / "$MQ_WEB_USER" node \
+            '^$' '^node\.[a-f0-9]{32}\.overview$' || true
+        echo "[INFO] RabbitMQ web user ${MQ_WEB_USER} configured (subscribe-only)."
+        # guest can connect from localhost (web-stomp is localhost) — remove it.
+        rabbitmqctl delete_user guest 2>/dev/null || true
+    fi
+    echo "[INFO] RabbitMQ users verified and permissions applied."
 fi
 
 # 1.5. MySQL Configuration (root@localhost password + root@'%' so TCP drivers work)

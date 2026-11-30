@@ -579,7 +579,13 @@ if [ ! -f "/var/www/env.json" ]; then
         "port": 5672,
         "user": "${RABBITMQ_USER:-admin}",
         "password": "${RABBITMQ_PASS}"
-    }
+    },
+    "amqp_host": "127.0.0.1",
+    "amqp_port": 5672,
+    "amqp_user": "${RABBITMQ_USER:-admin}",
+    "amqp_pass": "${RABBITMQ_PASS}",
+    "amqp_web_user": "${MQ_WEB_USER:-labs_web}",
+    "amqp_web_pass": "${MQ_WEB_PASS:-}"
 }
 EOF
     chown www-data:www-data /var/www/env.json
@@ -589,7 +595,16 @@ if [ -f "/var/www/env.json" ]; then
     sed -i "s/labs.tomweb.fun/$MAIN_DOMAIN/g" /var/www/env.json
     sed -i "s/vpns.tomweb.fun/$VPN_DOMAIN/g" /var/www/env.json
     sed -i "s/mqs.tomweb.fun/$MQS_DOMAIN/g" /var/www/env.json
-    
+
+    # Browser-facing web-stomp credentials (B1): subscribe-only user, kept
+    # separate from the server-side admin creds in amqp_user/amqp_pass.
+    if [ -n "${MQ_WEB_USER:-}" ] && [ -n "${MQ_WEB_PASS:-}" ]; then
+        jq --arg u "$MQ_WEB_USER" --arg p "$MQ_WEB_PASS" \
+           '.amqp_web_user = $u | .amqp_web_pass = $p' /var/www/env.json > /var/www/env.json.tmp && \
+        mv /var/www/env.json.tmp /var/www/env.json
+        chown www-data:www-data /var/www/env.json
+    fi
+
     # Dynamically inject WireGuard Public Key if it exists
     if [ -f /etc/wireguard/publickey ]; then
         WG_PUBKEY=$(cat /etc/wireguard/publickey)
@@ -778,11 +793,33 @@ rabbitmq-plugins enable --offline rabbitmq_management rabbitmq_web_stomp >/dev/n
 cat <<'SCRIPT' > /usr/local/bin/rabbitmq-create-user.sh
 #!/bin/bash
 until rabbitmqctl await_online_nodes 1 2>/dev/null; do sleep 1; done
-MQ_USER=$(python3 -c "import json; print(json.load(open('/var/www/env.json'))['amqp_user'])" 2>/dev/null || echo 'admin')
-MQ_PASS=$(python3 -c "import json; print(json.load(open('/var/www/env.json'))['amqp_pass'])" 2>/dev/null || echo '')
+ENVJSON=/var/www/env.json
+MQ_USER=$(python3 -c "import json; print(json.load(open('$ENVJSON'))['amqp_user'])" 2>/dev/null || echo 'admin')
+MQ_PASS=$(python3 -c "import json; print(json.load(open('$ENVJSON'))['amqp_pass'])" 2>/dev/null || echo '')
 rabbitmqctl add_user "$MQ_USER" "$MQ_PASS" 2>/dev/null || true
 rabbitmqctl set_user_tags "$MQ_USER" administrator 2>/dev/null
-rabbitmqctl set_permissions -p / "$MQ_USER" ".*" ".*" ".*" 2>/dev/null
+rabbitmqctl set_permissions -p / "$MQ_USER" ".*" ".*" ".*" 2>/dev/null || true
+
+# Browser-facing web-stomp user: subscribe-only, NO administrator tag.
+WEB_USER=$(python3 -c "import json; print(json.load(open('$ENVJSON')).get('amqp_web_user',''))" 2>/dev/null || echo '')
+WEB_PASS=$(python3 -c "import json; print(json.load(open('$ENVJSON')).get('amqp_web_pass',''))" 2>/dev/null || echo '')
+if [ -n "$WEB_USER" ] && [ -n "$WEB_PASS" ]; then
+    rabbitmqctl add_user "$WEB_USER" "$WEB_PASS" 2>/dev/null || rabbitmqctl change_password "$WEB_USER" "$WEB_PASS" 2>/dev/null || true
+    rabbitmqctl set_user_tags "$WEB_USER" 2>/dev/null || true
+    # subscribe-only: no '#' or '*' in any read regex, so labs_web cannot bind
+    # to wildcard routing keys and read another tenant's stream.
+    rabbitmqctl set_permissions -p / "$WEB_USER" \
+        '^stomp-subscription-[a-zA-Z0-9_-]+$' \
+        '^stomp-subscription-[a-zA-Z0-9_-]+$' \
+        '^(stomp-subscription-[a-zA-Z0-9_-]+|amq\.topic|node)$' 2>/dev/null || true
+    rabbitmqctl set_topic_permissions -p / "$WEB_USER" amq.topic '^$' \
+        '^(logs\.[a-f0-9]{32}|global-chat-messages|content_stream\.[^#*]+|ai_stream\.[^#*]+|roadmap_stream\.[^#*]+)$' 2>/dev/null || true
+    rabbitmqctl set_topic_permissions -p / "$WEB_USER" node '^$' '^node\.[a-f0-9]{32}\.overview$' 2>/dev/null || true
+fi
+
+# guest can only connect from localhost; web-stomp is localhost, so it is a
+# usable bypass. Remove it now that the browser has its own least-privilege user.
+rabbitmqctl delete_user guest 2>/dev/null || true
 SCRIPT
 chmod +x /usr/local/bin/rabbitmq-create-user.sh
 
