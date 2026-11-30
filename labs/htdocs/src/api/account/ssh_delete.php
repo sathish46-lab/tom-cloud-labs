@@ -3,28 +3,68 @@ require_once __DIR__ . '/../../../src/load.php';
 
 $user = AuthMiddleware::requireAuth();
 
-$data = json_decode(file_get_contents('php://input'), true);
-$keyId = $data['id'] ?? null;
+// Accept both JSON (application/json) and FormData (multipart/form-data)
+// The frontend sends FormData with field name 'key_id'; support 'id' too for compatibility.
+$rawInput = file_get_contents('php://input');
+$data = json_decode($rawInput, true);
+
+if ($data === null || !is_array($data)) {
+    $data = $_POST;
+}
+
+$keyId = $data['key_id'] ?? $data['id'] ?? null;
+
+// Validate presence and type
+if (!$keyId || !is_string($keyId) || trim($keyId) === '') {
+    api_json(['status' => 'error', 'error' => 'Missing or invalid key ID'], 400);
+}
+
+// Validate ObjectId format before using it in a MongoDB query.
+// This prevents malformed-ID exceptions and blocks ObjectId injection.
+if (!MongoDB\BSON\ObjectId::isValid($keyId)) {
+    api_json(['status' => 'error', 'error' => 'Invalid key ID format'], 400);
+}
 
 $db = DatabaseConnection::getDefaultDatabase();
 
-if ($keyId) {
-    // 1. Soft-delete from MongoDB (keep record for audit trail)
-    $db->ssh_keys->updateOne([
+// Verify the key exists, belongs to this user, and is not already deleted.
+// This prevents IDOR (deleting another user's key) and double-delete errors.
+$existingKey = $db->ssh_keys->findOne(
+    [
         '_id' => new MongoDB\BSON\ObjectId($keyId),
-        'user_id' => $user->getUserId()
-    ], [
+        'user_id' => $user->getUserId(),
+        'status' => ['$ne' => 'deleted'],
+    ],
+    ['_id' => 1, 'public_key' => 1, 'title' => 1]
+);
+
+if (!$existingKey) {
+    api_json(['status' => 'error', 'error' => 'SSH key not found or already revoked'], 404);
+}
+
+// Soft-delete: mark as deleted with audit trail. Never physically remove
+// the record so audit history is preserved.
+$updateResult = $db->ssh_keys->updateOne(
+    ['_id' => new MongoDB\BSON\ObjectId($keyId)],
+    [
         '$set' => [
             'status' => 'deleted',
             'deleted_at' => new MongoDB\BSON\UTCDateTime(),
             'deleted_by' => $user->getEmail(),
         ]
-    ]);
+    ]
+);
 
-    // 2. Re-Sync Container: This wipes the deleted key from the container
-    shell_exec("sudo labsctl syncuser " . escapeshellarg($user->getUsername()));
-
-    api_json(['status' => 'success'], 200);
-} else {
-    api_json(['status' => 'error', 'error' => 'Invalid ID'], 400);
+if (!$updateResult->getModifiedCount()) {
+    api_json(['status' => 'error', 'error' => 'Failed to revoke key; no changes applied'], 500);
 }
+
+// Re-sync all containers so the deleted key is removed from authorized_keys.
+// escapeshellarg prevents shell injection; username is validated by AuthMiddleware.
+shell_exec("sudo labsctl syncuser " . escapeshellarg($user->getUsername()));
+
+api_json([
+    'status' => 'success',
+    'message' => 'SSH key revoked successfully',
+    'key_id' => (string)$keyId,
+], 200);
