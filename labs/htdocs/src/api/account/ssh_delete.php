@@ -30,15 +30,16 @@ try {
 $db = DatabaseConnection::getDefaultDatabase();
 
 // Verify the key exists, belongs to this user, and is not already deleted.
-// This prevents IDOR (deleting another user's key) and double-delete errors.
-$existingKey = $db->ssh_keys->findOne(
-    [
-        '_id' => $keyObjectId,
-        'user_id' => $user->getUserId(),
-        'status' => ['$ne' => 'deleted'],
-    ],
-    ['_id' => 1, 'public_key' => 1, 'title' => 1]
-);
+    // Query by username (not user_id) because user_id is missing on older keys.
+    // This prevents IDOR (deleting another user's key) and double-delete errors.
+    $existingKey = $db->ssh_keys->findOne(
+        [
+            '_id' => $keyObjectId,
+            'username' => $user->getUsername(),
+            'status' => ['$ne' => 'deleted'],
+        ],
+        ['_id' => 1, 'public_key' => 1, 'title' => 1]
+    );
 
 if (!$existingKey) {
     api_json(['status' => 'error', 'error' => 'SSH key not found or already revoked'], 404);
