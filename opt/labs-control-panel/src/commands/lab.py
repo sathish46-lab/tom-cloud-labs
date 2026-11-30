@@ -758,7 +758,7 @@ service apache2 reload 2>/dev/null || true
         # Phase: CONFIGURE — User environment
         self.log(f"Configuring user environment for {username}...")
 
-        user_keys = list(self.db.ssh_keys.find({"username": username})) if self.db is not None else []
+        user_keys = list(self.db.ssh_keys.find({"username": username, "status": {"$ne": "deleted"}})) if self.db is not None else []
         auth_content = "\n".join([k['public_key'] for k in user_keys if 'public_key' in k])
         ssh_enabled = len(user_keys) > 0
         self.log(f"Syncing ssh authorized_keys for {username} ({len(user_keys)} key(s))")
@@ -1568,10 +1568,12 @@ done
             self.log("Database connection failed", "error")
             return
 
-        user_keys = list(self.db.ssh_keys.find({"username": username}))
+        user_keys = list(self.db.ssh_keys.find({"username": username, "status": {"$ne": "deleted"}}))
         if not user_keys:
-            self.log(f"No SSH keys found for {username}", "warn")
-            return
+            self.log(f"No active SSH keys found for {username} — clearing authorized_keys in running labs")
+            auth_content = ""
+        else:
+            self.log(f"Syncing ssh authorized_keys for {username} ({len(user_keys)} key(s))")
 
         import hashlib
         user_profile = self.db.users.find_one({"username": username}) if self.db is not None else None
