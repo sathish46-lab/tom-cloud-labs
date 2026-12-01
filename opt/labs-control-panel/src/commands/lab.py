@@ -17,6 +17,52 @@ from bson import ObjectId
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 
+# ── SSH public key validation (Phase 0b key safety) ──────────────────
+# Strict whitelist of key types. Key content is validated here and delivered
+# to the container via a 0600 temp file — never through argv or shell=True.
+
+_SSH_KEY_TYPES = {
+    "ssh-ed25519",
+    "ssh-rsa",
+    "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521",
+    "sk-ssh-ed25519@openssh.com",
+    "sk-ecdsa-sha2-nistp256@openssh.com",
+}
+
+_SSH_KEY_BODY_RE = re.compile(r"[A-Za-z0-9+/]+={0,2}")
+_SAFE_COMMENT_RE = re.compile(r"[^A-Za-z0-9.\-_@ ]")
+
+
+def _key_expired(key_doc):
+    exp = key_doc.get("expires_at")
+    return exp is not None and exp < time.time()
+
+
+def sanitize_ssh_public_key(pub_key):
+    """Return a sanitized single-line public key, or None if invalid.
+
+    Whitelists the key type, requires a base64 body with no newlines/tabs and
+    no options prefix, and strips dangerous characters from the comment so the
+    key can never be used for shell injection.
+    """
+    if not isinstance(pub_key, str):
+        return None
+    if "\n" in pub_key or "\r" in pub_key or "\t" in pub_key:
+        return None
+    parts = pub_key.split()
+    if len(parts) < 2:
+        return None
+    key_type, body = parts[0], parts[1]
+    if key_type not in _SSH_KEY_TYPES:
+        return None
+    if not _SSH_KEY_BODY_RE.fullmatch(body):
+        return None
+    comment = _SAFE_COMMENT_RE.sub("", " ".join(parts[2:])).strip()
+    return f"{key_type} {body}" + (f" {comment}" if comment else "")
+
+
 class LabCmd(Command):
     """labsctl lab — legacy machine_labs operations."""
 
@@ -759,52 +805,88 @@ service apache2 reload 2>/dev/null || true
         # Phase: CONFIGURE — User environment
         self.log(f"Configuring user environment for {username}...")
 
-        # Determine which SSH keys to deploy for this lab
-        ssh_key_selection = job_data.get("ssh_key_selection")
-        if ssh_key_selection:
-            # Normalize to list
-            if isinstance(ssh_key_selection, str):
-                ssh_key_selection = [ssh_key_selection]
-            elif not isinstance(ssh_key_selection, list):
-                ssh_key_selection = []
+        # Determine which SSH keys to deploy for this lab.
+        # Single source of truth: ssh_key_selection stored on machine_labs by
+        # deploy.php (never the RabbitMQ job). labsctl re-checks every key.
+        ssh_key_selection = lab_data.get("ssh_key_selection")
+        now = time.time()
 
+        if isinstance(ssh_key_selection, str):
+            ssh_key_selection = [ssh_key_selection]
+        elif not isinstance(ssh_key_selection, list):
+            ssh_key_selection = None
+
+        if ssh_key_selection is None:
+            # Default: deploy all active, non-expired, non-deleted keys owned by this user.
+            user_keys = [
+                k for k in (self.db.ssh_keys.find({
+                    "username": username,
+                    "status": {"$ne": "deleted"},
+                }) if self.db is not None else [])
+                if not _key_expired(k)
+            ]
+            self.log(f"Syncing ssh authorized_keys for {username} ({len(user_keys)} key(s))")
+        else:
+            # Explicit selection: every id must exist, be owned by this user,
+            # not deleted, and not expired. Never fall back to all keys.
             if len(ssh_key_selection) == 0:
-                # User explicitly selected no keys → empty authorized_keys
-                user_keys = []
-                self.log("Deploying with no SSH keys (user selected none)")
-            elif len(ssh_key_selection) == 1 and ssh_key_selection[0] == "":
-                # Empty string = explicit no keys
                 user_keys = []
                 self.log("Deploying with no SSH keys (user selected none)")
             else:
-                # Validate each key ID: exists, belongs to this user, not deleted
                 selected_keys = []
                 for key_id_str in ssh_key_selection:
+                    if not isinstance(key_id_str, str):
+                        self._fail_deploy(instance_id, f"Invalid SSH key selection: {key_id_str!r}")
+                        return
                     try:
                         key_oid = ObjectId(key_id_str)
                     except Exception:
                         self._fail_deploy(instance_id, f"Invalid SSH key ID: {key_id_str}")
                         return
                     key_doc = self.db.ssh_keys.find_one(
-                        {"_id": key_oid, "username": username, "status": {"$ne": "deleted"}}
+                        {"_id": key_oid, "username": username}
                     ) if self.db is not None else None
-                    if not key_doc:
+                    if key_doc is None:
                         self._fail_deploy(
                             instance_id,
-                            f"Selected SSH key not found, revoked, or not owned: {key_id_str}"
+                            f"Selected SSH key not found or not owned by {username}: {key_id_str}"
+                        )
+                        return
+                    if key_doc.get("status") == "deleted":
+                        self._fail_deploy(
+                            instance_id,
+                            f"Key '{key_doc.get('title', key_id_str)}' was deleted – update your key selection"
+                        )
+                        return
+                    if _key_expired(key_doc):
+                        self._fail_deploy(
+                            instance_id,
+                            f"Key '{key_doc.get('title', key_id_str)}' has expired – update your key selection"
                         )
                         return
                     selected_keys.append(key_doc)
                 user_keys = selected_keys
                 fingerprints = [k.get("fingerprint", "unknown") for k in selected_keys]
                 self.log(f"Deploying with {len(selected_keys)} selected SSH key(s): {', '.join(fingerprints)}")
-        else:
-            # Deploy all active keys (default behavior when ssh_key_selection is null/absent)
-            user_keys = list(self.db.ssh_keys.find({"username": username, "status": {"$ne": "deleted"}})) if self.db is not None else []
-            self.log(f"Syncing ssh authorized_keys for {username} ({len(user_keys)} key(s))")
 
-        auth_content = "\n".join([k['public_key'] for k in user_keys if 'public_key' in k])
-        ssh_enabled = len(user_keys) > 0
+        # Validate + sanitize each public key before writing (strict type/base64,
+        # no options prefix, no newlines, comment sanitized).
+        validated_keys = []
+        for k in user_keys:
+            pub_key = k.get('public_key')
+            safe = sanitize_ssh_public_key(pub_key) if isinstance(pub_key, str) else None
+            if safe is None:
+                kid = k.get('_id')
+                title = k.get('title', str(kid))
+                self._fail_deploy(
+                    instance_id,
+                    f"SSH key '{title}' has an invalid public key and will not be deployed"
+                )
+                return
+            validated_keys.append(safe)
+
+        auth_content = ("\n".join(validated_keys) + "\n") if validated_keys else ""
+        ssh_enabled = len(validated_keys) > 0
 
         # Staged preferences (password persistence across redeploy)
         staged_creds = lab_data.get("staged_preferences", {})
@@ -826,7 +908,6 @@ service apache2 reload 2>/dev/null || true
 
         # Execute linkuser.sh
         self.log("Configuring user environment...")
-        escaped_auth = auth_content.replace('"', '\\"').replace('$', '\\$')
 
         # Copy updated scripts into container (image may have stale copies)
         host_scripts_dir = os.path.join(self.cfg.templates_dir, template_name, "Data", "scripts")
@@ -848,9 +929,12 @@ service apache2 reload 2>/dev/null || true
                 sf.write(f"VNC_PASS={vnc_pass}\n")
             os.chmod(secrets_path, 0o600)
 
+            # SSH public keys are delivered via a 0600 temp file below (never
+            # through argv or shell=True). Pass empty so linkuser.sh only
+            # creates .ssh; we install authorized_keys atomically afterward.
             link_cmd = (
                 f'docker exec {instance_id} {link_script} '
-                f'"{username}" "{escaped_auth}" "{docker_ip}" "" '
+                f'"{username}" "" "{docker_ip}" "" '
                 f'"" "{tunnel_ip}" "{server_pub_key}" '
                 f'"{user_email}" "" "{vps_docker_ip}" "" "" "{secrets_path}"'
             )
@@ -863,6 +947,52 @@ service apache2 reload 2>/dev/null || true
         if code != 0:
             self._fail_deploy(instance_id, "linkuser.sh failed. Check output above for details.")
             return
+
+        # Write authorized_keys into the container via a 0600 temp file — never
+        # through argv or shell=True. Atomic: tmp + mv, mode 600, owned by the
+        # lab user. linkuser.sh already created $USER_HOME/.ssh above.
+        if validated_keys:
+            import hashlib
+            user_hash = hashlib.md5(user_email.encode()).hexdigest()
+            ssh_dir = f"/var/labsstorage/home/{user_hash}/.ssh"
+            target = f"{ssh_dir}/authorized_keys"
+            tmp_container = f"{target}.tmp.{os.getpid()}"
+            fd, tmp_host = tempfile.mkstemp(prefix="labs_auth_keys_", suffix=".tmp")
+            try:
+                with os.fdopen(fd, 'w') as f:
+                    f.write(auth_content)
+                os.chmod(tmp_host, 0o600)
+                r = subprocess.run(["docker", "exec", instance_id, "mkdir", "-p", ssh_dir],
+                                   capture_output=True, text=True)
+                if r.returncode != 0:
+                    self._fail_deploy(instance_id, "Failed to prepare .ssh directory in container")
+                    return
+                r = subprocess.run(["docker", "cp", tmp_host, f"{instance_id}:{tmp_container}"],
+                                   capture_output=True, text=True)
+                if r.returncode != 0:
+                    self._fail_deploy(instance_id, "Failed to copy SSH keys into container")
+                    return
+                # Atomic move into place, then harden permissions/ownership.
+                for cmd in (
+                    ["docker", "exec", instance_id, "mv", tmp_container, target],
+                    ["docker", "exec", instance_id, "chmod", "600", target],
+                    ["docker", "exec", instance_id, "chown", f"{username}:{username}", target],
+                    ["docker", "exec", instance_id, "chmod", "700", ssh_dir],
+                    ["docker", "exec", instance_id, "chown", f"{username}:{username}", ssh_dir],
+                ):
+                    r = subprocess.run(cmd, capture_output=True, text=True)
+                    if r.returncode != 0:
+                        self._fail_deploy(
+                            instance_id,
+                            f"Failed to install authorized_keys: {(r.stderr or r.stdout).strip()}"
+                        )
+                        return
+                self.log("Authorized keys installed atomically (mode 600, lab user owner)")
+            finally:
+                try:
+                    os.unlink(tmp_host)
+                except OSError:
+                    pass
 
         vnc_match = re.search(r'\[VNC_PASS_RESULT\](.+?)\[/VNC_PASS_RESULT\]', out or "")
         if vnc_match:

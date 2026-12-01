@@ -413,7 +413,7 @@ DEPLOY_PROGRESS_STEPS = [
     (r'Deployment Complete|Deploy complete|Access URL:', 100, 'Complete'),
 ]
 
-def _save_deploy_logs(instance_hash, logs, error_msg, is_build=False, action='deploy', duration=None, exit_code=None, user=None, run_id=None):
+def _save_deploy_logs(instance_hash, logs, error_msg, is_build=False, action='deploy', duration=None, exit_code=None, user=None, run_id=None, log_seqs=None):
     try:
         db = _get_mongo_client('tom_labs_instances_db')
         if db is None:
@@ -425,8 +425,11 @@ def _save_deploy_logs(instance_hash, logs, error_msg, is_build=False, action='de
         # (the container itself is fine; only the IDE start/stop is at stake).
         is_ensure = (action == 'ensure-codeserver')
         log_key = 'build_log' if is_build else ('ensure_log' if is_ensure else 'deploy_log')
+        saved_logs = logs[-200:]
+        saved_seqs = (log_seqs or [])[-200:]
         log_doc = {
-            'logs': logs[-200:],
+            'logs': saved_logs,
+            'log_seqs': saved_seqs if len(saved_seqs) == len(saved_logs) else [],
             'status': 'error' if error_msg else 'success',
             'message': error_msg or '',
             'run_id': run_id or '',
@@ -487,6 +490,7 @@ def _run_job(job_data):
     action = 'deploy'
     ch = None
     all_logs = []
+    all_log_seqs = []
     error_lines = []
     last_progress = 0
     state = {'seq': -1, 'path': None, 'run': None}
@@ -506,6 +510,7 @@ def _run_job(job_data):
             log_to_user(ch, "amq.topic", routing_key, msg, seq=state['seq'], run=state['run'])
         if record:
             all_logs.append(msg)
+            all_log_seqs.append(state['seq'])
 
     try:
         job = json.loads(job_data)
@@ -616,7 +621,7 @@ def _run_job(job_data):
                 emit("[*] Your lab is up and ready to experiment... Page will reload in few seconds.")
                 emit("[*] reload")
             _file_log(f"[OK] {action} completed for {instance_hash}")
-            _save_deploy_logs(instance_hash, all_logs, None, is_build, action, duration_str, exit_code, user, run_id)
+            _save_deploy_logs(instance_hash, all_logs, None, is_build, action, duration_str, exit_code, user, run_id, all_log_seqs)
         else:
             error_msg = error_lines[-1] if error_lines else f"Exit code {process.returncode}"
             emit(f"[!] {error_msg}")
@@ -625,7 +630,7 @@ def _run_job(job_data):
                 # the error instead of reloading the dashboard away from it.
                 emit("[*] reload")
             _file_log(f"[FAIL] {action} failed for {instance_hash}: {error_msg}")
-            _save_deploy_logs(instance_hash, all_logs, error_msg, is_build, action, duration_str, exit_code, user, run_id)
+            _save_deploy_logs(instance_hash, all_logs, error_msg, is_build, action, duration_str, exit_code, user, run_id, all_log_seqs)
 
         conn.close()
 

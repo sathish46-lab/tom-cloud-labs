@@ -43,12 +43,28 @@ def redis_mirror(name, payload):
 def publish_mq(name, payload):
     """Publish one container frame to the topic exchange like the sample site."""
     global _mq_conn
+    import pika
+
     try:
         if _mq_conn is None or _mq_conn.is_closed:
-            import pika
+            from config import Config
+
+            config = Config()
+            host = os.environ.get('RABBITMQ_HOST') or config.env('amqp_host', '127.0.0.1')
+            port = os.environ.get('RABBITMQ_PORT') or config.env('amqp_port', 5672)
+            user = os.environ.get('RABBITMQ_USER') or config.env('amqp_user')
+            password = os.environ.get('RABBITMQ_PASS') or config.env('amqp_pass')
+            if not user or not password:
+                raise RuntimeError(
+                    'RabbitMQ credentials are missing; configure RABBITMQ_USER/RABBITMQ_PASS '
+                    'or amqp_user/amqp_pass in env.json'
+                )
+
             _mq_conn = pika.BlockingConnection(
                 pika.ConnectionParameters(
-                    host='127.0.0.1',
+                    host=host,
+                    port=int(port),
+                    credentials=pika.PlainCredentials(user, password),
                     socket_timeout=2, blocked_connection_timeout=2
                 )
             )

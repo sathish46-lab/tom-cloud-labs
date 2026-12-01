@@ -136,7 +136,7 @@
                                     <?php endif; ?>
                                     &middot; <?= htmlspecialchars($deployUser) ?>
                                 </span>
-                                <button type="button" class="btn btn-sm btn-outline-secondary text-muted p-1 view-deploy-log" data-coreui-toggle="popover" data-coreui-html="true" data-coreui-placement="bottom" data-coreui-trigger="focus" data-hash="<?= htmlspecialchars($fullHash) ?>" data-run-id="<?= htmlspecialchars($runId) ?>" title="View full deploy log" style="line-height:1; flex-shrink:0;">
+                                <button type="button" class="btn btn-sm btn-outline-secondary text-muted p-1 view-deploy-log" data-hash="<?= htmlspecialchars($fullHash) ?>" data-run-id="<?= htmlspecialchars($runId) ?>" style="line-height:1; flex-shrink:0;">
                                     <i class='bx bx-info-circle fs-4'></i>
                                 </button>
                             </div>
@@ -220,118 +220,126 @@
 
 <script>
 (function(){
-    var openPop = null;
+    var coreui = window.coreui || {};
+    var Popover = coreui.Popover;
+    if (!Popover) return;
 
-    function esc(t){
-        return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    }
+    var cache = new Map();    // key -> {lines, error}
+    var instances = new Map(); // button -> {pop}
 
-    function buildContent(lines){
+    function buildBodyElement(lines){
+        var div = document.createElement('div');
+        div.className = 'popover-body';
         if (!lines || lines.length === 0){
-            return '<div class="log-empty">No full logs available for this deploy.</div>';
+            div.textContent = 'No full logs available for this deploy.';
+            div.classList.add('log-empty');
+        } else {
+            div.textContent = lines.map(function(l){ return String(l.log || ''); }).join('\n');
+            div.classList.add('log-loaded');
         }
-        return lines.map(function(l){ return esc(l.log||''); }).join('\n');
+        return div;
     }
 
-    function closePopover(){
-        if (openPop) {
-            try { openPop.remove(); } catch (err) {}
-            openPop = null;
+    function dispose(btn){
+        var entry = instances.get(btn);
+        if (entry && entry.pop){
+            try { entry.pop.dispose(); } catch(e) {}
         }
-    }
-
-    function buildPopover(){
-        var pop = document.createElement('div');
-        pop.className = 'custom-tool-popover show';
-        pop.innerHTML =
-            '<div class="popover-arrow"></div>' +
-            '<div class="popover-body log-loading">Loading full deploy log&hellip;</div>';
-        return pop;
-    }
-
-    function placePopover(btn, pop){
-        var rect = btn.getBoundingClientRect();
-        var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-        var scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
-
-        pop.style.maxWidth = Math.max(240, Math.min(560, window.innerWidth - 32)) + 'px';
-        pop.style.position = 'fixed';
-        pop.style.zIndex = '1060';
-        pop.style.visibility = 'hidden';
-        document.body.appendChild(pop);
-
-        var w = pop.offsetWidth || 320;
-        var h = pop.offsetHeight || 200;
-
-        // Default: below-right of button, arrow near button center
-        var left = scrollLeft + rect.left;
-        var top = scrollTop + rect.bottom + 8;
-        var arrowLeft = rect.width / 2;
-
-        // Not enough room on right -> flip to below-left
-        if (left + w > window.innerWidth - 8) {
-            left = scrollLeft + rect.right - w;
-            arrowLeft = w - rect.width / 2;
-        }
-        // Clamp inside viewport horizontally
-        if (left < 8) left = 8;
-        if (left + w > window.innerWidth - 8) left = window.innerWidth - w - 8;
-
-        // Not enough room below -> flip above
-        if (top + h > window.innerHeight + scrollTop - 8) {
-            top = scrollTop + rect.top - h - 8;
-        }
-
-        pop.style.left = left + 'px';
-        pop.style.top = top + 'px';
-        pop.style.visibility = '';
-
-        // Position arrow to point at the icon
-        var arrow = pop.querySelector('.popover-arrow');
-        if (arrow) {
-            arrow.style.top = '-6px';
-            arrow.style.left = Math.max(6, Math.min(w - 12, arrowLeft)) + 'px';
-            arrow.style.bottom = '';
-        }
+        instances.delete(btn);
     }
 
     function showPopover(btn){
-        closePopover();
+        dispose(btn);
+
         var hash = btn.getAttribute('data-hash');
         var runId = btn.getAttribute('data-run-id');
+        var key = runId || hash;
+        var cached = cache.get(key);
 
-        openPop = buildPopover();
-        placePopover(btn, openPop);
+        var bodyEl;
+        if (cached) {
+            if (cached.error){
+                bodyEl = document.createElement('div');
+                bodyEl.className = 'popover-body log-empty';
+                bodyEl.textContent = 'Failed to load deploy logs.';
+            } else {
+                bodyEl = buildBodyElement(cached.lines);
+            }
+        } else {
+            bodyEl = document.createElement('div');
+            bodyEl.className = 'popover-body log-loading';
+            bodyEl.textContent = 'Loading logs…';
+        }
 
-        var url = '/api/labs/logs?hash=' + encodeURIComponent(hash);
-        if (runId) url += '&run_id=' + encodeURIComponent(runId);
+        var pop = new Popover(btn, {
+            container: 'body',
+            html: false,
+            trigger: 'click',
+            placement: 'bottom',
+            customClass: 'custom-tool-popover',
+            title: 'Deploy logs',
+            content: bodyEl
+        });
 
-        fetch(url, {
-            credentials: 'same-origin',
-            headers: { 'Accept': 'application/json', 'Host': 'dev.tomweb.in' }
-        }).then(function(r){ return r.json(); }).then(function(data){
-            if (!openPop) return;
-            var body = openPop.querySelector('.popover-body');
-            if (body) body.innerHTML = buildContent(data && data.success && data.lines ? data.lines : null);
-        }).catch(function(){
-            if (!openPop) return;
-            var body = openPop.querySelector('.popover-body');
-            if (body) body.innerHTML = '<div class="log-empty">Failed to load deploy logs.</div>';
+        instances.set(btn, {pop: pop});
+
+        pop.show();
+
+        if (!cached && hash) {
+            var url = '/api/labs/logs?hash=' + encodeURIComponent(hash);
+            if (runId) url += '&run_id=' + encodeURIComponent(runId);
+
+            fetch(url, {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'Host': 'dev.tomweb.in' }
+            }).then(function(r){ return r.json(); }).then(function(data){
+                var lines = (data && data.success && Array.isArray(data.lines)) ? data.lines : [];
+                cache.set(key, {lines: lines, error: false});
+                var entry = instances.get(btn);
+                if (entry && entry.pop === pop) {
+                    pop.setContent({'.popover-body': buildBodyElement(lines)});
+                    pop.update();
+                }
+            }).catch(function(){
+                cache.set(key, {lines: [], error: true});
+                var entry = instances.get(btn);
+                if (entry && entry.pop === pop) {
+                    var newBody = document.createElement('div');
+                    newBody.className = 'popover-body log-empty';
+                    newBody.textContent = 'Failed to load deploy logs.';
+                    pop.setContent({'.popover-body': newBody});
+                    pop.update();
+                }
+            });
+        }
+    }
+
+    function initButtons(){
+        document.querySelectorAll('.view-deploy-log').forEach(function(btn){
+            btn.addEventListener('click', function(e){
+                e.preventDefault();
+                e.stopPropagation();
+                showPopover(btn);
+            });
         });
     }
 
-    document.querySelectorAll('.view-deploy-log').forEach(function(btn){
-        btn.addEventListener('click', function(e){
-            e.preventDefault();
-            e.stopPropagation();
-            showPopover(btn);
-        });
+    initButtons();
+
+    document.addEventListener('keydown', function(e){
+        if (e.key === 'Escape'){
+            instances.forEach(function(entry){
+                try { entry.pop.dispose(); } catch(err) {}
+            });
+            instances.clear();
+        }
     });
 
-    document.addEventListener('click', function(e){
-        if (!e.target.closest('.view-deploy-log') && !e.target.closest('.custom-tool-popover')) {
-            closePopover();
-        }
+    window.addEventListener('beforeunload', function(){
+        instances.forEach(function(entry){
+            try { entry.pop.dispose(); } catch(err) {}
+        });
+        instances.clear();
     });
 })();
 </script>

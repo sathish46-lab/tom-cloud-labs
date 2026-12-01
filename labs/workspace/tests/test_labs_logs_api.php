@@ -142,6 +142,74 @@ test('Missing run file → 200 success + missing=true + empty lines',
     && ($j6['missing'] ?? null) === true && (($j6['lines'] ?? null) === []),
     json_encode($j6));
 
+$dbLogs = ['[+] persisted line one', '[+] persisted line two', '[+] persisted line three'];
+$dbSeqs = [12, 14, 18];
+$labsDb->machine_labs->updateOne(
+    ['instance_hash' => $hashB],
+    ['$set' => ['deploy_log' => [
+        'logs' => $dbLogs,
+        'log_seqs' => $dbSeqs,
+        'run_id' => $runB,
+        'created_at' => time(),
+    ]]]
+);
+$r6b = http_request('GET', "/api/labs/logs?hash=$hashB&after=14", ['cookie' => $cookieA]);
+$j6b = $r6b['body_json'] ?? [];
+test('Missing file falls back to fresh matching Mongo logs after the sequence watermark',
+    $r6b['status'] === 200 && ($j6b['source'] ?? '') === 'database'
+    && ($j6b['missing'] ?? false) === true
+    && count($j6b['lines'] ?? []) === 1
+    && ($j6b['lines'][0]['seq'] ?? -1) === 18
+    && ($j6b['lines'][0]['log'] ?? '') === $dbLogs[2],
+    json_encode($j6b));
+
+$otherRun = http_request(
+    'GET',
+    "/api/labs/logs?hash=$hashB&after=-1&run_id=unrelated-run",
+    ['cookie' => $cookieA]
+);
+test('Mongo fallback rejects a run id not associated with the owned lab',
+    $otherRun['status'] === 404 && strpos($otherRun['body'], $dbLogs[0]) === false,
+    'http=' . $otherRun['status']);
+
+$unauthorizedDbLogs = http_request('GET', "/api/labs/logs?hash=$hashB&after=-1", ['cookie' => $cookieB]);
+test('Mongo fallback remains protected by lab ownership',
+    $unauthorizedDbLogs['status'] === 403 && strpos($unauthorizedDbLogs['body'], $dbLogs[0]) === false,
+    'http=' . $unauthorizedDbLogs['status']);
+
+$labsDb->machine_labs->updateOne(
+    ['instance_hash' => $hashB],
+    ['$set' => ['deploy_log' => [
+        'logs' => $dbLogs,
+        'run_id' => $runB,
+        'created_at' => time(),
+    ]]]
+);
+$legacyFallback = http_request('GET', "/api/labs/logs?hash=$hashB&after=-1", ['cookie' => $cookieA]);
+$legacyJson = $legacyFallback['body_json'] ?? [];
+test('Legacy Mongo log snapshot displays from the beginning without a watermark',
+    $legacyFallback['status'] === 200 && ($legacyJson['source'] ?? '') === 'database'
+    && ($legacyJson['sequence_exact'] ?? true) === false
+    && count($legacyJson['lines'] ?? []) === count($dbLogs)
+    && array_key_exists('seq', $legacyJson['lines'][0] ?? [])
+    && $legacyJson['lines'][0]['seq'] === null
+    && ($legacyJson['last_seq'] ?? 0) === -1,
+    json_encode($legacyJson));
+
+$labsDb->machine_labs->updateOne(
+    ['instance_hash' => $hashB],
+    ['$set' => [
+        'status' => 'running',
+        'deploy_log.created_at' => time() - 400,
+    ]]
+);
+$staleFallback = http_request('GET', "/api/labs/logs?hash=$hashB&after=-1", ['cookie' => $cookieA]);
+$staleJson = $staleFallback['body_json'] ?? [];
+test('Stale Mongo logs are not replayed',
+    $staleFallback['status'] === 200 && ($staleJson['source'] ?? '') === 'none'
+    && ($staleJson['active'] ?? true) === false && ($staleJson['lines'] ?? null) === [],
+    json_encode($staleJson));
+
 // ── Inactive run: finished long ago → no replay even though file exists ──────
 file_put_contents($fileC, implode("\n", $lines) . "\n");
 touch($fileC, time() - 400);

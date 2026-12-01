@@ -54,6 +54,7 @@ function setup_watermark_lab(string $email, string $labName, string $status): st
         'user_id' => $userId,
         'status' => $status,
         'deploy_run_id' => 'run-' . $hash,
+        'deploy_history' => [['run_id' => 'gapfill-test-run']],
         'internal_ip' => '10.30.0.1',
         'created_at' => time(),
         'install_type' => 'machine',

@@ -29,6 +29,7 @@ const TomSocketClient = function () {
   this.isConnected = false;
   this.isConnecting = false;
   this.isSubscribed = false;
+  this.isSubscribing = false;
   this.subRetryCount = 0;
   this._manualClosed = false;
   this._reconnectTimer = null;
@@ -45,6 +46,7 @@ const TomSocketClient = function () {
       if (typeof onSubscribed === 'function') onSubscribed();
       return;
     }
+    if (this.isConnected && this.isSubscribing) return;
     if (this.isConnecting) {
       // If already connecting, poll briefly for subscription readiness
       if (typeof onSubscribed === 'function') {
@@ -79,6 +81,7 @@ const TomSocketClient = function () {
         if (this._manualClosed || gen !== this._gen) return;
         this.isConnected = false;
         this.isSubscribed = false;
+        this.isSubscribing = false;
         if (ui && ui.dot) ui.dot.style.color = "#f38ba8";
         console.warn("[MQ] WebSocket closed. Reconnecting in 2s...");
         clearTimeout(this._reconnectTimer);
@@ -107,9 +110,10 @@ const TomSocketClient = function () {
           this.isConnecting = false;
           this.isConnected = false;
           this.isSubscribed = false;
+          this.isSubscribing = false;
           if (ui && ui.dot) ui.dot.style.color = "#f38ba8"; // Red
 
-          console.warn("Socket connection failed, retrying in 2s...", err);
+          console.warn("[MQ] STOMP connection/subscription failed; retrying in 2s...", err);
           clearTimeout(this._reconnectTimer);
           this._reconnectTimer = setTimeout(
             () => this.connect(exchange, callback, ui, onSubscribed),
@@ -137,6 +141,7 @@ const TomSocketClient = function () {
       this.isConnected = false;
       this.isSubscribed = false;
       this.isConnecting = false;
+      this.isSubscribing = false;
     }
   };
 
@@ -150,9 +155,13 @@ const TomSocketClient = function () {
   this.safeSubscribe = function (exchange, callback, ui, onSubscribed = null) {
     const isTopic = exchange.startsWith('/') || exchange.startsWith('logs.') || exchange.includes('_stream.');
     const delayMs = isTopic ? 10 : 1000;
+    this.isSubscribing = true;
 
     setTimeout(() => {
-      if (!this.isConnected) return;
+      if (!this.isConnected) {
+        this.isSubscribing = false;
+        return;
+      }
 
       try {
         let destination;
@@ -163,6 +172,20 @@ const TomSocketClient = function () {
         } else {
           destination = `/exchange/${exchange}/#`;
         }
+
+        const generation = this._gen;
+        const receiptId = `mq-sub-${generation}-${Date.now()}`;
+        this.client.onreceipt = (frame) => {
+          if (frame.headers['receipt-id'] !== receiptId) return;
+          if (generation !== this._gen || !this.isConnected) return;
+          this.isSubscribing = false;
+          this.isSubscribed = true;
+          this.subRetryCount = 0;
+          console.log(`[✓] Subscription confirmed to ${destination}`);
+          if (typeof onSubscribed === 'function') {
+            onSubscribed();
+          }
+        };
 
         this.client.subscribe(destination, (m) => {
           if (m && m.body) {
@@ -179,17 +202,11 @@ const TomSocketClient = function () {
             } catch (e) {}
             callback(parsed, m.headers);
           }
-        });
-        this.isSubscribed = true;
-        this.subRetryCount = 0;
-        console.log(`[✓] Subscribed to ${destination}`);
-        if (typeof onSubscribed === 'function') {
-          onSubscribed();
-        }
+        }, { receipt: receiptId });
+        console.log(`[MQ] Subscription requested for ${destination}`);
       } catch (e) {
-        console.warn(
-          `[!] Subscription failed for ${exchange}. Worker might not be ready. Retrying...`,
-        );
+        this.isSubscribing = false;
+        console.warn(`[!] Subscription request failed for ${exchange}:`, e);
         if (this.subRetryCount < 10) {
           this.subRetryCount++;
           this.safeSubscribe(exchange, callback, ui, onSubscribed);
