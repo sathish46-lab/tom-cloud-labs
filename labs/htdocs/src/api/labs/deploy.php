@@ -61,14 +61,25 @@ try {
         }
     }
     
-    $ssh_key_selection = $_POST['ssh_key_selection'] ?? null;
-    // Normalize to array: null/''/'all' = all keys; otherwise array of key IDs
-    if ($ssh_key_selection === null || $ssh_key_selection === '' || $ssh_key_selection === 'all' || $ssh_key_selection === 'null') {
-        $ssh_key_selection = null;
-    } elseif (is_string($ssh_key_selection)) {
-        $ssh_key_selection = [$ssh_key_selection];
-    } elseif (!is_array($ssh_key_selection)) {
-        $ssh_key_selection = null;
+    // ssh_key_selection: array of key ObjectIds (24-hex), max 20, deduped.
+    // Empty / absent => null => all enabled keys (default). Anything else => 400.
+    $ssh_key_selection = null;
+    $rawSshKeys = $_POST['ssh_key_selection'] ?? null;
+    if ($rawSshKeys !== null && $rawSshKeys !== '') {
+        if (!is_array($rawSshKeys)) {
+            api_json(['status' => 'error', 'error' => 'ssh_key_selection must be an array of key IDs'], 400);
+        }
+        $cleaned = [];
+        foreach ($rawSshKeys as $v) {
+            if (!is_string($v) || !preg_match('/^[a-f0-9]{24}$/', $v)) {
+                api_json(['status' => 'error', 'error' => 'Invalid SSH key ID'], 400);
+            }
+            $cleaned[$v] = true; // dedupe
+        }
+        if (count($cleaned) > 20) {
+            api_json(['status' => 'error', 'error' => 'Maximum 20 SSH keys'], 400);
+        }
+        $ssh_key_selection = count($cleaned) > 0 ? array_keys($cleaned) : null;
     }
     
     // Compute docker_ip from internal_ip (last octet)
@@ -93,7 +104,7 @@ try {
         $dockerIp = $computeDockerIp($internalIp);
         
         $updateResult = $col->updateOne(
-            ['instance_hash' => $instanceHash],
+            ['instance_hash' => $instanceHash, 'username' => $user->getUsername()],
             ['$set' => [
                 'user_id'       => $user->getUserId(),
                 'email'         => $email,
@@ -149,7 +160,7 @@ try {
         $dockerIp = $computeDockerIp($internalIp);
 
         $col->updateOne(
-            ['instance_hash' => $instanceHash],
+            ['instance_hash' => $instanceHash, 'username' => $user->getUsername()],
             ['$set' => [
                 'domains'      => $user_domains, 
                 'expose_web'   => $expose_web,
@@ -202,7 +213,6 @@ try {
         'hash' => $instanceHash, 
         'user' => $user->getUsername(),
         'vsc_domain' => $code_domain,
-        'ssh_key_selection' => $ssh_key_selection,
         'run_id' => $runId,
     ];
 

@@ -261,7 +261,7 @@ ob_start();
                                 <i class='bx bx-chevron-down fs-5 opacity-50 transition-icon mt-1' id="dropdown_arrow"></i>
                             </div>
                         </div>
-                        <div id="domain_dropdown" class="border border-secondary border-opacity-10 rounded-3 mt-1 p-2 shadow-lg bg-body-tertiary" style="display:none;">
+                        <div id="domain_dropdown" class="border border-secondary border-opacity-10 rounded-3 mt-1 p-2 shadow-lg" style="display:none;">
                             <div class="px-2 py-1 mb-1 d-flex justify-content-between align-items-center">
                                 <button type="button" class="btn btn-sm btn-link text-primary p-0 text-decoration-none small" onclick="selectAllDomains()">Select all</button>
                                 <span class="text-muted text-micro">Verified Domains</span>
@@ -351,52 +351,61 @@ ob_start();
                 <?php endif; ?>
 
                 <!-- SSH KEY SELECTION -->
+                <?php
+                    $sshKeys = $db->ssh_keys->find(['username' => $user->getUsername(), 'status' => ['$ne' => 'deleted']], ['sort' => ['created_at' => -1]])->toArray();
+                    $now = time();
+                    $sshKeyCount = count($sshKeys);
+                    $placeholder = $sshKeyCount === 0 ? 'No SSH keys – add one in Preferences' : 'All enabled keys (default)';
+                    // Saved SSH key selection for this instance (null = all keys).
+                    // Passed as a data attribute (never an inline <script>) so it
+                    // survives injection via innerHTML / insertAdjacentHTML.
+                    $savedSshKeys = isset($labData['ssh_key_selection']) && is_array($labData['ssh_key_selection'])
+                        ? array_map(fn($k) => (string)$k, $labData['ssh_key_selection'])
+                        : [];
+                    $savedSshKeysJson = json_encode($savedSshKeys, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+                ?>
                 <p class="mb-2 mt-3 modal-section-title">SSH KEYS</p>
                 <div class="row mb-3 align-items-start">
-                    <label class="col-sm-4 small fw-bold text-secondary">Deploy with keys</label>
+                    <label class="col-sm-4 small fw-bold text-secondary mt-2">Deploy with keys</label>
                     <div class="col-sm-8 position-relative">
-                        <div class="form-control bg-transparent border-secondary border-opacity-25 rounded-4 p-2 d-flex flex-wrap align-content-start gap-1 transition-all" id="ssh_key_container" onclick="document.getElementById('ssh_key_input').focus()">
+                        <div class="form-control bg-transparent border-secondary border-opacity-25 rounded-4 p-2 d-flex flex-wrap align-content-start gap-1 transition-all" id="ssh_key_container" data-saved-keys="<?= $savedSshKeysJson ?>" data-ssh-key-count="<?= (int)$sshKeyCount ?>" onclick="document.getElementById('ssh_key_input').focus()">
                             <div id="selected_ssh_keys_display" class="ssh-key-display-contents"></div>
-                            <input type="text" id="ssh_key_input" class="flex-grow-1 bg-transparent border-0 shadow-none small px-1 m-0 text-white" placeholder="Click to select SSH keys..." onkeyup="filterSshKeys()" onclick="event.stopPropagation()">
+                            <input type="text" id="ssh_key_input" class="flex-grow-1 bg-transparent border-0 shadow-none small px-1 m-0 text-white" placeholder="<?= htmlspecialchars($placeholder) ?>" onkeyup="filterSshKeys()" onclick="event.stopPropagation()">
                             <div class="ms-auto pe-1 d-flex align-items-start cursor-pointer" onclick="toggleSshKeyDropdown(event)">
                                 <i class='bx bx-chevron-down fs-5 opacity-50 transition-icon mt-1' id="ssh_dropdown_arrow"></i>
                             </div>
                         </div>
-                        <div id="ssh_key_dropdown" class="border border-secondary border-opacity-10 rounded-3 mt-1 p-2 shadow-lg bg-body-tertiary" style="display:none;">
+                        <div id="ssh_key_dropdown" class="border border-secondary border-opacity-10 rounded-3 mt-1 p-2 shadow-lg" style="display:none;">
                             <div class="px-2 py-1 mb-1 d-flex justify-content-between align-items-center">
-                                <button type="button" class="btn btn-sm btn-link text-primary p-0 text-decoration-none small" onclick="selectAllSshKeys()">Select all</button>
+                                <button type="button" class="btn btn-sm btn-link text-primary p-0 text-decoration-none small" onclick="selectAllSshKeys()"><?= $sshKeyCount === 0 ? 'No keys available' : 'Select all' ?></button>
                                 <span class="text-muted text-micro">SSH Keys</span>
                             </div>
                             <hr class="border-secondary opacity-25 my-1">
                             <div id="ssh_key_list">
-                                <?php 
-                                    $debugUsername = $user->getUsername();
-                                    error_log("REDEPDEBUG: getUsername()=" . var_export($debugUsername, true));
-                                    $sshKeys = $db->ssh_keys->find(['username' => $debugUsername, 'status' => ['$ne' => 'deleted']], ['sort' => ['created_at' => -1]])->toArray();
-                                    error_log("REDEPDEBUG: sshKeys count=" . count($sshKeys));
-                                    foreach($sshKeys as $k): 
+                                <?php foreach($sshKeys as $k):
+                                    $keyExpired = !empty($k['expires_at']) && (int)$k['expires_at'] < $now;
                                 ?>
-                                <div class="form-check ssh-key-item p-2 rounded mx-1 mb-1 cursor-pointer" onclick="toggleSshKey('<?= htmlspecialchars((string)$k['_id']) ?>')">
-                                    <input class="form-check-input ssh-key-checkbox ms-0 me-2" type="checkbox" value="<?= htmlspecialchars((string)$k['_id']) ?>" id="ssh_key_<?= htmlspecialchars((string)$k['_id']) ?>" onclick="event.stopPropagation()">
-                                    <label class="form-check-label text-white small" for="ssh_key_<?= htmlspecialchars((string)$k['_id']) ?>">
+                                <div class="form-check ssh-key-item p-2 rounded mx-1 mb-1 cursor-pointer<?= $keyExpired ? ' opacity-50' : '' ?>" onclick="toggleSshKey('<?= htmlspecialchars((string)$k['_id']) ?>')">
+                                    <input class="form-check-input ssh-key-checkbox ms-0 me-2" type="checkbox" value="<?= htmlspecialchars((string)$k['_id']) ?>" id="ssh_key_<?= htmlspecialchars((string)$k['_id']) ?>"<?= $keyExpired ? ' disabled' : '' ?> onclick="event.stopPropagation()">
+                                    <label class="form-check-label text-white small<?= $keyExpired ? ' text-muted' : '' ?>" for="ssh_key_<?= htmlspecialchars((string)$k['_id']) ?>">
                                         <?= htmlspecialchars($k['title'] ?? 'Untitled') ?>
-                                        <span class="badge bg-secondary ms-1"><?= htmlspecialchars(substr($k['fingerprint'], 7, 12) ?? 'unknown') ?></span>
+                                        <span class="badge bg-secondary ms-1"><?= $keyExpired ? 'expired' : htmlspecialchars(substr($k['fingerprint'], 7, 12) ?? 'unknown') ?></span>
                                     </label>
                                 </div>
                                 <?php endforeach; ?>
+                                <?php if ($sshKeyCount === 0): ?>
+                                <div class="text-muted text-micro small p-2">No SSH keys – add one in Preferences</div>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </div>
+                    <div class="col-sm-8 offset-sm-4">
+                        <div class="form-text small mt-2">
+                            Which of <a href="/profile/ssh-keys" class="link-primary">your SSH keys</a> land in this instance's
+                            <code class="text-info bg-transparent p-0">authorized_keys</code>. Leave empty for all your enabled keys (default). Applies on next redeploy.
+                        </div>
+                    </div>
                 </div>
-                <?php 
-                    // Saved SSH key selection for this instance (null = all keys)
-                    $savedSshKeys = isset($labData['ssh_key_selection']) && is_array($labData['ssh_key_selection']) 
-                        ? array_map(fn($k) => (string)$k, $labData['ssh_key_selection']) 
-                        : [];
-                ?>
-                <script>
-                    window.savedSshKeys = <?= json_encode($savedSshKeys) ?>;
-                </script>
                 <div class="d-flex align-items-start gap-2 mt-4 mb-2 px-1">
                     <i class='bx bxs-info-square text-secondary opacity-50 info-icon-micro'></i>
                     <div class="text-secondary opacity-75 info-text-micro">
