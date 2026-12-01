@@ -934,19 +934,34 @@ const Dashboard = {
           // finished run is history, not missed lines.
           const isSameRun = !saved || saved.run === runKey;
           const shouldRender = isSameRun || data.active;
+          const sequenceExact = data.sequence_exact !== false;
+          const legacyKey = `tomlab.gapfill.legacy.${target}.${runKey}`;
+          let legacyAlreadyRendered = false;
+          if (!sequenceExact) {
+            try {
+              legacyAlreadyRendered = sessionStorage.getItem(legacyKey) === "1";
+            } catch (_) { /* sessionStorage unavailable — allow replay */ }
+          }
 
-          if (shouldRender) {
+          if (shouldRender && (sequenceExact || !legacyAlreadyRendered)) {
             for (const l of data.lines) {
               Dashboard.appendLog({ log: l.log, seq: l.seq, run: runKey });
             }
+            if (!sequenceExact) {
+              try {
+                sessionStorage.setItem(legacyKey, "1");
+              } catch (_) { /* sessionStorage unavailable — allow replay */ }
+            }
           }
 
-          // Persist what we have now definitively seen: the waterline of the
-          // rendered live seqs for this run, and the file's own last index.
-          const liveMax =
-            (typeof Dashboard.logSeq[runKey] === "number" && Dashboard.logSeq[runKey]) ||
-            (data.last_seq ?? -1);
-          this.gapStateSave(runKey, Math.max(after, liveMax, data.last_seq ?? -1));
+          if (sequenceExact) {
+            // Persist the waterline only when the source provides real sequence
+            // numbers; legacy database snapshots cannot safely advance it.
+            const liveMax =
+              (typeof Dashboard.logSeq[runKey] === "number" && Dashboard.logSeq[runKey]) ||
+              (data.last_seq ?? -1);
+            this.gapStateSave(runKey, Math.max(after, liveMax, data.last_seq ?? -1));
+          }
         }
       } else {
         console.warn("[Dashboard] log gap-fill HTTP " + resp.status);
@@ -1115,11 +1130,16 @@ async function handleDeploy(btn, labType) {
     // 6. Show modal
     new coreui.Modal(document.getElementById("redeployModal")).show();
 
-    // 7. Draw chips from existing PHP-checked boxes
+    // 7. Draw chips from saved key selection (data attribute, never inline script)
     setTimeout(() => {
       updateSelectedDomains();
       updateDomainAvailability();
-      initSshKeySelection(window.savedSshKeys);
+      const container = document.getElementById("ssh_key_container");
+      let savedKeyIds = null;
+      if (container && container.dataset.savedKeys) {
+        try { savedKeyIds = JSON.parse(container.dataset.savedKeys); } catch (e) { savedKeyIds = null; }
+      }
+      initSshKeySelection(savedKeyIds);
     }, 200);
   } catch (e) {
     console.error("Deploy Error:", e);
@@ -1214,14 +1234,10 @@ async function executeRedeploy(labType) {
       }
     });
 
-    // SSH key selection for this redeploy (multi-select array)
-    const sshKeyEl = document.getElementById("ssh_key_selection");
+    // SSH key selection for this redeploy (multi-select array).
+    // Only checked keys are sent; absent/empty means "all enabled keys (default)".
     const checkedSshKeys = modalEl.querySelectorAll(".ssh-key-checkbox:checked");
     checkedSshKeys.forEach((cb) => formData.append("ssh_key_selection[]", cb.value));
-    if (sshKeyEl && checkedSshKeys.length === 0) {
-      // Explicitly send empty to signal "no keys selected" (user chose none)
-      formData.append("ssh_key_selection[]", "");
-    }
 
     const response = await fetch("/api/labs/deploy", {
       method: "POST",
@@ -2058,25 +2074,32 @@ window.sshDropdownManuallyExpanded = false;
 function updateSelectedSshKeys() {
   const display = document.getElementById("selected_ssh_keys_display");
   const searchInput = document.getElementById("ssh_key_input");
+  const container = document.getElementById("ssh_key_container");
   const checkedBoxes = document.querySelectorAll(".ssh-key-checkbox:checked");
+  const hasKeys = document.querySelectorAll(".ssh-key-checkbox").length > 0;
 
-  display.innerHTML = "";
+  display.textContent = "";
 
   if (checkedBoxes.length > 0) {
-    searchInput.placeholder = ""; // Hide placeholder if keys are selected
+    searchInput.placeholder = "";
     checkedBoxes.forEach((checkbox) => {
       const chip = document.createElement("span");
       chip.className =
         "border border-secondary border-opacity-25 rounded text-white opacity-75 d-inline-flex align-items-center px-2 py-1";
       chip.style.fontSize = "11px";
-      chip.innerHTML = `
-                <span>${Dashboard.escapeHtml(checkbox.value)}</span>
-                <i class='bx bx-x ms-1 opacity-50 hover-opacity-100 transition-all' style="cursor:pointer; font-size: 14px;" onclick="removeSshKeyChip('${Dashboard.escapeHtml(checkbox.id)}'); event.stopPropagation();"></i>
-            `;
+      chip.title = checkbox.value;
+      const label = document.createElement("span");
+      label.textContent = checkbox.value;
+      chip.appendChild(label);
+      const remove = document.createElement("i");
+      remove.className = "bx bx-x ms-1 opacity-50 hover-opacity-100 transition-all";
+      remove.style.cssText = "cursor:pointer; font-size: 14px;";
+      remove.onclick = (e) => { e.stopPropagation(); removeSshKeyChip(checkbox.id); };
+      chip.appendChild(remove);
       display.appendChild(chip);
     });
   } else {
-    searchInput.placeholder = "Click to select SSH keys...";
+    searchInput.placeholder = hasKeys ? "All enabled keys (default)" : "No SSH keys – add one in Preferences";
   }
 }
 
@@ -2097,7 +2120,7 @@ function removeSshKeyChip(checkboxId) {
  */
 function selectAllSshKeys() {
   const checkboxes = document.querySelectorAll(".ssh-key-checkbox");
-  checkboxes.forEach((cb) => (cb.checked = true));
+  checkboxes.forEach((cb) => { if (!cb.disabled) cb.checked = true; });
   updateSelectedSshKeys();
 }
 
@@ -2107,7 +2130,7 @@ function selectAllSshKeys() {
  */
 function toggleSshKey(keyId) {
   const checkbox = document.getElementById("ssh_key_" + keyId);
-  if (checkbox) {
+  if (checkbox && !checkbox.disabled) {
     checkbox.checked = !checkbox.checked;
     updateSelectedSshKeys();
   }
@@ -2115,13 +2138,14 @@ function toggleSshKey(keyId) {
 
 /**
  * Initialize SSH key selection from saved value (if any) on modal open.
+ * Skips expired/disabled keys (deploy would reject them anyway).
  */
 function initSshKeySelection(savedKeyIds) {
   if (!savedKeyIds) return;
   const keyIds = Array.isArray(savedKeyIds) ? savedKeyIds : [savedKeyIds];
   keyIds.forEach((kid) => {
     const checkbox = document.getElementById("ssh_key_" + kid);
-    if (checkbox) checkbox.checked = true;
+    if (checkbox && !checkbox.disabled) checkbox.checked = true;
   });
   updateSelectedSshKeys();
 }
@@ -2700,6 +2724,10 @@ window.onPageLoad( function() {
     window.updateDomainAvailability = updateDomainAvailability;
     window.addDeployProxyRow = addDeployProxyRow;
     window.updateSelectedDomains = updateSelectedDomains;
+    window.filterSshKeys = filterSshKeys;
+    window.toggleSshKeyDropdown = toggleSshKeyDropdown;
+    window.selectAllSshKeys = selectAllSshKeys;
+    window.toggleSshKey = toggleSshKey;
     window.handleStop = handleStop;
     window.handlePause = handlePause;
     window.handleResume = handleResume;

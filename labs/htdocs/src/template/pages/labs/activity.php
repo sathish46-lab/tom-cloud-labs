@@ -122,10 +122,11 @@
                             $deployUser = $dh['user'] ?? $currentUsername;
                             $action = $dh['action'] ?? 'deploy';
                             $isSuccess = ($status === 'success');
+                            $runId = $dh['run_id'] ?? '';
                         ?>
                             <div class="list-group-item bg-transparent border-bottom border-opacity-10 py-3 px-4 d-flex align-items-center gap-3">
                                 <span class="badge <?= $isSuccess ? 'bg-success' : 'bg-danger' ?> rounded-pill px-3 py-1"><?= $isSuccess ? 'succeeded' : 'failed' ?></span>
-                                <span class="text-body small">
+                                <span class="text-body small flex-grow-1">
                                     <?= timeAgo($createdAt) ?>
                                     <?php if ($duration !== null): ?>
                                         &middot; took <?= htmlspecialchars($duration) ?>
@@ -135,6 +136,9 @@
                                     <?php endif; ?>
                                     &middot; <?= htmlspecialchars($deployUser) ?>
                                 </span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary text-muted p-1 view-deploy-log" data-coreui-toggle="popover" data-coreui-html="true" data-coreui-placement="bottom" data-coreui-trigger="focus" data-hash="<?= htmlspecialchars($fullHash) ?>" data-run-id="<?= htmlspecialchars($runId) ?>" title="View full deploy log" style="line-height:1; flex-shrink:0;">
+                                    <i class='bx bx-info-circle fs-4'></i>
+                                </button>
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -193,24 +197,113 @@
                         if (empty($prefLogs)): ?>
                             <p class="small text-muted mb-0">No recent preference updates.</p>
                         <?php else: ?>
-                            <div class="list-group list-group-flush bg-transparent">
-                                <?php foreach(array_slice($prefLogs, 0, 10) as $log): ?>
-                                    <div class="list-group-item bg-transparent border-bottom border-success border-opacity-10 py-2 px-0 d-flex gap-3 align-items-center">
-                                        <i class='bx bx-cog text-primary fs-5'></i>
-                                        <div class="overflow-hidden flex-grow-1">
-                                            <div class="fw-bold text-body small text-truncate"><?= htmlspecialchars($log['action']) ?></div>
-                                            <div class="text-muted small opacity-75 mb-1 text-truncate"><?= htmlspecialchars($log['user']) ?> &bull; <?= timeAgo($log['timestamp']) ?></div>
-                                            <div class="small text-secondary stat-desc-wrap">
-                                                <?= ucfirst(strtolower(htmlspecialchars($log['details'] ?? 'Applied Preferences'))) ?>
-                                            </div>
-                                        </div>
-                                    </div>
-                                <?php endforeach; ?>
+                <div class="list-group list-group-flush bg-transparent">
+                    <?php foreach(array_slice($prefLogs, 0, 10) as $log): ?>
+                        <div class="list-group-item bg-transparent border-bottom border-success border-opacity-10 py-2 px-0 d-flex gap-3 align-items-center">
+                            <i class='bx bx-cog text-primary fs-5'></i>
+                            <div class="overflow-hidden flex-grow-1">
+                                <div class="fw-bold text-body small text-truncate"><?= htmlspecialchars($log['action']) ?></div>
+                                <div class="text-muted small opacity-75 mb-1 text-truncate"><?= htmlspecialchars($log['user']) ?> &bull; <?= timeAgo($log['timestamp']) ?></div>
+                                <div class="small text-secondary stat-desc-wrap">
+                                    <?= ucfirst(strtolower(htmlspecialchars($log['details'] ?? 'Applied Preferences'))) ?>
+                                </div>
                             </div>
-                        <?php endif; ?>
-                    </div>
+                        </div>
+                    <?php endforeach; ?>
                 </div>
-            </div>
+            <?php endif; ?>
         </div>
     </div>
+</div>
+</div>
+</div>
+
+<script>
+(function(){
+    var openBtn = null;
+    var openPop = null;
+
+    function esc(t){
+        return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function buildContent(lines){
+        if (!lines || lines.length === 0){
+            return '<div class="log-empty">No full logs available for this deploy.</div>';
+        }
+        return lines.map(function(l){ return esc(l.log||''); }).join('\n');
+    }
+
+    function closePopover(){
+        if (openPop) {
+            try { openPop.remove(); } catch (err) {}
+            openPop = null;
+        }
+        openBtn = null;
+    }
+
+    function placePopover(btn, pop){
+        var rect = btn.getBoundingClientRect();
+        var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+        var scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+        pop.style.maxWidth = Math.max(240, Math.min(560, window.innerWidth - 32)) + 'px';
+        pop.style.visibility = 'hidden';
+        pop.style.position = 'fixed';
+        pop.style.left = (scrollLeft + rect.left) + 'px';
+        pop.style.top = (scrollTop + rect.bottom + 8) + 'px';
+        pop.style.zIndex = '1060';
+        pop.style.visibility = '';
+
+        // If it overflows the right edge, flip to align right edge with button's right
+        var r = pop.getBoundingClientRect();
+        if (r.right > window.innerWidth - 8) {
+            pop.style.left = '';
+            pop.style.right = (window.innerWidth - rect.right + 8) + 'px';
+        }
+    }
+
+    function showPopover(btn){
+        closePopover();
+        var hash = btn.getAttribute('data-hash');
+        var runId = btn.getAttribute('data-run-id');
+
+        openBtn = btn;
+        openPop = document.createElement('div');
+        openPop.className = 'custom-tool-popover show';
+        openPop.innerHTML = '<div class="popover-body log-loading">Loading full deploy log&hellip;</div>';
+        document.body.appendChild(openPop);
+        placePopover(btn, openPop);
+
+        var url = '/api/labs/logs?hash=' + encodeURIComponent(hash);
+        if (runId) url += '&run_id=' + encodeURIComponent(runId);
+
+        fetch(url, {
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'Host': 'dev.tomweb.in' }
+        }).then(function(r){ return r.json(); }).then(function(data){
+            if (!openPop) return;
+            var body = openPop.querySelector('.popover-body');
+            if (body) body.innerHTML = buildContent(data && data.success && data.lines ? data.lines : null);
+        }).catch(function(){
+            if (!openPop) return;
+            var body = openPop.querySelector('.popover-body');
+            if (body) body.innerHTML = '<div class="log-empty">Failed to load deploy logs.</div>';
+        });
+    }
+
+    document.querySelectorAll('.view-deploy-log').forEach(function(btn){
+        btn.addEventListener('click', function(e){
+            e.preventDefault();
+            e.stopPropagation();
+            showPopover(btn);
+        });
+    });
+
+    document.addEventListener('click', function(e){
+        if (!e.target.closest('.view-deploy-log') && !e.target.closest('.custom-tool-popover')) {
+            closePopover();
+        }
+    });
+})();
+</script>
 </div>
