@@ -220,7 +220,6 @@
 
 <script>
 (function(){
-    var openBtn = null;
     var openPop = null;
 
     function esc(t){
@@ -239,26 +238,60 @@
             try { openPop.remove(); } catch (err) {}
             openPop = null;
         }
-        openBtn = null;
+    }
+
+    function buildPopover(){
+        var pop = document.createElement('div');
+        pop.className = 'custom-tool-popover show';
+        pop.innerHTML =
+            '<div class="popover-arrow"></div>' +
+            '<div class="popover-body log-loading">Loading full deploy log&hellip;</div>';
+        return pop;
     }
 
     function placePopover(btn, pop){
         var rect = btn.getBoundingClientRect();
         var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
         var scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+
         pop.style.maxWidth = Math.max(240, Math.min(560, window.innerWidth - 32)) + 'px';
-        pop.style.visibility = 'hidden';
         pop.style.position = 'fixed';
-        pop.style.left = (scrollLeft + rect.left) + 'px';
-        pop.style.top = (scrollTop + rect.bottom + 8) + 'px';
         pop.style.zIndex = '1060';
+        pop.style.visibility = 'hidden';
+        document.body.appendChild(pop);
+
+        var w = pop.offsetWidth || 320;
+        var h = pop.offsetHeight || 200;
+
+        // Default: below-right of button, arrow near button center
+        var left = scrollLeft + rect.left;
+        var top = scrollTop + rect.bottom + 8;
+        var arrowLeft = rect.width / 2;
+
+        // Not enough room on right -> flip to below-left
+        if (left + w > window.innerWidth - 8) {
+            left = scrollLeft + rect.right - w;
+            arrowLeft = w - rect.width / 2;
+        }
+        // Clamp inside viewport horizontally
+        if (left < 8) left = 8;
+        if (left + w > window.innerWidth - 8) left = window.innerWidth - w - 8;
+
+        // Not enough room below -> flip above
+        if (top + h > window.innerHeight + scrollTop - 8) {
+            top = scrollTop + rect.top - h - 8;
+        }
+
+        pop.style.left = left + 'px';
+        pop.style.top = top + 'px';
         pop.style.visibility = '';
 
-        // If it overflows the right edge, flip to align right edge with button's right
-        var r = pop.getBoundingClientRect();
-        if (r.right > window.innerWidth - 8) {
-            pop.style.left = '';
-            pop.style.right = (window.innerWidth - rect.right + 8) + 'px';
+        // Position arrow to point at the icon
+        var arrow = pop.querySelector('.popover-arrow');
+        if (arrow) {
+            arrow.style.top = '-6px';
+            arrow.style.left = Math.max(6, Math.min(w - 12, arrowLeft)) + 'px';
+            arrow.style.bottom = '';
         }
     }
 
@@ -267,11 +300,7 @@
         var hash = btn.getAttribute('data-hash');
         var runId = btn.getAttribute('data-run-id');
 
-        openBtn = btn;
-        openPop = document.createElement('div');
-        openPop.className = 'custom-tool-popover show';
-        openPop.innerHTML = '<div class="popover-body log-loading">Loading full deploy log&hellip;</div>';
-        document.body.appendChild(openPop);
+        openPop = buildPopover();
         placePopover(btn, openPop);
 
         var url = '/api/labs/logs?hash=' + encodeURIComponent(hash);
