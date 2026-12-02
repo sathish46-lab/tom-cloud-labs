@@ -3,8 +3,30 @@ $user = Session::getUser();
 $userId = (int)$user->getUserId();
 
 $dbInstances = DatabaseConnection::getClient()->selectDatabase('tom_labs_instances_db');
-$instances = iterator_to_array($dbInstances->instances->find(['user_id' => $userId]));
-$trashedInstances = iterator_to_array($dbInstances->instance_trash->find(['user_id' => $userId]));
+try {
+    $instances = iterator_to_array($dbInstances->instances->find(['user_id' => $userId]));
+} catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+    error_log("instances dashboard: auth failed finding instances: " . $e->getMessage());
+    $instances = [];
+} catch (\MongoDB\Driver\Exception\CommandException $e) {
+    error_log("instances dashboard: command failed finding instances: " . $e->getMessage());
+    $instances = [];
+} catch (Throwable $e) {
+    error_log("instances dashboard: error finding instances: " . $e->getMessage());
+    $instances = [];
+}
+try {
+    $trashedInstances = iterator_to_array($dbInstances->instance_trash->find(['user_id' => $userId]));
+} catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+    error_log("instances dashboard: auth failed finding trash: " . $e->getMessage());
+    $trashedInstances = [];
+} catch (\MongoDB\Driver\Exception\CommandException $e) {
+    error_log("instances dashboard: command failed finding trash: " . $e->getMessage());
+    $trashedInstances = [];
+} catch (Throwable $e) {
+    error_log("instances dashboard: error finding trash: " . $e->getMessage());
+    $trashedInstances = [];
+}
 
 // Also include base lab templates as forkable sources
 $baseLabs = [

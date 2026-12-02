@@ -5,6 +5,22 @@ header('Content-Type: text/html; charset=utf-8');
 
 $user = AuthMiddleware::requireAuth();
 
+/**
+ * Recursively convert MongoDB embedded documents (stdClass / BSON Document)
+ * to plain PHP arrays so array-access syntax is safe on every level.
+ */
+function to_array($data) {
+    if (is_object($data)) {
+        $data = (array)$data;
+    }
+    if (is_array($data)) {
+        foreach ($data as $key => $value) {
+            $data[$key] = to_array($value);
+        }
+    }
+    return $data;
+}
+
 $hash = $_GET['hash'] ?? '';
 if (empty($hash)) {
     http_response_code(400);
@@ -19,8 +35,8 @@ $inst = $db->machine_labs->findOne(
     ['projection' => ['lab_type' => 1, 'user_id' => 1, 'instance_hash' => 1, 'internal_ip' => 1, 'credentials' => 1, 'status' => 1, 'code_domain' => 1, 'gui_domain' => 1, 'domains' => 1, 'expose_web' => 1, 'http_proxies' => 1]]
 );
 if ($inst) {
-    $labData = $inst;
-    $labData['lab_type'] = $inst['lab_type'] ?? 'essentials';
+    $labData = to_array($inst);
+    $labData['lab_type'] = $labData['lab_type'] ?? 'essentials';
 } else {
     $labData = [];
 }
@@ -30,27 +46,30 @@ $fullHash = $hash;
 $labType = $labData['lab_type'] ?? 'essentials';
 $status = $labData['status'] ?? 'not_deployed';
 $isRunning = ($status === 'running');
-$creds = $labData['credentials'] ?? null;
+$creds = to_array($labData['credentials'] ?? []);
 
 $deviceIp = $labData['internal_ip'] ?? '0.0.0.0';
 
 $ipReg = $db->ip_registry;
-$myIPs = $ipReg->find(['email' => $user->getEmail(), 'status' => 'reserved'])->toArray();
+$myIPs = array_map('to_array', $ipReg->find(['email' => $user->getEmail(), 'status' => 'reserved'])->toArray());
 
 $inUseIps = [];
 $labs = $db->machine_labs->find(['email' => $user->getEmail()])->toArray();
 foreach ($labs as $l) {
+    $l = to_array($l);
     $ip = $l['internal_ip'] ?? null;
     if ($ip) $inUseIps[$ip] = true;
 }
 $instDb = DatabaseConnection::getClient()->selectDatabase('tom_labs_instances_db');
 $instances = $instDb->instances->find(['email' => $user->getEmail()])->toArray();
 foreach ($instances as $i) {
+    $i = to_array($i);
     $ip = $i['internal_ip'] ?? null;
     if ($ip) $inUseIps[$ip] = true;
 }
 $devices = $db->devices->find(['user_id' => $user->getUserId()])->toArray();
 foreach ($devices as $dev) {
+    $dev = to_array($dev);
     $ip = $dev['assigned_ip'] ?? null;
     if ($ip) $inUseIps[$ip] = true;
 }
@@ -71,7 +90,7 @@ $currApi = rtrim($currApi, '/');
 
 $userId = $user->getUserId();
 $userDomainsCursor = $db->domains->find(['user_id' => $userId, 'verified' => true]);
-$userDomainsList = iterator_to_array($userDomainsCursor);
+$userDomainsList = array_map('to_array', iterator_to_array($userDomainsCursor));
 
 $dm = new DomainManager();
 $domainUsageMap = $dm->getDomainUsageMap($userId);
@@ -81,7 +100,7 @@ $proxyUserDomains = [];
 foreach ($userDomainsList as $d) {
     $proxyUserDomains[] = (string)$d['domain'];
 }
-$httpProxies = isset($labData['http_proxies']) ? (array)$labData['http_proxies'] : [];
+$httpProxies = isset($labData['http_proxies']) ? array_map('to_array', (array)$labData['http_proxies']) : [];
 
 ob_start();
 ?>

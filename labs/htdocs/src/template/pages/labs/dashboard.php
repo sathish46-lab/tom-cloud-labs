@@ -2,10 +2,22 @@
     $fullHash = Session::get('full_instance_hash');
     $db = DatabaseConnection::getDefaultDatabase();
 
-    $inst = $db->machine_labs->findOne(
-        ['instance_hash' => $fullHash],
-        ['projection' => ['lab_type' => 1, 'internal_ip' => 1, 'credentials' => 1, 'status' => 1, 'code_domain' => 1, 'gui_domain' => 1, 'domains' => 1, 'expose_web' => 1, 'http_proxies' => 1]]
-    );
+    $inst = null;
+    try {
+        $inst = $db->machine_labs->findOne(
+            ['instance_hash' => $fullHash],
+            ['projection' => ['lab_type' => 1, 'internal_ip' => 1, 'credentials' => 1, 'status' => 1, 'code_domain' => 1, 'gui_domain' => 1, 'domains' => 1, 'expose_web' => 1, 'http_proxies' => 1]]
+        );
+    } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+        error_log("dashboard: MongoDB auth failed for machine_labs: " . $e->getMessage());
+        $inst = null;
+    } catch (\MongoDB\Driver\Exception\CommandException $e) {
+        error_log("dashboard: MongoDB command failed for machine_labs: " . $e->getMessage());
+        $inst = null;
+    } catch (Throwable $e) {
+        error_log("dashboard: Unexpected error loading lab data: " . $e->getMessage());
+        $inst = null;
+    }
     if ($inst) {
         $labData = $inst;
     } else {

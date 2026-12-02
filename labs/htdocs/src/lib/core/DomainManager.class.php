@@ -3,6 +3,21 @@ class DomainManager {
     private $db;
     private $config;
     
+    /**
+     * Recursively convert MongoDB embedded documents (stdClass / BSON Document)
+     * to plain PHP arrays so array-access syntax is safe on every level.
+     */
+    private function to_array($data) {
+        if (is_object($data)) {
+            $data = (array)$data;
+        }
+        if (is_array($data)) {
+            foreach ($data as $key => $value) {
+                $data[$key] = $this->to_array($value);
+            }
+        }
+        return $data;
+    }
     public function __construct() {
         $this->db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
         $this->loadConfig();
@@ -255,7 +270,7 @@ class DomainManager {
         $allUserLabs = iterator_to_array($allUserLabs);
         
         foreach($allUserLabs as $inst) {
-            $lab = $inst;
+            $lab = $this->to_array($inst);
             $status = $lab['status'] ?? 'offline';
 
             $labType = $lab['lab_type'] ?? 'unknown';
@@ -278,9 +293,9 @@ class DomainManager {
             
             // 2. Credentials-based domains (MinIO and future services)
             // CRITICAL: MongoDB returns credentials as BSONDocument object, not array
-            $credentials = $lab['credentials'] ?? null;
+            $credentials = $this->to_array($lab['credentials'] ?? []);
             
-            if ($credentials && (is_array($credentials) || is_object($credentials))) {
+            if ($credentials) {
                 // MinIO Console
                 if (isset($credentials['minio_url_console'])) {
                     $domain = $this->extractDomain($credentials['minio_url_console']);
@@ -313,8 +328,8 @@ class DomainManager {
             
             // 3. Public exposure domains (field: domains[])
             // CRITICAL: MongoDB returns domains as BSONArray object
-            $publicDomains = $lab['domains'] ?? null;
-            if ($publicDomains && (is_array($publicDomains) || is_object($publicDomains))) {
+            $publicDomains = $this->to_array($lab['domains'] ?? []);
+            if ($publicDomains && is_array($publicDomains)) {
                 foreach($publicDomains as $domain) {
                     if (!empty($domain) && !isset($usageMap[$domain])) {
                         $usageMap[$domain] = [
@@ -327,13 +342,10 @@ class DomainManager {
                 }
             }
             // 4. HTTP Proxies
-            $httpProxies = $lab['http_proxies'] ?? null;
-            if ($httpProxies && (is_array($httpProxies) || is_object($httpProxies))) {
+            $httpProxies = $this->to_array($lab['http_proxies'] ?? []);
+            if ($httpProxies && is_array($httpProxies)) {
                 foreach($httpProxies as $proxy) {
-                    // Convert BSONDocument to array if needed
-                    if (is_object($proxy) && method_exists($proxy, 'getArrayCopy')) {
-                        $proxy = $proxy->getArrayCopy();
-                    }
+                    $proxy = $this->to_array($proxy);
                     $domain = $proxy['domain'] ?? null;
                     if (!empty($domain) && !isset($usageMap[$domain])) {
                         $usageMap[$domain] = [

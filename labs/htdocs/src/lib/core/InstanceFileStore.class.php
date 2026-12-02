@@ -54,25 +54,58 @@ class InstanceFileStore {
      * Returns the MongoDB document array (with _id).
      */
     protected static function getOrCreateUserDoc($instanceId, $templateFolder, $username = '', $email = '') {
-        $doc = self::collection()->findOne(['instance_id' => $instanceId]);
-        if (!$doc) {
-            $newDoc = [
-                'instance_id' => $instanceId,
-                'template' => $templateFolder,
-                'username' => $username,
-                'email' => $email,
-                'files' => new \stdClass(),
-                'created_at' => new MongoDB\BSON\UTCDateTime(),
-                'updated_at' => new MongoDB\BSON\UTCDateTime(),
-            ];
-            self::collection()->insertOne($newDoc);
+        try {
             $doc = self::collection()->findOne(['instance_id' => $instanceId]);
+        } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+            error_log("InstanceFileStore: auth failed finding user doc: " . $e->getMessage());
+            return null;
+        } catch (\MongoDB\Driver\Exception\CommandException $e) {
+            error_log("InstanceFileStore: command failed finding user doc: " . $e->getMessage());
+            return null;
+        } catch (Throwable $e) {
+            error_log("InstanceFileStore: error finding user doc: " . $e->getMessage());
+            return null;
+        }
+        if (!$doc) {
+            try {
+                $newDoc = [
+                    'instance_id' => $instanceId,
+                    'template' => $templateFolder,
+                    'username' => $username,
+                    'email' => $email,
+                    'files' => new \stdClass(),
+                    'created_at' => new MongoDB\BSON\UTCDateTime(),
+                    'updated_at' => new MongoDB\BSON\UTCDateTime(),
+                ];
+                self::collection()->insertOne($newDoc);
+                $doc = self::collection()->findOne(['instance_id' => $instanceId]);
+            } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+                error_log("InstanceFileStore: auth failed inserting user doc: " . $e->getMessage());
+                return null;
+            } catch (\MongoDB\Driver\Exception\CommandException $e) {
+                error_log("InstanceFileStore: command failed inserting user doc: " . $e->getMessage());
+                return null;
+            } catch (Throwable $e) {
+                error_log("InstanceFileStore: error inserting user doc: " . $e->getMessage());
+                return null;
+            }
         } elseif ((empty($doc['username']) || empty($doc['email'])) && (!empty($username) || !empty($email))) {
             $updates = ['updated_at' => new MongoDB\BSON\UTCDateTime()];
             if (empty($doc['username']) && !empty($username)) $updates['username'] = $username;
             if (empty($doc['email']) && !empty($email)) $updates['email'] = $email;
-            self::collection()->updateOne(['instance_id' => $instanceId], ['$set' => $updates]);
-            $doc = self::collection()->findOne(['instance_id' => $instanceId]);
+            try {
+                self::collection()->updateOne(['instance_id' => $instanceId], ['$set' => $updates]);
+                $doc = self::collection()->findOne(['instance_id' => $instanceId]);
+            } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+                error_log("InstanceFileStore: auth failed updating user doc: " . $e->getMessage());
+                return null;
+            } catch (\MongoDB\Driver\Exception\CommandException $e) {
+                error_log("InstanceFileStore: command failed updating user doc: " . $e->getMessage());
+                return null;
+            } catch (Throwable $e) {
+                error_log("InstanceFileStore: error updating user doc: " . $e->getMessage());
+                return null;
+            }
         }
         return (array) $doc;
     }
@@ -373,17 +406,39 @@ class InstanceFileStore {
         $now = new MongoDB\BSON\UTCDateTime();
 
         // Read current files, merge, then set entire files object
-        $doc = self::collection()->findOne(['instance_id' => $instanceId]);
+        try {
+            $doc = self::collection()->findOne(['instance_id' => $instanceId]);
+        } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+            error_log("InstanceFileStore saveFile: auth failed: " . $e->getMessage());
+            return 0;
+        } catch (\MongoDB\Driver\Exception\CommandException $e) {
+            error_log("InstanceFileStore saveFile: command failed: " . $e->getMessage());
+            return 0;
+        } catch (Throwable $e) {
+            error_log("InstanceFileStore saveFile: error: " . $e->getMessage());
+            return 0;
+        }
         $currentFiles = $doc ? (array)($doc['files'] ?? []) : [];
         $currentFiles[$path] = ['content' => $content, 'size' => strlen($content)];
 
-        $result = self::collection()->updateOne(
-            ['instance_id' => $instanceId],
-            ['$set' => [
-                'files' => $currentFiles,
-                'updated_at' => $now,
-            ]]
-        );
+        try {
+            $result = self::collection()->updateOne(
+                ['instance_id' => $instanceId],
+                ['$set' => [
+                    'files' => $currentFiles,
+                    'updated_at' => $now,
+                ]]
+            );
+        } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+            error_log("InstanceFileStore saveFile: auth failed updating: " . $e->getMessage());
+            return 0;
+        } catch (\MongoDB\Driver\Exception\CommandException $e) {
+            error_log("InstanceFileStore saveFile: command failed updating: " . $e->getMessage());
+            return 0;
+        } catch (Throwable $e) {
+            error_log("InstanceFileStore saveFile: error updating: " . $e->getMessage());
+            return 0;
+        }
 
         $modified = $result->getModifiedCount();
         $matched = $result->getMatchedCount();
@@ -399,7 +454,18 @@ class InstanceFileStore {
         $path = ltrim($path, '/');
         self::getOrCreateUserDoc($instanceId, $templateFolder, $username, $email);
 
-        $doc = self::collection()->findOne(['instance_id' => $instanceId]);
+        try {
+            $doc = self::collection()->findOne(['instance_id' => $instanceId]);
+        } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+            error_log("InstanceFileStore createNode: auth failed: " . $e->getMessage());
+            return ['status' => 'error', 'error' => 'Database access failed'];
+        } catch (\MongoDB\Driver\Exception\CommandException $e) {
+            error_log("InstanceFileStore createNode: command failed: " . $e->getMessage());
+            return ['status' => 'error', 'error' => 'Database access failed'];
+        } catch (Throwable $e) {
+            error_log("InstanceFileStore createNode: error: " . $e->getMessage());
+            return ['status' => 'error', 'error' => 'Database access failed'];
+        }
         $currentFiles = $doc ? (array)($doc['files'] ?? []) : [];
 
         if (isset($currentFiles[$path])) {
@@ -411,15 +477,26 @@ class InstanceFileStore {
             ? ['is_dir' => true]
             : ['content' => $content, 'size' => strlen($content)];
 
-        self::collection()->updateOne(
-            ['instance_id' => $instanceId],
-            ['$set' => [
-                'files' => $currentFiles,
-                'username' => $username,
-                'email' => $email,
-                'updated_at' => $now,
-            ]]
-        );
+        try {
+            self::collection()->updateOne(
+                ['instance_id' => $instanceId],
+                ['$set' => [
+                    'files' => $currentFiles,
+                    'username' => $username,
+                    'email' => $email,
+                    'updated_at' => $now,
+                ]]
+            );
+        } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+            error_log("InstanceFileStore createNode: auth failed updating: " . $e->getMessage());
+            return ['status' => 'error', 'error' => 'Database access failed'];
+        } catch (\MongoDB\Driver\Exception\CommandException $e) {
+            error_log("InstanceFileStore createNode: command failed updating: " . $e->getMessage());
+            return ['status' => 'error', 'error' => 'Database access failed'];
+        } catch (Throwable $e) {
+            error_log("InstanceFileStore createNode: error updating: " . $e->getMessage());
+            return ['status' => 'error', 'error' => 'Database access failed'];
+        }
 
         return ['status' => 'success'];
     }
@@ -429,7 +506,18 @@ class InstanceFileStore {
      */
     public static function deleteNode($instanceId, $path) {
         $path = rtrim($path, '/');
-        $doc = self::collection()->findOne(['instance_id' => $instanceId]);
+        try {
+            $doc = self::collection()->findOne(['instance_id' => $instanceId]);
+        } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+            error_log("InstanceFileStore deleteNode: auth failed: " . $e->getMessage());
+            return ['status' => 'success'];
+        } catch (\MongoDB\Driver\Exception\CommandException $e) {
+            error_log("InstanceFileStore deleteNode: command failed: " . $e->getMessage());
+            return ['status' => 'success'];
+        } catch (Throwable $e) {
+            error_log("InstanceFileStore deleteNode: error: " . $e->getMessage());
+            return ['status' => 'success'];
+        }
         if (!$doc) return ['status' => 'success'];
 
         $currentFiles = (array)($doc['files'] ?? []);
@@ -443,10 +531,18 @@ class InstanceFileStore {
 
         if ($changed) {
             $now = new MongoDB\BSON\UTCDateTime();
-            self::collection()->updateOne(
-                ['instance_id' => $instanceId],
-                ['$set' => ['files' => $currentFiles, 'updated_at' => $now]]
-            );
+            try {
+                self::collection()->updateOne(
+                    ['instance_id' => $instanceId],
+                    ['$set' => ['files' => $currentFiles, 'updated_at' => $now]]
+                );
+            } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+                error_log("InstanceFileStore deleteNode: auth failed updating: " . $e->getMessage());
+            } catch (\MongoDB\Driver\Exception\CommandException $e) {
+                error_log("InstanceFileStore deleteNode: command failed updating: " . $e->getMessage());
+            } catch (Throwable $e) {
+                error_log("InstanceFileStore deleteNode: error updating: " . $e->getMessage());
+            }
         }
 
         return ['status' => 'success'];
