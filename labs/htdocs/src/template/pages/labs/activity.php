@@ -136,7 +136,7 @@
                                     <?php endif; ?>
                                     &middot; <?= htmlspecialchars($deployUser) ?>
                                 </span>
-                                <button type="button" class="btn btn-sm btn-outline-secondary text-muted p-1 view-deploy-log" data-hash="<?= htmlspecialchars($fullHash) ?>" data-run-id="<?= htmlspecialchars($runId) ?>" style="line-height:1; flex-shrink:0;">
+                                <button type="button" class="btn btn-sm btn-outline-secondary text-muted p-1 view-deploy-log" data-hash="<?= htmlspecialchars($fullHash) ?>" data-run-id="<?= htmlspecialchars($runId) ?>" data-coreui-toggle="popover" data-coreui-html="false" data-coreui-placement="bottom" data-coreui-trigger="click" data-coreui-custom-class="custom-tool-popover" data-coreui-title="Deploy logs" data-coreui-content="" title="View full deploy log" style="line-height:1; flex-shrink:0;">
                                     <i class='bx bx-info-circle fs-4'></i>
                                 </button>
                             </div>
@@ -225,7 +225,6 @@
     if (!Popover) return;
 
     var cache = new Map();    // key -> {lines, error}
-    var instances = new Map(); // button -> {pop}
 
     function buildBodyElement(lines){
         var div = document.createElement('div');
@@ -234,58 +233,34 @@
             div.textContent = 'No full logs available for this deploy.';
             div.classList.add('log-empty');
         } else {
-            div.textContent = lines.map(function(l){ return String(l.log || ''); }).join('\n');
+            div.textContent = lines.map(function(l){ return String(l.log || ''); }).join('
+');
             div.classList.add('log-loaded');
         }
         return div;
     }
 
-    function dispose(btn){
-        var entry = instances.get(btn);
-        if (entry && entry.pop){
-            try { entry.pop.dispose(); } catch(e) {}
-        }
-        instances.delete(btn);
-    }
-
-    function showPopover(btn){
-        dispose(btn);
-
+    function initButton(btn){
         var hash = btn.getAttribute('data-hash');
         var runId = btn.getAttribute('data-run-id');
         var key = runId || hash;
         var cached = cache.get(key);
 
-        var bodyEl;
-        if (cached) {
-            if (cached.error){
-                bodyEl = document.createElement('div');
-                bodyEl.className = 'popover-body log-empty';
-                bodyEl.textContent = 'Failed to load deploy logs.';
-            } else {
-                bodyEl = buildBodyElement(cached.lines);
-            }
+        var initialHTML = '';
+        if (cached && cached.error){
+            initialHTML = '<div class="popover-body log-empty" style="text-align:center;padding:8px;color:#94a3b8;">Failed to load deploy logs.</div>';
+        } else if (cached){
+            initialHTML = '<div class="popover-body log-loaded" style="padding:8px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:0.72rem;">' + cached.lines.map(function(l){ return String(l.log||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }).join('
+') + '</div>';
         } else {
-            bodyEl = document.createElement('div');
-            bodyEl.className = 'popover-body log-loading';
-            bodyEl.textContent = 'Loading logs…';
+            initialHTML = '<div class="popover-body log-loading" style="text-align:center;padding:8px;color:#a1a1aa;">Loading logs…</div>';
         }
+        btn.setAttribute('data-coreui-content', initialHTML);
 
-        var pop = new Popover(btn, {
-            container: 'body',
-            html: false,
-            trigger: 'click',
-            placement: 'bottom',
-            customClass: 'custom-tool-popover',
-            title: 'Deploy logs',
-            content: bodyEl
-        });
+        btn.addEventListener('show.bs.popover', function onShow(){
+            if (cached) return;
+            btn.removeEventListener('show.bs.popover', onShow);
 
-        instances.set(btn, {pop: pop});
-
-        pop.show();
-
-        if (!cached && hash) {
             var url = '/api/labs/logs?hash=' + encodeURIComponent(hash);
             if (runId) url += '&run_id=' + encodeURIComponent(runId);
 
@@ -295,15 +270,15 @@
             }).then(function(r){ return r.json(); }).then(function(data){
                 var lines = (data && data.success && Array.isArray(data.lines)) ? data.lines : [];
                 cache.set(key, {lines: lines, error: false});
-                var entry = instances.get(btn);
-                if (entry && entry.pop === pop) {
+                var pop = Popover.getInstance(btn);
+                if (pop) {
                     pop.setContent({'.popover-body': buildBodyElement(lines)});
                     pop.update();
                 }
             }).catch(function(){
                 cache.set(key, {lines: [], error: true});
-                var entry = instances.get(btn);
-                if (entry && entry.pop === pop) {
+                var pop = Popover.getInstance(btn);
+                if (pop) {
                     var newBody = document.createElement('div');
                     newBody.className = 'popover-body log-empty';
                     newBody.textContent = 'Failed to load deploy logs.';
@@ -311,35 +286,26 @@
                     pop.update();
                 }
             });
-        }
+        });
     }
 
     function initButtons(){
         document.querySelectorAll('.view-deploy-log').forEach(function(btn){
-            btn.addEventListener('click', function(e){
-                e.preventDefault();
-                e.stopPropagation();
-                showPopover(btn);
-            });
+            initButton(btn);
         });
     }
 
     initButtons();
 
+    document.addEventListener('htmx:afterSwap', initButtons);
+
     document.addEventListener('keydown', function(e){
         if (e.key === 'Escape'){
-            instances.forEach(function(entry){
-                try { entry.pop.dispose(); } catch(err) {}
+            document.querySelectorAll('.custom-tool-popover').forEach(function(el){
+                var pop = Popover.getInstance(el);
+                if (pop) pop.hide();
             });
-            instances.clear();
         }
-    });
-
-    window.addEventListener('beforeunload', function(){
-        instances.forEach(function(entry){
-            try { entry.pop.dispose(); } catch(err) {}
-        });
-        instances.clear();
     });
 })();
 </script>
