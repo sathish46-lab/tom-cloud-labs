@@ -155,9 +155,14 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${PRODMONGO_ROOT_PASS:?Set PRODMONGO_ROOT_PASS in .env}
     volumes:
       - platform_mongo:/data/db
+    ports:
+      - "127.0.0.1:27018:27017"
     networks:
       prod_internal:
         ipv4_address: 10.20.209.10
+        aliases:
+          - prodmongo.tomweb.in
+      labs_backend:
         aliases:
           - prodmongo.tomweb.in
     healthcheck:

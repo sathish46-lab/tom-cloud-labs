@@ -4,7 +4,7 @@
 
     $inst = $db->machine_labs->findOne(
         ['instance_hash' => $fullHash],
-        ['projection' => ['lab_type' => 1, 'status' => 1, 'activity_log' => 1, 'deploy_log' => 1, 'deploy_history' => 1]]
+        ['projection' => ['lab_type' => 1, 'status' => 1, 'activity_log' => 1, 'deploy_log' => 1, 'build_log' => 1, 'ensure_log' => 1, 'deploy_history' => 1]]
     );
     $labData = $inst;
     $user = Session::getUser();
@@ -114,15 +114,36 @@
                     <div class="p-4 text-center text-muted small">No deploy attempts recorded yet.</div>
                 <?php else: ?>
                     <div class="list-group list-group-flush">
-                        <?php foreach (array_slice($deployHistory, 0, 20) as $dh):
+                        <?php foreach (array_slice($deployHistory, 0, 25) as $dh):
                             $status = $dh['status'] ?? 'unknown';
-                            $createdAt = isset($dh['created_at']) ? (int)$dh['created_at'] : time();
+                            $createdAt = (int)($dh['timestamp'] ?? $dh['created_at'] ?? time());
                             $duration = $dh['duration'] ?? null;
                             $exitCode = $dh['exit_code'] ?? null;
                             $deployUser = $dh['user'] ?? $currentUsername;
                             $action = $dh['action'] ?? 'deploy';
                             $isSuccess = ($status === 'success');
-                            $runId = $dh['run_id'] ?? '';
+                            $runId = (string)($dh['run_id'] ?? '');
+                            $hasFullLogs = false;
+                            if ($runId !== '' && preg_match('/^[A-Za-z0-9._-]{1,80}$/', $runId)) {
+                                $runLogPath = '/var/log/labsctl/runs/' . $runId . '.log';
+                                $hasFullLogs = is_file($runLogPath) && is_readable($runLogPath);
+
+                                if (!$hasFullLogs) {
+                                    foreach (['deploy_log', 'build_log', 'ensure_log'] as $logField) {
+                                        $savedLog = (array)($labData[$logField] ?? []);
+                                        $savedCreatedAt = $savedLog['created_at'] ?? null;
+                                        $savedLines = (array)($savedLog['logs'] ?? []);
+                                        $savedAge = is_numeric($savedCreatedAt) ? time() - (float)$savedCreatedAt : -1;
+                                        if ((string)($savedLog['run_id'] ?? '') === $runId
+                                            && $savedAge >= 0
+                                            && $savedAge < 180
+                                            && !empty($savedLines)) {
+                                            $hasFullLogs = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
                         ?>
                             <div class="list-group-item bg-transparent border-bottom border-opacity-10 py-3 px-4 d-flex align-items-center gap-3">
                                 <span class="badge <?= $isSuccess ? 'bg-success' : 'bg-danger' ?> rounded-pill px-3 py-1"><?= $isSuccess ? 'succeeded' : 'failed' ?></span>
@@ -136,9 +157,11 @@
                                     <?php endif; ?>
                                     &middot; <?= htmlspecialchars($deployUser) ?>
                                 </span>
-                                <button type="button" class="btn btn-sm btn-outline-secondary text-muted p-1 view-deploy-log" data-hash="<?= htmlspecialchars($fullHash) ?>" data-run-id="<?= htmlspecialchars($runId) ?>" data-coreui-toggle="popover" data-coreui-html="false" data-coreui-placement="bottom" data-coreui-trigger="click" data-coreui-custom-class="custom-tool-popover" data-coreui-title="Deploy logs" data-coreui-content="" title="View full deploy log" style="line-height:1; flex-shrink:0;">
-                                    <i class='bx bx-info-circle fs-4'></i>
-                                </button>
+                                <?php if ($hasFullLogs): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary text-muted p-1 view-deploy-log" data-hash="<?= htmlspecialchars($fullHash) ?>" data-run-id="<?= htmlspecialchars($runId) ?>" data-coreui-toggle="popover" data-coreui-html="false" data-coreui-placement="bottom" data-coreui-trigger="click" data-coreui-custom-class="custom-tool-popover" data-coreui-title="Deploy logs" data-coreui-content="Loading logs…" title="View full deploy log" style="line-height:1; flex-shrink:0;">
+                                        <i class='bx bx-info-circle fs-4'></i>
+                                    </button>
+                                <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -178,8 +201,23 @@
                                     <div class="list-group-item bg-transparent border-bottom border-success border-opacity-10 py-2 px-0 d-flex gap-3 align-items-center">
                                         <i class='bx <?= $iconClass ?> fs-5'></i>
                                         <div>
-                                            <div class="fw-bold text-body small"><?= htmlspecialchars($log['action']) ?></div>
-                                            <div class="text-muted small opacity-75"><?= htmlspecialchars($log['user']) ?> &bull; <?= timeAgo($log['timestamp']) ?></div>
+                                        <div class="fw-bold text-body small"><?= htmlspecialchars($log['action']) ?></div>
+                                        <?php
+                                        $isMcp = !empty($log['source']) && $log['source'] === 'mcp';
+                                        if ($isMcp) {
+                                            if ($log['user'] === $currentUsername) {
+                                                $mcpWho = 'Your agent';
+                                            } elseif (!empty($log['is_admin'])) {
+                                                $mcpWho = htmlspecialchars($log['user']) . ' (admin)';
+                                            } else {
+                                                $mcpWho = htmlspecialchars($log['user']);
+                                            }
+                                            $mcpWho .= ' · via MCP';
+                                        } else {
+                                            $mcpWho = htmlspecialchars($log['user']);
+                                        }
+                                        ?>
+                                        <div class="text-muted small opacity-75"><?= $mcpWho ?> &bull; <?= timeAgo((int)($log['timestamp'] ?? time())) ?></div>
                                         </div>
                                     </div>
                                 <?php endforeach; ?>
@@ -220,11 +258,11 @@
 
 <script>
 (function(){
-    var coreui = window.coreui || {};
-    var Popover = coreui.Popover;
-    if (!Popover) return;
-
     var cache = new Map();    // key -> {lines, error}
+
+    function getPopover(){
+        return window.coreui && window.coreui.Popover;
+    }
 
     function buildBodyElement(lines){
         var div = document.createElement('div');
@@ -233,58 +271,59 @@
             div.textContent = 'No full logs available for this deploy.';
             div.classList.add('log-empty');
         } else {
-            div.textContent = lines.map(function(l){ return String(l.log || ''); }).join('
-');
+            div.textContent = lines.map(function(l){ return String(l.log || ''); }).join('\n');
             div.classList.add('log-loaded');
         }
         return div;
     }
 
+    function setPopoverBody(btn, body){
+        var Popover = getPopover();
+        if (!Popover) return;
+        var pop = Popover.getInstance(btn);
+        if (pop){
+            pop.setContent({'.popover-body': body});
+            pop.update();
+        }
+    }
+
     function initButton(btn){
+        if (btn.dataset.deployLogHandlerInitialized) return;
+        btn.dataset.deployLogHandlerInitialized = 'true';
+
         var hash = btn.getAttribute('data-hash');
         var runId = btn.getAttribute('data-run-id');
         var key = runId || hash;
-        var cached = cache.get(key);
+        var loading = false;
 
-        var initialHTML = '';
-        if (cached && cached.error){
-            initialHTML = '<div class="popover-body log-empty" style="text-align:center;padding:8px;color:#94a3b8;">Failed to load deploy logs.</div>';
-        } else if (cached){
-            initialHTML = '<div class="popover-body log-loaded" style="padding:8px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:0.72rem;">' + cached.lines.map(function(l){ return String(l.log||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }).join('
-') + '</div>';
-        } else {
-            initialHTML = '<div class="popover-body log-loading" style="text-align:center;padding:8px;color:#a1a1aa;">Loading logs…</div>';
-        }
-        btn.setAttribute('data-coreui-content', initialHTML);
-
-        btn.addEventListener('show.bs.popover', function onShow(){
-            if (cached) return;
-            btn.removeEventListener('show.bs.popover', onShow);
-
+        btn.addEventListener('click', function(){
+            if (cache.has(key) || loading) return;
+            loading = true;
+            var loadingBody = document.createElement('div');
+            loadingBody.className = 'popover-body log-loading';
+            loadingBody.textContent = 'Loading logs…';
+            setPopoverBody(btn, loadingBody);
             var url = '/api/labs/logs?hash=' + encodeURIComponent(hash);
             if (runId) url += '&run_id=' + encodeURIComponent(runId);
 
             fetch(url, {
                 credentials: 'same-origin',
-                headers: { 'Accept': 'application/json', 'Host': 'dev.tomweb.in' }
-            }).then(function(r){ return r.json(); }).then(function(data){
+                headers: { 'Accept': 'application/json' }
+            }).then(function(r){
+                if (!r.ok) throw new Error('Deploy logs request failed: ' + r.status);
+                return r.json();
+            }).then(function(data){
+                if (!data || !data.success) throw new Error('Deploy logs request was rejected');
                 var lines = (data && data.success && Array.isArray(data.lines)) ? data.lines : [];
                 cache.set(key, {lines: lines, error: false});
-                var pop = Popover.getInstance(btn);
-                if (pop) {
-                    pop.setContent({'.popover-body': buildBodyElement(lines)});
-                    pop.update();
-                }
-            }).catch(function(){
+                setPopoverBody(btn, buildBodyElement(lines));
+            }).catch(function(error){
+                console.error('Failed to load deploy logs:', error);
                 cache.set(key, {lines: [], error: true});
-                var pop = Popover.getInstance(btn);
-                if (pop) {
-                    var newBody = document.createElement('div');
-                    newBody.className = 'popover-body log-empty';
-                    newBody.textContent = 'Failed to load deploy logs.';
-                    pop.setContent({'.popover-body': newBody});
-                    pop.update();
-                }
+                var newBody = document.createElement('div');
+                newBody.className = 'popover-body log-empty';
+                newBody.textContent = 'Failed to load deploy logs.';
+                setPopoverBody(btn, newBody);
             });
         });
     }
@@ -301,6 +340,8 @@
 
     document.addEventListener('keydown', function(e){
         if (e.key === 'Escape'){
+            var Popover = getPopover();
+            if (!Popover) return;
             document.querySelectorAll('.custom-tool-popover').forEach(function(el){
                 var pop = Popover.getInstance(el);
                 if (pop) pop.hide();

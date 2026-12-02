@@ -10,6 +10,7 @@ from mcp.types import CallToolRequest
 
 from src.mcp.auth import get_auth, AuthError
 from src.mcp.db import get_db
+from src.mcp.ownership import get_ownership
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,85 @@ def _extract_identity(request) -> Dict[str, Any]:
     return identity
 
 
+# MCP tool name -> human-readable activity_log action label for lab mutations.
+_LAB_MUTATION_ACTIONS = {
+    "deploy_lab": "Deployed",
+    "stop_lab": "Stopped",
+    "pause_lab": "Paused",
+    "resume_lab": "Resumed",
+    "start_lab": "Started",
+    "terminate_lab": "Terminated",
+    "rename_lab": "Renamed",
+}
+
+
+def _user_is_admin(user_id, email) -> bool:
+    """Best-effort admin (superuser) role lookup; fail-closed defaults to False."""
+    try:
+        doc = get_db().users.find_one({"user_id": user_id}, {"role": 1})
+        if not doc:
+            doc = get_db().users.find_one({"email": email}, {"role": 1})
+        return (doc or {}).get("role") == "superuser"
+    except Exception:
+        return False
+
+
+def _push_lab_activity_log(identity: dict, tool: str, request_args: dict) -> None:
+    """Push an MCP-triggered lab mutation to machine_labs.activity_log.
+
+    Only fires for known mutation tools. Resolves the instance hash via the
+    ownership resolver (verifies the caller owns the lab) so a caller can never
+    write another user's activity log. Wrapped in try/except so it can never
+    break the originating MCP call.
+    """
+    action = _LAB_MUTATION_ACTIONS.get(tool)
+    if not action:
+        return
+    lab_name = request_args.get("lab")
+    if not lab_name:
+        return
+    try:
+        user_id = identity.get("user_id")
+        username = identity.get("username") or ""
+        email = identity.get("email") or ""
+        client_id = identity.get("client_id") or ""
+        is_admin = _user_is_admin(user_id, email)
+
+        ownership = get_ownership()
+        user = {
+            "user_id": user_id,
+            "username": username,
+            "email": email,
+            "role": "superuser" if is_admin else "user",
+        }
+        instance_hash = ownership.resolve_lab(user, lab_name=lab_name)
+
+        entry = {
+            "action": action,
+            "user": username,
+            "timestamp": int(time.time()),
+            "type": "lab",
+            "source": "mcp",
+            "is_admin": is_admin,
+            "client_id": client_id,
+        }
+        db = get_db()
+        db.machine_labs.update_one(
+            {"instance_hash": instance_hash},
+            {
+                "$push": {
+                    "activity_log": {
+                        "$each": [entry],
+                        "$position": 0,
+                        "$slice": 50
+                    }
+                }
+            }
+        )
+    except Exception as e:
+        logger.warning(f"Failed to push lab activity log for MCP tool {tool}: {e}")
+
+
 async def _log_activity(identity, tool, request_args, response, duration_ms, status, error=None):
     """Persist a single MCP tool call into the mcp_activity collection."""
     try:
@@ -76,7 +156,6 @@ async def _log_activity(identity, tool, request_args, response, duration_ms, sta
         get_db().mcp_activity.insert_one(doc)
     except Exception as e:
         logger.warning(f"Failed to log MCP activity: {e}")
-
 
 def setup_activity_logging(mcp: FastMCP):
     """Wrap the lowlevel CallToolRequest handler to log every tool call."""
@@ -119,6 +198,11 @@ def setup_activity_logging(mcp: FastMCP):
                     except Exception:
                         pass
                 await _log_activity(identity, tool, request_args, resp_payload, duration_ms, status, error)
+                # Also record lab mutations in machine_labs.activity_log so the
+                # lab Activity tab can surface "via MCP" entries. Best-effort,
+                # never breaks the originating MCP call.
+                if tool in _LAB_MUTATION_ACTIONS:
+                    _push_lab_activity_log(identity, tool, request_args)
 
         lowlevel.request_handlers[CallToolRequest] = logging_handler
         logger.info("MCP activity logging enabled")
