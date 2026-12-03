@@ -42,7 +42,7 @@ function is_validation_error(array $r): bool {
 // ── Source code structure tests ──
 echo "--- Source Code Structure ---\n";
 
-$srcPath = SRC_PATH . '/api/account/change_password';
+$srcPath = SRC_PATH . '/api/account/change_password.php';
 test("change_password.php exists", file_exists($srcPath));
 
 if (file_exists($srcPath)) {

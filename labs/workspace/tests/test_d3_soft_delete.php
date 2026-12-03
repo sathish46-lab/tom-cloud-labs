@@ -61,7 +61,7 @@ if (file_exists($trashPath)) {
     test("trash.php uses AuditLog", strpos($src, 'AuditLog::log') !== false);
 }
 
-$restorePath = SRC_PATH . '/api/instances/restore';
+$restorePath = SRC_PATH . '/api/instances/restore.php';
 test("restore.php exists", file_exists($restorePath));
 
 if (file_exists($restorePath)) {
@@ -71,7 +71,7 @@ if (file_exists($restorePath)) {
     test("restore.php uses AuditLog", strpos($src, 'AuditLog::log') !== false);
 }
 
-$deletePath = SRC_PATH . '/api/instances/permanent_delete';
+$deletePath = SRC_PATH . '/api/instances/permanent_delete.php';
 test("permanent_delete.php exists", file_exists($deletePath));
 
 if (file_exists($deletePath)) {

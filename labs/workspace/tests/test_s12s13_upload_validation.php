@@ -29,7 +29,7 @@ if (file_exists($storagePath)) {
 // ── Test 2: Account upload endpoint ──
 echo "\n--- Account Upload Endpoint ---\n";
 
-$uploadPath = SRC_PATH . '/api/account/upload_file';
+$uploadPath = SRC_PATH . '/api/account/upload_file.php';
 test("upload_file.php exists", file_exists($uploadPath));
 
 if (file_exists($uploadPath)) {
