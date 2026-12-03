@@ -229,6 +229,5 @@ try {
     ], 200);
 
 } catch (Exception $e) {
-    errors_report(['context' => 'labs/deploy', 'message' => "Deploy API Error: " . $e->getMessage()]);
     api_json(['status' => 'error', 'error' => errors_from_exception($e, 'labs/deploy')['error']], 500);
 }
