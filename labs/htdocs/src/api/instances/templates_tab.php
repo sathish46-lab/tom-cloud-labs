@@ -6,7 +6,30 @@ $user = AuthMiddleware::requireAuth();
 $userId = (int)$user->getUserId();
 
 $dbInstances = DatabaseConnection::getClient()->selectDatabase('tom_labs_instances_db');
-$instances = iterator_to_array($dbInstances->instances->find(['user_id' => $userId]));
+try {
+    $instances = iterator_to_array($dbInstances->instances->find(['user_id' => $userId]));
+} catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+    error_log("templates_tab: auth failed finding instances: " . $e->getMessage());
+    $instances = [];
+} catch (\MongoDB\Driver\Exception\CommandException $e) {
+    error_log("templates_tab: command failed finding instances: " . $e->getMessage());
+    $instances = [];
+} catch (Throwable $e) {
+    error_log("templates_tab: error finding instances: " . $e->getMessage());
+    $instances = [];
+}
+try {
+    $trashCount = count(iterator_to_array($dbInstances->instance_trash->find(['user_id' => $userId])));
+} catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+    error_log("templates_tab: auth failed finding trash: " . $e->getMessage());
+    $trashCount = 0;
+} catch (\MongoDB\Driver\Exception\CommandException $e) {
+    error_log("templates_tab: command failed finding trash: " . $e->getMessage());
+    $trashCount = 0;
+} catch (Throwable $e) {
+    error_log("templates_tab: error finding trash: " . $e->getMessage());
+    $trashCount = 0;
+}
 
 function templates_relative_time($dt) {
     if (!$dt instanceof MongoDB\BSON\UTCDateTime) return 'recently';
@@ -36,12 +59,12 @@ function templates_fork_source($dbInstances, $forkedFrom) {
 }
 ?>
 <?php if (empty($instances)): ?>
-<div class="text-center py-5" data-templates-count="0" data-trash-count="<?= count(iterator_to_array($dbInstances->instance_trash->find(['user_id' => $userId]))) ?>">
+<div class="text-center py-5" data-templates-count="0" data-trash-count="<?= $trashCount ?>">
     <div class="text-secondary opacity-50 mb-2"><i class='bx bx-layer fs-1'></i></div>
     <div class="text-secondary small">No templates yet. Create your first lab template!</div>
 </div>
 <?php else: ?>
-<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 row-cols-xl-3 g-3" id="templatesGrid" data-templates-count="<?= count($instances) ?>" data-trash-count="<?= count(iterator_to_array($dbInstances->instance_trash->find(['user_id' => $userId]))) ?>">
+<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 row-cols-xl-3 g-3" id="templatesGrid" data-templates-count="<?= count($instances) ?>" data-trash-count="<?= $trashCount ?>">
     <?php foreach ($instances as $instance): ?>
     <?php
         $slug = $instance['slug'] ?? 'unknown';

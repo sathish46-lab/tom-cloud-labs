@@ -27,12 +27,34 @@ if ($isBaseTemplate) {
     $source = ['name' => ucfirst($labType) . ' Lab', 'type' => 'machine', 'image' => 'ubuntu:24.04'];
 } else {
     // Find source lab in instances
-    $source = $dbInstances->instances->findOne(['instance_hash' => $source_id]);
+    try {
+        $source = $dbInstances->instances->findOne(['instance_hash' => $source_id]);
+    } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+        error_log("fork: auth failed finding source by hash: " . $e->getMessage());
+        $source = null;
+    } catch (\MongoDB\Driver\Exception\CommandException $e) {
+        error_log("fork: command failed finding source by hash: " . $e->getMessage());
+        $source = null;
+    } catch (Throwable $e) {
+        error_log("fork: error finding source by hash: " . $e->getMessage());
+        $source = null;
+    }
     if (!$source) {
         try {
             $source = $dbInstances->instances->findOne(['_id' => new MongoDB\BSON\ObjectId($source_id)]);
         } catch (Exception $e) {
-            $source = $dbInstances->instances->findOne(['slug' => $source_id]);
+            try {
+                $source = $dbInstances->instances->findOne(['slug' => $source_id]);
+            } catch (\MongoDB\Driver\Exception\AuthenticationException $e2) {
+                error_log("fork: auth failed finding source by slug: " . $e2->getMessage());
+                $source = null;
+            } catch (\MongoDB\Driver\Exception\CommandException $e2) {
+                error_log("fork: command failed finding source by slug: " . $e2->getMessage());
+                $source = null;
+            } catch (Throwable $e2) {
+                error_log("fork: error finding source by slug: " . $e2->getMessage());
+                $source = null;
+            }
         }
     }
 
@@ -57,7 +79,18 @@ if (empty($name)) {
 
 // Ensure unique name for this user
 $nameBase = $name;
-$nameCount = $dbInstances->instances->countDocuments(['user_id' => $userId, 'name' => $name]);
+try {
+    $nameCount = $dbInstances->instances->countDocuments(['user_id' => $userId, 'name' => $name]);
+} catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+    error_log("fork: auth failed counting instances: " . $e->getMessage());
+    $nameCount = 0;
+} catch (\MongoDB\Driver\Exception\CommandException $e) {
+    error_log("fork: command failed counting instances: " . $e->getMessage());
+    $nameCount = 0;
+} catch (Throwable $e) {
+    error_log("fork: error counting instances: " . $e->getMessage());
+    $nameCount = 0;
+}
 if ($nameCount > 0) {
     $name = $nameBase . ' (' . ($nameCount + 1) . ')';
 }
@@ -67,7 +100,18 @@ $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($name)), '-
 if (empty($slug)) $slug = 'lab-' . time();
 
 // Ensure unique slug
-$existing = $dbInstances->instances->findOne(['slug' => $slug]);
+try {
+    $existing = $dbInstances->instances->findOne(['slug' => $slug]);
+} catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+    error_log("fork: auth failed finding slug: " . $e->getMessage());
+    $existing = null;
+} catch (\MongoDB\Driver\Exception\CommandException $e) {
+    error_log("fork: command failed finding slug: " . $e->getMessage());
+    $existing = null;
+} catch (Throwable $e) {
+    error_log("fork: error finding slug: " . $e->getMessage());
+    $existing = null;
+}
 if ($existing) {
     $slug .= '-' . rand(1000, 9999);
 }
