@@ -78,7 +78,7 @@ echo "\n--- API endpoints ---\n";
 
 $apiList = http_request('GET', '/api/news/list?limit=1');
 test("News list API returns success", $apiList['status'] === 200, 'status=' . $apiList['status']);
-test("News list API returns valid JSON", strpos($apiList['body'], '"status":"success"') !== false);
+test("News list API returns valid JSON", ($apiList['body_json']['status'] ?? '') === 'success');
 
 $apiCategories = http_request('GET', '/api/news/categories');
 test("News categories API returns success", $apiCategories['status'] === 200, 'status=' . $apiCategories['status']);
