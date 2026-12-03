@@ -60,6 +60,26 @@ SYSTEM_PG_DBS = {'postgres'}
 PROTECTED_MONGO_DBS = {'admin', 'local', 'config', 'tom_labs_db', 'tom_labs_instances_db', 'tom_labs_vpn', 'tom_labs_stats_db', 'tom_labs_passive_db'}
 
 
+# Add configured DB names (from env.json main_db/instances_db/vpn_db/stats_db/passive_db)
+# to the protected sets, so a misconfigured environment can never drop protection.
+# All five literals above are always kept, even if config fails to load.
+_DB_NAME_KEYS = ('main_db', 'instances_db', 'vpn_db', 'stats_db', 'passive_db')
+for _env_path in ('/var/www/env.json', '/Users/sathish/Development/local_dev_lab/env.json',
+                  os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'env.json')):
+    if os.path.exists(_env_path):
+        try:
+            with open(_env_path, 'r') as _f:
+                _env_cfg = json.load(_f)
+            for _key in _DB_NAME_KEYS:
+                _val = _env_cfg.get(_key)
+                if isinstance(_val, str) and _val:
+                    SYSTEM_MONGO_DBS.add(_val)
+                    PROTECTED_MONGO_DBS.add(_val)
+        except Exception:
+            pass
+        break
+
+
 class Fail(Exception):
     def __init__(self, code, message):
         super().__init__(message)
