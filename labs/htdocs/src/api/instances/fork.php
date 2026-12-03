@@ -13,8 +13,7 @@ $name = trim($_POST['name'] ?? '');
 $visibility = $_POST['visibility'] ?? 'private';
 
 if (empty($source_id)) {
-    http_response_code(400);
-    echo 'Source lab is required';
+    api_json(['status' => 'error', 'error' => 'Source lab is required'], 400);
     exit;
 }
 
@@ -59,8 +58,7 @@ if ($isBaseTemplate) {
     }
 
     if (!$source) {
-        http_response_code(404);
-        echo 'Source lab not found';
+        api_json(['status' => 'error', 'error' => 'Source lab not found'], 404);
         exit;
     }
 
@@ -143,18 +141,15 @@ try {
     $result = $dbInstances->instances->insertOne($instance);
 } catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
     error_log("fork: auth failed inserting instance: " . $e->getMessage());
-    http_response_code(500);
-    echo 'Database insert failed';
+    api_json(['status' => 'error', 'error' => 'Database insert failed'], 500);
     exit;
 } catch (\MongoDB\Driver\Exception\CommandException $e) {
     error_log("fork: command failed inserting instance: " . $e->getMessage());
-    http_response_code(500);
-    echo 'Database insert failed';
+    api_json(['status' => 'error', 'error' => 'Database insert failed'], 500);
     exit;
 } catch (Throwable $e) {
     error_log("fork: error inserting instance: " . $e->getMessage());
-    http_response_code(500);
-    echo 'Database insert failed';
+    api_json(['status' => 'error', 'error' => 'Database insert failed'], 500);
     exit;
 }
 
@@ -199,6 +194,5 @@ if ($result && $result->getInsertedCount() > 0) {
     if (ob_get_length()) ob_clean();
     echo $html;
 } else {
-    http_response_code(400);
-    echo 'Database insert failed';
+    api_json(['status' => 'error', 'error' => 'Database insert failed'], 400);
 }

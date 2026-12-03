@@ -127,8 +127,14 @@ async function submitFork() {
             if (modal) modal.hide();
             form.reset();
         } else {
-            const errorMsg = await response.text();
-            alert('Error: ' + (errorMsg || 'Unknown error'));
+            let errorMsg = 'Unknown error';
+            try {
+                const err = await response.json();
+                errorMsg = err.error || err.message || errorMsg;
+            } catch {
+                errorMsg = await response.text();
+            }
+            alert('Error: ' + errorMsg);
         }
     } catch (e) {
         console.error(e);
