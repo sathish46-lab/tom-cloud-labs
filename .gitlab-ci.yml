@@ -1,19 +1,15 @@
 # ============================================================================
-# Lightweight CI — gitleaks scan → manual deploy to the laptop target.
+# TomCloudLabs CI/CD
+#   scan         -> gitleaks (blocks everything on a leak)
+#   docker_probe -> manual diagnostic
+#   docker_image -> manual base image build
+#   build        -> disabled (assets are built locally with Grunt)
+#   deploy_dry_run -> manual preview, shows what would change/delete
+#   deploy_dev_lab -> AUTO on branch `dev`    -> $DEV_LAB_DIR
+#   deploy_production -> AUTO on branch `master` -> TomCloudLab
 #
-#   scan            → gitleaks (fails the pipeline on a leak)
-#   docker_probe    → MANUAL only, optional diagnostic
-#   docker_image    → MANUAL only, optional image build
-#   build           → grunt frontend build — KEPT but SKIPPED (rules: never)
-#   deploy_dry_run  → dry-run rsync preview (manual)
-#   deploy          → real rsync to /Users/sathish/Downloads/TomCloudLab (manual)
-#
-# The deploy jobs never copy .env, env.json, config.json, service-credentials.json,
-# backups/, logs, storage, node_modules, or vendor. They copy docker-compose.yml,
-# Dockerfile, scripts/, .env.dev.sample, .env.prod.sample.
-#
-# Before overwriting, current TomCloudLab runtime files are backed up to
-# TomCloudLab/backups/<timestamp>/.
+# Runtime files (.env, env.json, config.json, credentials, backups, logs,
+# storage, data) are never copied, never deleted, and never overwritten.
 # ============================================================================
 
 stages:
@@ -22,45 +18,42 @@ stages:
   - build
   - deploy
 
+# ----------------------------------------------------------------------------
+# SCAN
+# ----------------------------------------------------------------------------
 scan:
   stage: scan
-  # Official image (Docker Hub) — pinned, so the job never depends on a
-  # runtime curl|tar download from GitHub (that step failed whenever the
-  # runner got a throttled/blocked non-gzip response).
   image:
     name: zricethezav/gitleaks:v8.30.1
     entrypoint: [""]
-  tags:
-    - shared
-  only:
-    refs:
-      - master
-      - merge_requests
+  tags: [shared]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   script:
-    # 1. Clean out heavy, non-source directories to optimize gitleaks speed
     - rm -rf labsstorage/ vendor/ vpn-api/vendor/ backups/ node_modules/
-    # 2. Run gitleaks on current source tree only (no git history scan)
     - gitleaks detect --source . --no-git --redact --report-path /tmp/gitlab-gitleaks.json
   allow_failure: false
 
+# ----------------------------------------------------------------------------
+# DOCKER (manual only)
+# ----------------------------------------------------------------------------
 docker_probe:
-  # Manual diagnostic: what docker access does the instance runner really have?
-  # Run it during the pipeline if docker jobs fail to connect to a daemon.
   stage: image
   image: docker:cli
-  tags:
-    - shared
+  tags: [shared]
   when: manual
   allow_failure: true
   script:
     - |
       echo '--- docker env vars ---'
       env | grep -iE 'docker|ci_registry' || true
-      echo '--- probe default docker socket (DOCKER_HOST unset) ---'
+      echo '--- default docker socket ---'
       unset DOCKER_HOST
       ls -l /var/run/docker.sock 2>&1 || true
       docker info 2>&1 | grep -E 'Server Version|Operating System|ERROR|error' || true
-      echo '--- probe dind service tcp://docker:2375 ---'
+      echo '--- dind tcp://docker:2375 ---'
       DOCKER_HOST=tcp://docker:2375 docker version 2>&1 | tail -3 || true
 
 docker_image:
@@ -68,133 +61,146 @@ docker_image:
   image: docker:cli
   services:
     - docker:dind
-  tags:
-    - shared
+  tags: [shared]
   variables:
     DOCKER_TLS_CERTDIR: ""
     DOCKER_HOST: tcp://docker:2375
   allow_failure: true
-  # MANUAL on this runner: it has no dind (services crash at start), so the
-  # base image is built+pushed by hand from a machine with Docker (Docker Lab)
-  # whenever the inputs below change. The job stays a clickable button.
+  timeout: 50m
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      when: manual
-      changes:
-        - "Dockerfile"
-        - "entrypoint.sh"
-        - "init-services.sh"
-        - "install.sh"
-        - "Migrate.sh"
     - if: '$CI_COMMIT_BRANCH == "master"'
       when: manual
-      changes:
-        - "Dockerfile"
-        - "entrypoint.sh"
-        - "init-services.sh"
-        - "install.sh"
-        - "Migrate.sh"
+      changes: ["Dockerfile", "entrypoint.sh", "init-services.sh", "install.sh", "Migrate.sh"]
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+      changes: ["Dockerfile", "entrypoint.sh", "init-services.sh", "install.sh", "Migrate.sh"]
     - if: '$FORCE_IMAGE_BUILD == "true"'
       when: manual
-      changes:
-        - "**/*"
     - if: '$CI_PIPELINE_SOURCE == "web"'
       when: manual
-      changes:
-        - "**/*"
   script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker build -t "$CI_REGISTRY_IMAGE/dev-lab:$CI_COMMIT_SHORT_SHA" -t "$CI_REGISTRY_IMAGE/dev-lab:base" .
     - docker push "$CI_REGISTRY_IMAGE/dev-lab:$CI_COMMIT_SHORT_SHA"
     - docker push "$CI_REGISTRY_IMAGE/dev-lab:base"
-  timeout: 50m
 
+# ----------------------------------------------------------------------------
+# BUILD (disabled, assets built locally with Grunt)
+# ----------------------------------------------------------------------------
 build:
   stage: build
-  # SKIPPED for now (was: node:20 + grunt build). Assets are built locally
-  # with Grunt and deployed together with labs/. To re-enable, replace the
-  # rules below with:
-  #   only:
-  #     refs: [master, merge_requests]
-  #     changes:
-  #       - ".gitlab-ci.yml"
-  #       - "labs/workspace/**/*"
-  #       - "labs/htdocs/assets/**/*"
   rules:
     - when: never
   image: node:20-bookworm
   script:
-    - node -v
     - cd labs/workspace/grunt
     - npm ci --no-audit --no-fund
     - npx grunt build
-    - cd ../../..
-    - test -f labs/htdocs/assets/css/app.css
-    - test -f labs/htdocs/assets/js/app.js
-    - test -f labs/htdocs/assets/js/app.min.js
 
+# ----------------------------------------------------------------------------
+# DEPLOY: shared template
+# ----------------------------------------------------------------------------
+.deploy_script: &deploy_script
+  - test -n "$DEPLOY_DIR" && test -d "$DEPLOY_DIR" || { echo "DEPLOY_DIR missing: $DEPLOY_DIR"; exit 1; }
+  - test -f "$RSYNC_EXCLUDES_FILE" || { echo "Missing $RSYNC_EXCLUDES_FILE"; exit 1; }
+  - echo "[deploy] target = $DEPLOY_DIR"
+
+  # 1. SAFETY GUARD: dry run, abort if a protected runtime file would be deleted
+  - |
+    PROTECTED='(^|/)(\.env|\.env\.[A-Za-z0-9_-]+|env\.json|config\.json|service-credentials\.json)$|(^|/)(backups|logs|storage|labsstorage|mongo-data)(/|$)'
+    for d in labs vpn-api opt; do
+      [ -d "$d" ] || continue
+      mkdir -p "$DEPLOY_DIR/$d"
+      OUT=$(rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" "$d/" "$DEPLOY_DIR/$d/" | grep '^deleting' || true)
+      if echo "$OUT" | grep -Eq "$PROTECTED"; then
+        echo "ABORT: deploy would delete protected runtime files in $d/:"
+        echo "$OUT" | grep -E "$PROTECTED"
+        exit 1
+      fi
+    done
+    echo "[deploy] guard passed: no protected files at risk"
+
+  # 2. BACKUP current infra files (keep last 10)
+  - |
+    TS=$(date +%Y%m%d%H%M%S)
+    B="$DEPLOY_DIR/backups/$TS"
+    mkdir -p "$B"
+    for f in docker-compose.yml Dockerfile entrypoint.sh init-services.sh run_tests.sh; do
+      cp "$DEPLOY_DIR/$f" "$B/" 2>/dev/null || true
+    done
+    rsync -a "$DEPLOY_DIR/scripts/" "$B/scripts/" 2>/dev/null || true
+    ls -1dt "$DEPLOY_DIR"/backups/*/ 2>/dev/null | tail -n +11 | xargs -r rm -rf
+    echo "[deploy] backup at $B"
+
+  # 3. VERSION STAMP
+  - git fetch --unshallow --tags --force 2>/dev/null || git fetch --tags --force 2>/dev/null || true
+  - git describe --tags --always > labs/.version
+
+  # 4. SYNC CODE (excluded files are neither copied nor deleted)
+  - |
+    for d in labs vpn-api opt; do
+      [ -d "$d" ] || continue
+      rsync -av --delete --exclude-from "$RSYNC_EXCLUDES_FILE" "$d/" "$DEPLOY_DIR/$d/"
+    done
+
+  # 5. INFRA FILES (templates only, never real env files)
+  - cp init-services.sh entrypoint.sh docker-compose.yml Dockerfile run_tests.sh "$DEPLOY_DIR/"
+  - cp .env.dev.sample .env.prod.sample "$DEPLOY_DIR/"
+  - rsync -a --delete scripts/ "$DEPLOY_DIR/scripts/"
+
+  # 6. Reload OpenSwoole (it keeps code in memory). Uncomment + adjust:
+  # - cd "$DEPLOY_DIR" && docker compose exec -T vps sh -c 'kill -USR1 $(cat /var/run/zealphp.pid)'
+
+  - echo "[deploy] done -> $(cat labs/.version)"
+
+.deploy_base:
+  stage: deploy
+  needs: [scan]
+  tags: [local, production]
+  variables:
+    RSYNC_EXCLUDES_FILE: ci/rsync-excludes.txt
+  script: *deploy_script
+
+# ----------------------------------------------------------------------------
+# DEPLOY JOBS
+# ----------------------------------------------------------------------------
 deploy_dry_run:
   stage: deploy
-  tags:
-    - local
-    - production
-  only:
-    refs:
-      - master
-  when: manual
+  needs: [scan]
+  tags: [local, production]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "dev"'
+      when: manual
+  allow_failure: true
   variables:
     RSYNC_EXCLUDES_FILE: ci/rsync-excludes.txt
+    DEPLOY_DIR: /Users/sathish/Downloads/TomCloudLab
   script:
-    - which rsync
-    - rsync --version
-    - echo "[deploy_dry_run] RSYNC_EXCLUDES_FILE=$RSYNC_EXCLUDES_FILE"
+    - test -d "$DEPLOY_DIR"
     - cat "$RSYNC_EXCLUDES_FILE"
-    - echo "--- labs/ would delete ---"
-    - rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" labs/ /Users/sathish/Downloads/TomCloudLab/labs/ | grep -E '^deleting' || echo "(none)"
-    - echo "--- vpn-api/ would delete ---"
-    - rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" vpn-api/ /Users/sathish/Downloads/TomCloudLab/vpn-api/ | grep -E '^deleting' || echo "(none)"
-    - echo "--- opt/ would delete ---"
-    - rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" opt/ /Users/sathish/Downloads/TomCloudLab/opt/ | grep -E '^deleting' || echo "(none)"
-
-deploy:
-  stage: deploy
-  tags:
-    - local
-    - production
-  only:
-    refs:
-      - master
-  when: manual
-  variables:
-    RSYNC_EXCLUDES_FILE: ci/rsync-excludes.txt
-  script:
-    # 1. Back up current TomCloudLab runtime files before overwriting
     - |
-      TS=$(date +%Y%m%d%H%M%S)
-      BACKUP_DIR="/Users/sathish/Downloads/TomCloudLab/backups/$TS"
-      mkdir -p "$BACKUP_DIR"
-      cp /Users/sathish/Downloads/TomCloudLab/docker-compose.yml "$BACKUP_DIR/" 2>/dev/null || true
-      cp /Users/sathish/Downloads/TomCloudLab/Dockerfile "$BACKUP_DIR/" 2>/dev/null || true
-      cp /Users/sathish/Downloads/TomCloudLab/entrypoint.sh "$BACKUP_DIR/" 2>/dev/null || true
-      cp /Users/sathish/Downloads/TomCloudLab/init-services.sh "$BACKUP_DIR/" 2>/dev/null || true
-      rsync -a /Users/sathish/Downloads/TomCloudLab/scripts/ "$BACKUP_DIR/scripts/" 2>/dev/null || true
-      echo "[deploy] Backed up TomCloudLab runtime files to $BACKUP_DIR"
-    # 2. Fetch and version-stamp
-    - git fetch --unshallow --tags --force 2>/dev/null || git fetch --tags --force 2>/dev/null || true
-    - git describe --tags --always > labs/.version
-    # 3. Ship shared files (never .env, env.json, config.json, credentials, backups, logs, storage, data)
-    - rsync -av --delete --exclude-from "$RSYNC_EXCLUDES_FILE" labs/ /Users/sathish/Downloads/TomCloudLab/labs/
-    - rsync -av --delete --exclude-from "$RSYNC_EXCLUDES_FILE" vpn-api/ /Users/sathish/Downloads/TomCloudLab/vpn-api/
-    - rsync -av --delete --exclude-from "$RSYNC_EXCLUDES_FILE" opt/ /Users/sathish/Downloads/TomCloudLab/opt/
-    - cp session.json /Users/sathish/Downloads/TomCloudLab/session.json
-    - cp init-services.sh /Users/sathish/Downloads/TomCloudLab/init-services.sh
-    - cp entrypoint.sh /Users/sathish/Downloads/TomCloudLab/entrypoint.sh
-    - cp docker-compose.yml /Users/sathish/Downloads/TomCloudLab/docker-compose.yml
-    - cp Dockerfile /Users/sathish/Downloads/TomCloudLab/Dockerfile
-    - rsync -a --delete scripts/ /Users/sathish/Downloads/TomCloudLab/scripts/
-    - cp .env.dev.sample /Users/sathish/Downloads/TomCloudLab/.env.dev.sample
-    - cp .env.prod.sample /Users/sathish/Downloads/TomCloudLab/.env.prod.sample
-    - cp run_tests.sh /Users/sathish/Downloads/TomCloudLab/run_tests.sh
+      for d in labs vpn-api opt; do
+        echo "--- $d/ would change ---"
+        rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" "$d/" "$DEPLOY_DIR/$d/" || true
+      done
+
+deploy_dev_lab:
+  extends: .deploy_base
+  variables:
+    DEPLOY_DIR: $DEV_LAB_DIR        # set in GitLab > Settings > CI/CD > Variables
+  environment:
+    name: dev-lab
+  resource_group: dev-lab
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+
+deploy_production:
+  extends: .deploy_base
+  variables:
+    DEPLOY_DIR: /Users/sathish/Downloads/TomCloudLab
   environment:
     name: production
     url: https://labs.tomweb.in
+  resource_group: production
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
