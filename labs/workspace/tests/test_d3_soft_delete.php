@@ -51,7 +51,7 @@ test("Trash without auth → 401",
 // ── Test 2: Source code structure ──
 echo "\n--- Source Code Structure ---\n";
 
-$trashPath = SRC_PATH . '/api/instances/trash';
+$trashPath = SRC_PATH . '/api/instances/trash.php';
 test("trash.php exists", file_exists($trashPath));
 
 if (file_exists($trashPath)) {

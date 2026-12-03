@@ -17,7 +17,7 @@ echo "=== D5: Transaction Pattern Tests (Runtime) ===\n\n";
 // ── Test 1: Source code structure — trash.php uses insert-first pattern ──
 echo "--- Source Code: trash.php Transaction Pattern ---\n";
 
-$trashPath = SRC_PATH . '/api/instances/trash';
+$trashPath = SRC_PATH . '/api/instances/trash.php';
 test("trash.php exists", file_exists($trashPath));
 
 if (file_exists($trashPath)) {
@@ -33,7 +33,7 @@ if (file_exists($trashPath)) {
 // ── Test 2: Source code structure — restore.php uses insert-first pattern ──
 echo "\n--- Source Code: restore.php Transaction Pattern ---\n";
 
-$restorePath = SRC_PATH . '/api/instances/restore';
+$restorePath = SRC_PATH . '/api/instances/restore.php';
 test("restore.php exists", file_exists($restorePath));
 
 if (file_exists($restorePath)) {
