@@ -29,7 +29,6 @@ scan:
   tags: [shared]
   rules:
     - if: '$CI_COMMIT_BRANCH == "master"'
-    - if: '$CI_COMMIT_BRANCH == "dev"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   script:
     - rm -rf labsstorage/ vendor/ vpn-api/vendor/ backups/ node_modules/
@@ -98,7 +97,7 @@ build:
     - npx grunt build
 
 # ----------------------------------------------------------------------------
-# DEPLOY: shared template (hidden job, never runs on its own)
+# DEPLOY: shared template (hidden job)
 # ----------------------------------------------------------------------------
 .deploy_template:
   stage: deploy
@@ -107,24 +106,33 @@ build:
   variables:
     RSYNC_EXCLUDES_FILE: ci/rsync-excludes.txt
   script:
-    - test -n "$DEPLOY_DIR" && test -d "$DEPLOY_DIR" || { echo "DEPLOY_DIR missing: $DEPLOY_DIR"; exit 1; }
-    - test -f "$RSYNC_EXCLUDES_FILE" || { echo "Missing $RSYNC_EXCLUDES_FILE"; exit 1; }
-    - echo "[deploy] target = $DEPLOY_DIR"
+    - |
+      set -e
+      if [ -z "$DEPLOY_DIR" ] || [ ! -d "$DEPLOY_DIR" ]; then
+        echo "DEPLOY_DIR missing or not a directory: $DEPLOY_DIR"
+        exit 1
+      fi
+      if [ ! -f "$RSYNC_EXCLUDES_FILE" ]; then
+        echo "Missing excludes file: $RSYNC_EXCLUDES_FILE"
+        exit 1
+      fi
+      echo "[deploy] target = $DEPLOY_DIR"
 
     # 1. SAFETY GUARD: abort if a protected runtime file would be deleted
     - |
+      set -e
       PROTECTED='(^|/)(\.env|\.env\.[A-Za-z0-9_-]+|env\.json|config\.json|service-credentials\.json)$|(^|/)(backups|logs|storage|labsstorage|mongo-data)(/|$)'
       for d in labs vpn-api opt; do
         [ -d "$d" ] || continue
         mkdir -p "$DEPLOY_DIR/$d"
         OUT=$(rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" "$d/" "$DEPLOY_DIR/$d/" | grep '^deleting' || true)
         if echo "$OUT" | grep -Eq "$PROTECTED"; then
-          echo "ABORT: deploy would delete protected runtime files in $d/:"
+          echo "ABORT: deploy would delete protected runtime files in $d/"
           echo "$OUT" | grep -E "$PROTECTED"
           exit 1
         fi
       done
-      echo "[deploy] guard passed: no protected files at risk"
+      echo "[deploy] guard passed, no protected files at risk"
 
     # 2. BACKUP current infra files (keep last 10)
     - |
@@ -144,6 +152,7 @@ build:
 
     # 4. SYNC CODE (excluded files are neither copied nor deleted)
     - |
+      set -e
       for d in labs vpn-api opt; do
         [ -d "$d" ] || continue
         rsync -av --delete --exclude-from "$RSYNC_EXCLUDES_FILE" "$d/" "$DEPLOY_DIR/$d/"
@@ -154,43 +163,30 @@ build:
     - cp .env.dev.sample .env.prod.sample "$DEPLOY_DIR/"
     - rsync -a --delete scripts/ "$DEPLOY_DIR/scripts/"
 
-    # 6. Reload OpenSwoole (it keeps code in memory). Uncomment + adjust:
-    # - cd "$DEPLOY_DIR" && docker compose exec -T vps sh -c 'kill -USR1 $(cat /var/run/zealphp.pid)'
-
-    - echo "[deploy] done -> $(cat labs/.version)"
+    - echo "[deploy] done, version $(cat labs/.version)"
 
 # ----------------------------------------------------------------------------
-# DEPLOY JOBS
+# DEPLOY JOBS (master only)
 # ----------------------------------------------------------------------------
 deploy_dry_run:
   stage: deploy
   needs: [scan]
   tags: [local, production]
   rules:
-    - if: '$CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "dev"'
+    - if: '$CI_COMMIT_BRANCH == "master"'
       when: manual
   allow_failure: true
   variables:
     RSYNC_EXCLUDES_FILE: ci/rsync-excludes.txt
     DEPLOY_DIR: /Users/sathish/Downloads/TomCloudLab
   script:
-    - test -d "$DEPLOY_DIR"
-    - cat "$RSYNC_EXCLUDES_FILE"
     - |
+      test -d "$DEPLOY_DIR"
+      cat "$RSYNC_EXCLUDES_FILE"
       for d in labs vpn-api opt; do
         echo "--- $d/ would change ---"
         rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" "$d/" "$DEPLOY_DIR/$d/" || true
       done
-
-deploy_dev_lab:
-  extends: .deploy_template
-  variables:
-    DEPLOY_DIR: $DEV_LAB_DIR        # set in GitLab > Settings > CI/CD > Variables
-  environment:
-    name: dev-lab
-  resource_group: dev-lab
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "dev"'
 
 deploy_production:
   extends: .deploy_template
