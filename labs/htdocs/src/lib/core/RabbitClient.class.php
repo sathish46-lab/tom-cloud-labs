@@ -2,6 +2,7 @@
 use PhpAmqpLib\Connection\AMQPStreamConnection;
 use PhpAmqpLib\Exchange\AMQPExchangeType;
 use PhpAmqpLib\Message\AMQPMessage;
+use PhpAmqpLib\Wire\AMQPTable;
 
 class RabbitClient {
     private $connection;
@@ -66,7 +67,7 @@ class RabbitClient {
                     false,
                     false,
                     false,
-                    ['x-message-ttl' => 604800000]
+                    new AMQPTable(['x-message-ttl' => 604800000])
                 );
                 $this->channel->queue_declare(
                     $queueName,
@@ -75,10 +76,10 @@ class RabbitClient {
                     false,
                     false,
                     false,
-                    [
+                    new AMQPTable([
                         'x-dead-letter-exchange' => '',
                         'x-dead-letter-routing-key' => 'labs_jobs_dlq',
-                    ]
+                    ])
                 );
             } else {
                 $this->channel->queue_declare($queueName, true, true, false, false);
