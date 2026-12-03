@@ -65,9 +65,9 @@ foreach ($scripts as $name => $config) {
 echo "\n--- HTTP Auth Gate Tests ---\n";
 
 $endpoints = [
-    '/set_admin.php',
-    '/fix.php',
-    '/sync_ip_registry.php',
+    '/set_admin',
+    '/fix',
+    '/sync_ip_registry',
 ];
 
 // Create a regular user (non-superuser) for testing
