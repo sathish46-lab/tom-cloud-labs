@@ -1245,8 +1245,11 @@ async function executeRedeploy(labType) {
     });
 
     const data = await response.json();
+    if (!response.ok || data.status !== "success") {
+      throw new Error(data.error || `HTTP ${response.status}`);
+    }
 
-    if (data.status === 'success' && data.hash) {
+    if (data.hash) {
       const prevHash = window.SESSION_HASH;
       window.SESSION_HASH = data.hash;
 
@@ -1273,6 +1276,9 @@ async function executeRedeploy(labType) {
     DeployProgress.hide();
     if (headerRedeployBtn) Dashboard.toggleLoading(headerRedeployBtn, false);
     if (deployBtn) { deployBtn.classList.remove("disabled"); deployBtn.innerHTML = '<i class="bx bx-refresh fs-6 text-dark"></i> <span class="small text-dark">Redeploy</span>'; }
+    if (typeof TomNotify !== "undefined") {
+      TomNotify.show("Redeploy failed: " + e.message, "Error", "danger", 5000);
+    }
   }
 }
 

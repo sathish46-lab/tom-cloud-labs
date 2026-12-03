@@ -60,7 +60,7 @@ foreach ($labs as $l) {
     $ip = $l['internal_ip'] ?? null;
     if ($ip) $inUseIps[$ip] = true;
 }
-$instDb = DatabaseConnection::getClient()->selectDatabase('tom_labs_instances_db');
+$instDb = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
 $instances = $instDb->instances->find(['email' => $user->getEmail()])->toArray();
 foreach ($instances as $i) {
     $i = to_array($i);

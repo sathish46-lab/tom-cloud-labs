@@ -57,8 +57,32 @@ class RabbitClient {
             if (is_array($message) || is_object($message)) {
                 $message = json_encode($message);
             }
-            // Check if queue exists (passive=true avoids arg mismatch with worker)
-            $this->channel->queue_declare($queueName, true, true, false, false);
+            if ($queueName === 'labs_jobs') {
+                // Match the worker topology so jobs can queue before the worker starts.
+                $this->channel->queue_declare(
+                    'labs_jobs_dlq',
+                    false,
+                    true,
+                    false,
+                    false,
+                    false,
+                    ['x-message-ttl' => 604800000]
+                );
+                $this->channel->queue_declare(
+                    $queueName,
+                    false,
+                    true,
+                    false,
+                    false,
+                    false,
+                    [
+                        'x-dead-letter-exchange' => '',
+                        'x-dead-letter-routing-key' => 'labs_jobs_dlq',
+                    ]
+                );
+            } else {
+                $this->channel->queue_declare($queueName, true, true, false, false);
+            }
             
             $msg = new AMQPMessage($message, ['delivery_mode' => AMQPMessage::DELIVERY_MODE_PERSISTENT]);
             $this->channel->basic_publish($msg, '', $queueName);
