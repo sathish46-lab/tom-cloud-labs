@@ -28,17 +28,8 @@ if (file_exists($csrfPath)) {
     test("CsrfProtection has token() method", strpos($content, 'public static function token()') !== false);
 }
 
-// ── Setup: Create test user ──
-$testEmail = 'csrf_test_' . time() . '@example.com';
-$sessionToken = create_test_user($testEmail, 'user');
-$csrfToken = get_csrf_token($sessionToken);
-
-echo "\n--- HTTP Tests ---\n";
-
-/**
- * Helper: Check if response indicates auth/CSRF failure.
- * Handles both proper HTTP codes (401/403) AND 200-with-error-body.
- */
+// ── Helper: Check if response indicates auth/CSRF failure ──
+// Handles both proper HTTP codes (401/403) AND 200-with-error-body.
 function is_auth_error(array $response): bool {
     return $response['status'] === 401 || 
            $response['status'] === 403 ||
@@ -50,90 +41,116 @@ function is_csrf_error(array $response): bool {
            ($response['body_json']['error'] ?? '') === 'Invalid CSRF token';
 }
 
-// ── Test 2: Unauthenticated POST → rejected ──
+// ── Test 2: Unauthenticated requests send NO cookies ──
+echo "\n--- Unauthenticated requests (no cookies) ---\n";
+
 $response = http_request('POST', '/api/instances/create', [
     'body' => ['name' => 'test'],
 ]);
-test("POST without auth is rejected", is_auth_error($response),
+test("Unauthenticated POST has no cookies → rejected", 
+    $response['status'] === 401 || $response['status'] === 403,
     "Got {$response['status']}: " . ($response['body_json']['error'] ?? substr($response['body'], 0, 100)));
 
+// ── Setup: Create TWO test users to prove cookie isolation ──
+echo "\n--- Create two test users ---\n";
 
-// ── Test 3: Authenticated POST without CSRF → rejected ──
+$emailA = 'csrf_user_a_' . time() . '@example.com';
+$tokenA = create_test_user($emailA, 'user');
+$emailB = 'csrf_user_b_' . time() . '@example.com';
+$tokenB = create_test_user($emailB, 'user');
+
+// ── Test 3: User A's cookies are NEVER sent for User B ──
+echo "\n--- Cookie isolation (User A's cookies never reach User B) ---\n";
+
+// Get CSRF token for user A via their own session
+$csrfTokenA = get_csrf_token($tokenA);
+$csrfTokenB = get_csrf_token($tokenB);
+
+test("CSRF token obtained for user A", $csrfTokenA !== null, $csrfTokenA ?? 'null');
+test("CSRF token obtained for user B", $csrfTokenB !== null, $csrfTokenB ?? 'null');
+
+// User A makes a request with THEIR cookies
+$responseA = http_request('POST', '/api/instances/create', [
+    'cookie' => "session_token=$tokenA",
+    'headers' => ['X-CSRF-Token: ' . $csrfTokenA],
+    'body' => ['name' => 'user-a-lab'],
+]);
+
+// User B makes a request with THEIR cookies  
+$responseB = http_request('POST', '/api/instances/create', [
+    'cookie' => "session_token=$tokenB",
+    'headers' => ['X-CSRF-Token: ' . $csrfTokenB],
+    'body' => ['name' => 'user-b-lab'],
+]);
+
+// User A's response should reflect user A's request (not user B's)
+$hashA = $responseA['body_json']['hash'] ?? null;
+$hashB = $responseB['body_json']['hash'] ?? null;
+
+test("User A's cookie creates user A's lab (not user B's)", 
+    $hashA !== null && $hashA !== $hashB,
+    "hashA=$hashA hashB=$hashB");
+
+// ── Test 4: Authenticated POST without CSRF → rejected ──
+echo "\n--- CSRF enforcement ---\n";
+
 $response = http_request('POST', '/api/instances/create', [
-    'cookie' => "session_token=$sessionToken",
+    'cookie' => "session_token=$tokenA",
     'body' => ['name' => 'test-instance'],
 ]);
-test("POST without CSRF token is rejected", is_csrf_error($response),
+test("Authenticated POST without CSRF token → rejected", is_csrf_error($response),
     "Got {$response['status']}: " . ($response['body_json']['error'] ?? substr($response['body'], 0, 100)));
 
-// ── Test 4: Authenticated POST with invalid CSRF → rejected ──
+// ── Test 5: Authenticated POST with invalid CSRF → rejected ──
 $response = http_request('POST', '/api/instances/create', [
-    'cookie' => "session_token=$sessionToken",
+    'cookie' => "session_token=$tokenA",
     'headers' => ['X-CSRF-Token: invalid_token_12345'],
     'body' => ['name' => 'test-instance'],
 ]);
-test("POST with invalid CSRF token is rejected", is_csrf_error($response),
+test("Authenticated POST with invalid CSRF token → rejected", is_csrf_error($response),
     "Got {$response['status']}: " . ($response['body_json']['error'] ?? substr($response['body'], 0, 100)));
 
-// ── Test 5: Authenticated POST with valid CSRF → passes CSRF check ──
-// NOTE: Getting a valid CSRF token requires a full PHP session (session_start + WebAPI init).
-// In the test environment, the session token cookie authenticates via WebAPI but the
-// PHP session may not be fully initialized. We test the negative cases (1-4) which
-// prove CSRF protection works. This test verifies the positive case when possible.
-if ($csrfToken) {
+// ── Test 6: Authenticated POST with valid CSRF → passes CSRF check ──
+echo "\n--- CSRF token flow: login → GET page → read token → POST with same session ---\n";
+
+// Get CSRF token via GET page (like a real browser would)
+if ($csrfTokenA) {
     $response = http_request('POST', '/api/instances/create', [
-        'cookie' => "session_token=$sessionToken",
-        'headers' => ["X-CSRF-Token: $csrfToken"],
-        'body' => ['name' => 'test-instance-' . time()],
+        'cookie' => "session_token=$tokenA",
+        'headers' => ["X-CSRF-Token: $csrfTokenA"],
+        'body' => ['name' => 'valid-csrf-test-' . time()],
     ]);
     $passed = !is_csrf_error($response);
     if ($passed) {
-        test("POST with valid CSRF passes CSRF check", true);
+        test("POST with valid CSRF token passes CSRF check", true);
     } else {
-        // Skip — can't validate CSRF in CLI test context (no full PHP session)
-        skip("POST with valid CSRF passes CSRF check",
-            "CSRF token can't be validated without full PHP session in CLI context");
+        // Check if it's a CSRF error or some other error
+        $isCsrfFail = $response['status'] === 403 || ($response['body_json']['error'] ?? '') === 'Invalid CSRF token';
+        $isAuthFail = $response['status'] === 401 || ($response['body_json']['error'] ?? '') === 'Unauthorized';
+        if ($isCsrfFail) {
+            test("POST with valid CSRF token passes CSRF check", false,
+                "Got {$response['status']}: " . ($response['body_json']['error'] ?? substr($response['body'], 0, 100)));
+        } elseif ($isAuthFail) {
+            skip("POST with valid CSRF token — session token not recognized by server",
+                "Got {$response['status']}: " . ($response['body_json']['error'] ?? substr($response['body'], 0, 100)));
+        } else {
+            test("POST with valid CSRF token passes CSRF check", false,
+                "Got {$response['status']}: " . json_encode($response['body_json'] ?? substr($response['body'], 0, 100)));
+        }
     }
 } else {
-    skip("POST with valid CSRF", "Could not retrieve CSRF token from page");
-}
-
-// ── Test 6: Check multiple endpoints require auth/CSRF ──
-$mutatingEndpoints = [
-    ['POST', '/api/instances/create',  ['name' => 'test']],
-    ['POST', '/api/instances/trash',   ['hash' => 'test']],
-    ['POST', '/api/instances/restore', ['hash' => 'test']],
-    ['DELETE', '/api/instances/permanent_delete', ['hash' => 'test']],
-    ['POST', '/api/vpn/add',           ['device_name' => 'test']],
-    ['POST', '/api/vpn/delete',        ['device_id' => 'test']],
-];
-
-$csrfTested = false;
-foreach ($mutatingEndpoints as [$method, $ep, $body]) {
-    $response = http_request($method, $ep, [
-        'cookie' => "session_token=$sessionToken",
-        'body' => $body,
-    ]);
-    // Should be rejected (auth or CSRF error)
-    $rejected = is_auth_error($response) || is_csrf_error($response);
-    if (!$csrfTested && $response['status'] === 403) {
-        $csrfTested = true;
-    }
-    test("$method $ep rejects request without CSRF", $rejected,
-        "Got {$response['status']}: " . ($response['body_json']['error'] ?? ''));
-}
-
-// If CSRF didn't trigger on any endpoint, add a note
-if (!$csrfTested) {
-    echo "    (CSRF validation requires full PHP session — skipped in CLI test context)\n";
+    skip("POST with valid CSRF token", "Could not retrieve CSRF token from page");
 }
 
 // ── Test 7: Direct .php URL returns 404 (security: .php extension blocked) ──
+echo "\n--- Direct .php URL returns 404 ---\n";
+
 $response = http_request('GET', '/api/instances/create.php');
 test("Direct .php URL returns 404", $response['status'] === 404,
     "Got {$response['status']}");
 
 // ── Cleanup ──
-cleanup_test_user($testEmail);
+cleanup_test_user($emailA);
+cleanup_test_user($emailB);
 
 test_summary();

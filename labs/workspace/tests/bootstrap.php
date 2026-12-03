@@ -65,16 +65,40 @@ $GLOBALS['test_failed'] = 0;
 $GLOBALS['test_skipped'] = 0;
 $GLOBALS['test_results'] = [];
 
-// Cookie jar for HTTP requests — persists cookies (PHPSESSID, LABSSESSID,
-// session_token, CSRF tokens) across requests within a single test file,
-// like a real browser would. One jar per test file execution.
-$sysTempDir = function_exists('sys_temp_dir') ? sys_temp_dir() : '/tmp';
-$GLOBALS['test_cookie_jar'] = tempnam($sysTempDir, 'tst_cookie_');
-if ($GLOBALS['test_cookie_jar'] !== false) {
-    touch($GLOBALS['test_cookie_jar']);
-    chmod($GLOBALS['test_cookie_jar'], 0600);
-} else {
-    $GLOBALS['test_cookie_jar'] = null;
+// Per-user cookie jars for HTTP requests. Each test user gets their own
+// jar so cookies (PHPSESSID, LABSSESSID, CSRF tokens) never leak between
+// users. Unauthenticated requests send no cookies.
+// Keyed by session token string.
+$GLOBALS['test_cookie_jars'] = [];
+
+// Create a cookie jar for a user session. Returns the jar path.
+function create_cookie_jar(string $token): string {
+    $sysTempDir = function_exists('sys_temp_dir') ? sys_temp_dir() : '/tmp';
+    $jar = tempnam($sysTempDir, 'tst_jar_');
+    if ($jar !== false) {
+        touch($jar);
+        chmod($jar, 0600);
+    }
+    return $jar;
+}
+
+// Look up the cookie jar for a session token, or null if none exists.
+function get_cookie_jar(string $token): ?string {
+    return $GLOBALS['test_cookie_jars'][$token] ?? null;
+}
+
+// Register a cookie jar for a session token.
+function register_cookie_jar(string $token, string $jar): void {
+    $GLOBALS['test_cookie_jars'][$token] = $jar;
+}
+
+// Remove a cookie jar for a session token.
+function unregister_cookie_jar(string $token): void {
+    $jar = $GLOBALS['test_cookie_jars'][$token] ?? null;
+    if ($jar !== null && is_file($jar)) {
+        @unlink($jar);
+    }
+    unset($GLOBALS['test_cookie_jars'][$token]);
 }
 
 /**
@@ -153,20 +177,28 @@ function http_request(
         }
     }
     
-    // Cookies — use a persistent cookie jar so PHPSESSID/LABSSESSID and other
-// Set-Cookie values are sent back on subsequent requests, like a real browser.
-// One jar per test file execution. Explicitly passed cookies (e.g.
-// session_token) are also sent via CURLOPT_COOKIE.
-if ($GLOBALS['test_cookie_jar'] !== null) {
-    curl_setopt($ch, CURLOPT_COOKIEJAR, $GLOBALS['test_cookie_jar']);
-    curl_setopt($ch, CURLOPT_COOKIEFILE, $GLOBALS['test_cookie_jar']);
-    if (isset($options['cookie'])) {
+    // Cookies — use a persistent cookie jar per user session so PHPSESSID,
+// LABSSESSID, and CSRF tokens are sent back on subsequent requests like a
+// real browser. Each test user gets their own jar; unauthenticated requests
+// send no cookies.
+$jar = null;
+if (isset($options['cookie'])) {
+    // Extract session_token to look up the per-user cookie jar.
+    if (preg_match('/session_token=([^;]+)/', $options['cookie'], $m)) {
+        $token = $m[1];
+        $jar = get_cookie_jar($token);
+    }
+    if ($jar !== null) {
+        curl_setopt($ch, CURLOPT_COOKIEJAR, $jar);
+        curl_setopt($ch, CURLOPT_COOKIEFILE, $jar);
+        // Always pass the explicit session_token cookie; curl merges it with
+        // jar cookies and dedupes by name.
+        curl_setopt($ch, CURLOPT_COOKIE, $options['cookie']);
+    } elseif (isset($options['cookie'])) {
         curl_setopt($ch, CURLOPT_COOKIE, $options['cookie']);
     }
-} elseif (isset($options['cookie'])) {
-    curl_setopt($ch, CURLOPT_COOKIE, $options['cookie']);
-}
-    
+    }
+
     $response = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
@@ -226,7 +258,12 @@ function create_test_user(string $email = 'test@example.com', string $role = 'us
     $token = bin2hex(random_bytes(32));
     $tokenId = hash('sha256', $token);
     $tokenHash = password_hash($token, PASSWORD_DEFAULT);
-    
+
+    // Create a per-user cookie jar so cookies (PHPSESSID, LABSSESSID,
+    // CSRF tokens) never leak between users.
+    $jar = create_cookie_jar($token);
+    register_cookie_jar($token, $jar);
+
     // Embed session token in user document (WebAPI expects this)
     $db->users->updateOne(
         ['email' => $email],
@@ -256,6 +293,13 @@ function cleanup_test_user(string $email = 'test@example.com'): void {
     } catch (Exception $e) {
         // Ignore cleanup errors
     }
+
+    // Clean up the user's cookie jar.
+    $jar = $GLOBALS['test_cookie_jars'][$email] ?? null;
+    if ($jar !== null && is_file($jar)) {
+        @unlink($jar);
+    }
+    unset($GLOBALS['test_cookie_jars'][$email]);
 }
 
 /**
