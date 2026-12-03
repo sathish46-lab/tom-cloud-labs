@@ -55,9 +55,9 @@ CODE_DB_NAME_INVALID = 421
 CODE_OPERATION_FAILED = 500
 
 SYSTEM_MYSQL_DBS = {'information_schema', 'mysql', 'performance_schema', 'sys'}
-SYSTEM_MONGO_DBS = {'admin', 'local', 'config', 'tom_labs_db'}
+SYSTEM_MONGO_DBS = {'admin', 'local', 'config', 'tom_labs_db', 'tom_labs_instances_db', 'tom_labs_vpn', 'tom_labs_stats_db', 'tom_labs_passive_db'}
 SYSTEM_PG_DBS = {'postgres'}
-PROTECTED_MONGO_DBS = {'admin', 'local', 'config', 'tom_labs_db'}
+PROTECTED_MONGO_DBS = {'admin', 'local', 'config', 'tom_labs_db', 'tom_labs_instances_db', 'tom_labs_vpn', 'tom_labs_stats_db', 'tom_labs_passive_db'}
 
 
 class Fail(Exception):

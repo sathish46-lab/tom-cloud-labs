@@ -66,7 +66,7 @@ class InstanceCmd(Command):
 
     def _get_collection(self, name):
         """Get MongoDB collection from main DB."""
-        db = self.mongo_client['tom_labs_db'] if self.mongo_client else None
+        db = self.mongo_client[self.cfg.main_db] if self.mongo_client else None
         return db[name] if db is not None else None
 
     def _find_labs(self, filters):

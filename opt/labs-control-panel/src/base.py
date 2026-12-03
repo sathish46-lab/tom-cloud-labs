@@ -77,7 +77,7 @@ class Base:
             try:
                 self.mongo_client = pymongo.MongoClient(fallback_uri, serverSelectionTimeoutMS=2000)
                 self.mongo_client.admin.command('ping')
-                self.db = self.mongo_client.tom_labs_db
+                self.db = self.mongo_client[self.cfg.main_db]
                 return
             except Exception:
                 pass
