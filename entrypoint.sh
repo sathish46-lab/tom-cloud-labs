@@ -678,6 +678,28 @@ if [ -n "${DATABASE_FILE:-}" ]; then
     chown www-data:www-data /var/www/env.json
 fi
 
+# Inject database name keys into env.json (only if the env var is set;
+# never overwrite an existing value with an empty one).
+inject_db_key() {
+    local env_var="$1"
+    local json_key="$2"
+    local val="${!env_var}"
+    if [ -n "$val" ]; then
+        echo "[INFO] Injecting $env_var into env.json $json_key..."
+        jq --arg v "$val" ".$json_key = \$v" /var/www/env.json > /var/www/env.json.tmp && \
+        mv /var/www/env.json.tmp /var/www/env.json && \
+        chown www-data:www-data /var/www/env.json
+    elif [ -f /var/www/env.json ] && ! jq -e ".$json_key" /var/www/env.json >/dev/null 2>&1; then
+        echo "[WARN] $env_var is not set and $json_key is missing from env.json."
+    fi
+}
+
+inject_db_key MAIN_DB main_db
+inject_db_key INSTANCES_DB instances_db
+inject_db_key VPN_DB vpn_db
+inject_db_key STATS_DB stats_db
+inject_db_key PASSIVE_DB passive_db
+
 # Inject Redis config into env.json (only if set)
 if [ -n "${REDIS_PASS:-}" ]; then
     echo "[INFO] Injecting Redis config into env.json..."
