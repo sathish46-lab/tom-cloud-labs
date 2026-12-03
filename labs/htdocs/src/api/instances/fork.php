@@ -138,9 +138,27 @@ $instance = [
     'updated_at' => new MongoDB\BSON\UTCDateTime(),
 ];
 
-$result = $dbInstances->instances->insertOne($instance);
+$result = null;
+try {
+    $result = $dbInstances->instances->insertOne($instance);
+} catch (\MongoDB\Driver\Exception\AuthenticationException $e) {
+    error_log("fork: auth failed inserting instance: " . $e->getMessage());
+    http_response_code(500);
+    echo 'Database insert failed';
+    exit;
+} catch (\MongoDB\Driver\Exception\CommandException $e) {
+    error_log("fork: command failed inserting instance: " . $e->getMessage());
+    http_response_code(500);
+    echo 'Database insert failed';
+    exit;
+} catch (Throwable $e) {
+    error_log("fork: error inserting instance: " . $e->getMessage());
+    http_response_code(500);
+    echo 'Database insert failed';
+    exit;
+}
 
-if ($result->getInsertedCount() > 0) {
+if ($result && $result->getInsertedCount() > 0) {
     try {
         $newId = $result->getInsertedId();
         $instance['_id'] = $newId;
