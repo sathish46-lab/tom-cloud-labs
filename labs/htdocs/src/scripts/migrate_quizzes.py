@@ -16,14 +16,18 @@ mongo_uri = f"mongodb://{mongo_user}:{mongo_pass}@{mongo_host}:{mongo_port}/?aut
 try:
     client = pymongo.MongoClient(mongo_uri, serverSelectionTimeoutMS=5000)
     client.server_info() # Force connection check
-    db = client.tom_labs_db
+    # Read configured main_db from env.json
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))), "env.json")) as f:
+            _env_cfg = json.load(f)
+        _main_db = _env_cfg.get("main_db")
+    except Exception:
+        _main_db = None
+    db = client[_main_db] if _main_db else client.tom_labs_db
     print(f"Connected to MongoDB via {mongo_host}:{mongo_port}")
 except Exception as e:
     print(f"Failed to connect: {e}")
     raise
-    except Exception as e:
-        print(f"❌ Error: Could not connect to MongoDB: {e}")
-        exit(1)
 
 # Load quiz_topics.json
 json_path = "/Users/sathish/Development/local_dev_lab/labs/htdocs/src/data/quiz_topics.json"

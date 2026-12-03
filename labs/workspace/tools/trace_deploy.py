@@ -400,6 +400,7 @@ def mongo_cleanup(hash_, email):
         with open(os.path.join(REPO, "env.json")) as f:
             cfg = json.load(f)
         db_file = cfg.get("database_file", "")
+        main_db = cfg.get("main_db", "tom_labs_db")
         if not db_file or "://" not in db_file:
             return "no database_file in env.json"
         m = re.match(r"mongodb://([^:]+):([^@]+)@([^:/]+):(\d+)/", db_file)
@@ -409,9 +410,9 @@ def mongo_cleanup(hash_, email):
         user, pw, host, port = m.group(1), m.group(2), m.group(3), m.group(4)
         uri = f"mongodb://{user}:{pw}@{host}:{port}/?authSource=admin"
         cli = pymongo.MongoClient(uri, serverSelectionTimeoutMS=5000)
-        n1 = cli["tom_labs_db"]["machine_labs"].delete_one({"instance_hash": hash_})
+        n1 = cli[main_db]["machine_labs"].delete_one({"instance_hash": hash_})
         n2 = cli["tom_labs_instances_db"]["instances"].delete_one({"instance_hash": hash_})
-        n3 = cli["tom_labs_db"]["users"].delete_many({"email": email})
+        n3 = cli[main_db]["users"].delete_many({"email": email})
         return (f"machine_labs={n1.deleted_count} instances={n2.deleted_count} "
                 f"users={n3.deleted_count}")
     except Exception as e:

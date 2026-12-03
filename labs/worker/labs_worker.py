@@ -89,6 +89,17 @@ _MONGO_CLIENT = None
 _MONGO_URI = None
 _MONGO_ENV = None
 _MONGO_BACKOFF = {'next_try': 0.0, 'delay': 15.0}
+_MAIN_DB = None
+
+
+def _main_db_name():
+    """Read configured main_db from env.json; keep old default for now."""
+    global _MAIN_DB
+    if _MAIN_DB is not None:
+        return _MAIN_DB
+    env = _load_env_config()
+    _MAIN_DB = env.get('main_db', 'tom_labs_db')
+    return _MAIN_DB
 
 
 def _load_env_config():
@@ -300,7 +311,7 @@ def _job_owned(ok):
     user = ok['user']
     lab = ok['lab']
     if ok['is_challenge']:
-        db = _get_mongo_client('tom_labs_db')
+        db = _get_mongo_client(_main_db_name())
         if db is None:
             return None
         return bool(db.challenge_instances.find_one(
@@ -311,7 +322,7 @@ def _job_owned(ok):
             return None
         return bool(db.instances.find_one(
             {'instance_hash': hash_, 'username': user}, {'_id': 1}))
-    db = _get_mongo_client('tom_labs_db')
+    db = _get_mongo_client(_main_db_name())
     if db is None:
         return None
     return bool(db.machine_labs.find_one(
@@ -326,7 +337,7 @@ def reap_expired_challenges():
     print(" [Reaper] Started background thread to clean up expired challenges.")
     while True:
         try:
-            db = _get_mongo_client('tom_labs_db')
+            db = _get_mongo_client(_main_db_name())
             if db is None:
                 time.sleep(15)
                 continue
@@ -450,7 +461,7 @@ def _save_deploy_logs(instance_hash, logs, error_msg, is_build=False, action='de
         db.instances.update_one({'instance_hash': instance_hash}, {'$set': set_fields})
 
         # Push to deploy_history array in machine_labs
-        labs_db = _get_mongo_client('tom_labs_db')
+        labs_db = _get_mongo_client(_main_db_name())
         if labs_db is not None:
             flat_fields = {log_key: log_doc}
             if not is_ensure:
