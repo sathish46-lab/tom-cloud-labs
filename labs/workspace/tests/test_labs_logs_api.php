@@ -46,7 +46,7 @@ $tokenB  = create_test_user($emailB, 'user');
 $cookieB = logs_session_cookie($tokenB);
 
 $usersDb  = DatabaseConnection::getDefaultDatabase();
-$labsDb   = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$labsDb   = DatabaseConnection::getClient()->selectDatabase(DatabaseConnection::getMainDbName());
 $uidA     = (string)($usersDb->users->findOne(['email' => $emailA])['_id'] ?? '');
 $uidB     = (string)($usersDb->users->findOne(['email' => $emailB])['_id'] ?? '');
 test('Test users created with usable distinct ids', $uidA !== '' && $uidB !== '' && $uidA !== $uidB,

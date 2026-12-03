@@ -65,6 +65,18 @@ $GLOBALS['test_failed'] = 0;
 $GLOBALS['test_skipped'] = 0;
 $GLOBALS['test_results'] = [];
 
+// Cookie jar for HTTP requests — persists cookies (PHPSESSID, LABSSESSID,
+// session_token, CSRF tokens) across requests within a single test file,
+// like a real browser would. One jar per test file execution.
+$sysTempDir = function_exists('sys_temp_dir') ? sys_temp_dir() : '/tmp';
+$GLOBALS['test_cookie_jar'] = tempnam($sysTempDir, 'tst_cookie_');
+if ($GLOBALS['test_cookie_jar'] !== false) {
+    touch($GLOBALS['test_cookie_jar']);
+    chmod($GLOBALS['test_cookie_jar'], 0600);
+} else {
+    $GLOBALS['test_cookie_jar'] = null;
+}
+
 /**
  * Assert a condition.
  */
@@ -95,6 +107,13 @@ function test_summary(): void {
     $f = $GLOBALS['test_failed'];
     $s = $GLOBALS['test_skipped'];
     echo "\n=== Results: $p passed, $f failed, $s skipped ===\n";
+
+    // Clean up cookie jar
+    $jar = $GLOBALS['test_cookie_jar'] ?? null;
+    if ($jar !== null && is_file($jar)) {
+        @unlink($jar);
+    }
+
     exit($f > 0 ? 1 : 0);
 }
 
@@ -134,10 +153,19 @@ function http_request(
         }
     }
     
-    // Cookies
+    // Cookies — use a persistent cookie jar so PHPSESSID/LABSSESSID and other
+// Set-Cookie values are sent back on subsequent requests, like a real browser.
+// One jar per test file execution. Explicitly passed cookies (e.g.
+// session_token) are also sent via CURLOPT_COOKIE.
+if ($GLOBALS['test_cookie_jar'] !== null) {
+    curl_setopt($ch, CURLOPT_COOKIEJAR, $GLOBALS['test_cookie_jar']);
+    curl_setopt($ch, CURLOPT_COOKIEFILE, $GLOBALS['test_cookie_jar']);
     if (isset($options['cookie'])) {
         curl_setopt($ch, CURLOPT_COOKIE, $options['cookie']);
     }
+} elseif (isset($options['cookie'])) {
+    curl_setopt($ch, CURLOPT_COOKIE, $options['cookie']);
+}
     
     $response = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);

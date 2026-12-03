@@ -36,7 +36,7 @@ function ensure_post(string $cookie, array $body): array {
 $testEmail = 'ensure_' . time() . '@example.com';
 $labType   = 'essentials';
 
-$labsDb = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$labsDb = DatabaseConnection::getClient()->selectDatabase(get_config('main_db'));
 
 // ── Auth boundary ────────────────────────────────────────────────────────────
 $anon = http_request('POST', '/api/labs/ensure_codeserver', ['body' => ['lab' => $labType]]);

@@ -95,7 +95,7 @@ $hcEndpointPath = SRC_PATH . '/api/system/health_check.php';
 test("health_check.php endpoint exists", file_exists($hcEndpointPath));
 
 // Test the health endpoint via HTTP (may require auth)
-$response = http_request('GET', '/api/system/health_check.php');
+$response = http_request('GET', '/api/system/health_check');
 test("Health endpoint responds", in_array($response['status'], [200, 401, 403, 503]),
     "Got: {$response['status']}");
 

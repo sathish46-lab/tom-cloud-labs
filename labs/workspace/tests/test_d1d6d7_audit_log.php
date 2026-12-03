@@ -30,10 +30,10 @@ if (file_exists($auditPath)) {
 echo "\n--- Endpoint AuditLog Integration ---\n";
 
 $endpoints = [
-    'create' => SRC_PATH . '/api/instances/create.php',
-    'trash' => SRC_PATH . '/api/instances/trash.php',
-    'restore' => SRC_PATH . '/api/instances/restore.php',
-    'permanent_delete' => SRC_PATH . '/api/instances/permanent_delete.php',
+    'create' => SRC_PATH . '/api/instances/create',
+    'trash' => SRC_PATH . '/api/instances/trash',
+    'restore' => SRC_PATH . '/api/instances/restore',
+    'permanent_delete' => SRC_PATH . '/api/instances/permanent_delete',
 ];
 
 foreach ($endpoints as $name => $path) {
@@ -51,7 +51,7 @@ echo "\n--- HTTP Auth Tests ---\n";
 $testEmail = 'audit_test_' . time() . '@example.com';
 $sessionToken = create_test_user($testEmail, 'user');
 
-$response = http_request('POST', '/api/instances/create.php', [
+$response = http_request('POST', '/api/instances/create', [
     'body' => json_encode(['name' => 'test']),
     'headers' => ['Content-Type: application/json'],
 ]);
@@ -60,19 +60,19 @@ $rejected = $response['status'] === 401 || $response['status'] === 403 ||
 test("Create without auth → rejected", $rejected,
     "Got: {$response['status']}");
 
-$response = http_request('POST', '/api/instances/trash.php', [
+$response = http_request('POST', '/api/instances/trash', [
     'body' => json_encode(['hash' => 'test']),
     'headers' => ['Content-Type: application/json'],
 ]);
 test("Trash without auth → 401", $response['status'] === 401);
 
-$response = http_request('POST', '/api/instances/restore.php', [
+$response = http_request('POST', '/api/instances/restore', [
     'body' => json_encode(['hash' => 'test']),
     'headers' => ['Content-Type: application/json'],
 ]);
 test("Restore without auth → 401", $response['status'] === 401);
 
-$response = http_request('DELETE', '/api/instances/permanent_delete.php', [
+$response = http_request('DELETE', '/api/instances/permanent_delete', [
     'body' => json_encode(['hash' => 'test']),
     'headers' => ['Content-Type: application/json'],
 ]);

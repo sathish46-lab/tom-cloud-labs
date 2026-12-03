@@ -56,7 +56,7 @@ test('run_id is a valid UUID or 32-hex id',
     'run_id=' . $runId);
 
 // ── Real DB: machine_labs.deploy_run_id matches the returned run_id ──────────
-$labsDb = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$labsDb = DatabaseConnection::getClient()->selectDatabase(get_config('main_db'));
 $doc = $hash !== '' ? $labsDb->machine_labs->findOne(['instance_hash' => $hash]) : null;
 test('machine_labs record was created', $doc !== null, 'hash=' . $hash);
 test('machine_labs.deploy_run_id matches returned run_id',

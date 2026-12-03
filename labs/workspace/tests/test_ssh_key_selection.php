@@ -67,7 +67,7 @@ $expiredId = (string)$keyExpired['_id'];
 $xssId     = (string)$keyXss['_id'];
 $deletedId = (string)$keyDeleted['_id'];
 
-$labsDb = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$labsDb = DatabaseConnection::getClient()->selectDatabase(get_config('main_db'));
 
 // ── Auth boundary ──────────────────────────────────────────────────────
 $anon = http_request('POST', '/api/labs/deploy', ['body' => ['lab' => $labType]]);

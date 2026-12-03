@@ -86,7 +86,7 @@ $salt         = '8b51626f3a468904e8b6f83747f2fcf1';
 $instanceHash = md5($email . 'essentials' . $salt);
 $chosenDomain = 'chosen-' . substr($instanceHash, 0, 8) . '.tomweb.shop';
 
-$labsDb = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$labsDb = DatabaseConnection::getClient()->selectDatabase(get_config('main_db'));
 $labsDb->machine_labs->insertOne([
     'instance_hash' => $instanceHash,
     'email'         => $email,

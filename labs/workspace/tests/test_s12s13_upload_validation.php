@@ -29,7 +29,7 @@ if (file_exists($storagePath)) {
 // ── Test 2: Account upload endpoint ──
 echo "\n--- Account Upload Endpoint ---\n";
 
-$uploadPath = SRC_PATH . '/api/account/upload_file.php';
+$uploadPath = SRC_PATH . '/api/account/upload_file';
 test("upload_file.php exists", file_exists($uploadPath));
 
 if (file_exists($uploadPath)) {
@@ -56,7 +56,7 @@ if (file_exists($instanceUploadPath)) {
 // ── Test 4: Upload without auth → rejected ──
 echo "\n--- HTTP Upload Auth ---\n";
 
-$response = http_request('POST', '/api/account/upload_file.php', [
+$response = http_request('POST', '/api/account/upload_file', [
     'body' => ['file' => 'test'],
 ]);
 $rejected = $response['status'] === 401 || $response['status'] === 403 ||

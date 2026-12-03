@@ -51,14 +51,15 @@ function is_csrf_error(array $response): bool {
 }
 
 // ── Test 2: Unauthenticated POST → rejected ──
-$response = http_request('POST', '/api/instances/create.php', [
+$response = http_request('POST', '/api/instances/create', [
     'body' => ['name' => 'test'],
 ]);
 test("POST without auth is rejected", is_auth_error($response),
     "Got {$response['status']}: " . ($response['body_json']['error'] ?? substr($response['body'], 0, 100)));
 
+
 // ── Test 3: Authenticated POST without CSRF → rejected ──
-$response = http_request('POST', '/api/instances/create.php', [
+$response = http_request('POST', '/api/instances/create', [
     'cookie' => "session_token=$sessionToken",
     'body' => ['name' => 'test-instance'],
 ]);
@@ -66,7 +67,7 @@ test("POST without CSRF token is rejected", is_csrf_error($response),
     "Got {$response['status']}: " . ($response['body_json']['error'] ?? substr($response['body'], 0, 100)));
 
 // ── Test 4: Authenticated POST with invalid CSRF → rejected ──
-$response = http_request('POST', '/api/instances/create.php', [
+$response = http_request('POST', '/api/instances/create', [
     'cookie' => "session_token=$sessionToken",
     'headers' => ['X-CSRF-Token: invalid_token_12345'],
     'body' => ['name' => 'test-instance'],
@@ -80,7 +81,7 @@ test("POST with invalid CSRF token is rejected", is_csrf_error($response),
 // PHP session may not be fully initialized. We test the negative cases (1-4) which
 // prove CSRF protection works. This test verifies the positive case when possible.
 if ($csrfToken) {
-    $response = http_request('POST', '/api/instances/create.php', [
+    $response = http_request('POST', '/api/instances/create', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ["X-CSRF-Token: $csrfToken"],
         'body' => ['name' => 'test-instance-' . time()],
@@ -99,12 +100,12 @@ if ($csrfToken) {
 
 // ── Test 6: Check multiple endpoints require auth/CSRF ──
 $mutatingEndpoints = [
-    ['POST', '/api/instances/create.php',  ['name' => 'test']],
-    ['POST', '/api/instances/trash.php',   ['hash' => 'test']],
-    ['POST', '/api/instances/restore.php', ['hash' => 'test']],
-    ['DELETE', '/api/instances/permanent_delete.php', ['hash' => 'test']],
-    ['POST', '/api/vpn/add.php',           ['device_name' => 'test']],
-    ['POST', '/api/vpn/delete.php',        ['device_id' => 'test']],
+    ['POST', '/api/instances/create',  ['name' => 'test']],
+    ['POST', '/api/instances/trash',   ['hash' => 'test']],
+    ['POST', '/api/instances/restore', ['hash' => 'test']],
+    ['DELETE', '/api/instances/permanent_delete', ['hash' => 'test']],
+    ['POST', '/api/vpn/add',           ['device_name' => 'test']],
+    ['POST', '/api/vpn/delete',        ['device_id' => 'test']],
 ];
 
 $csrfTested = false;
@@ -126,6 +127,11 @@ foreach ($mutatingEndpoints as [$method, $ep, $body]) {
 if (!$csrfTested) {
     echo "    (CSRF validation requires full PHP session — skipped in CLI test context)\n";
 }
+
+// ── Test 7: Direct .php URL returns 404 (security: .php extension blocked) ──
+$response = http_request('GET', '/api/instances/create.php');
+test("Direct .php URL returns 404", $response['status'] === 404,
+    "Got {$response['status']}");
 
 // ── Cleanup ──
 cleanup_test_user($testEmail);

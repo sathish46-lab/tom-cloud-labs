@@ -33,7 +33,7 @@ $loadSrc     = file_get_contents(SRC_PATH . '/load.php');
 $htaccessSrc = file_get_contents(PROJECT_ROOT . '/htdocs/.htaccess');
 $navSrc      = file_get_contents(SRC_PATH . '/template/_nav.php');
 $errorTplSrc = file_get_contents(SRC_PATH . '/template/_error.php');
-$jobStatusSrc= file_get_contents(SRC_PATH . '/api/quiz/job_status.php');
+$jobStatusSrc= file_get_contents(SRC_PATH . '/api/quiz/job_status');
 $roadmapsSrc = file_get_contents(SRC_PATH . '/api/roadmaps/job_status.php');
 $askSrc      = file_get_contents(SRC_PATH . '/api/roadmaps/ask.php');
 
@@ -297,7 +297,7 @@ $db->quiz_jobs->insertOne([
     'created_at'        => time(),
 ]);
 
-$resp = http_request('GET', '/api/quiz/job_status.php?job_id=' . urlencode($jobId), ['cookie' => "session_token=$jobSession"]);
+$resp = http_request('GET', '/api/quiz/job_status?job_id=' . urlencode($jobId), ['cookie' => "session_token=$jobSession"]);
 $json = json_decode($resp['body'], true);
 test("job status returns 200", $resp['status'] === 200, 'status=' . $resp['status']);
 test("job status reports the failure", ($json['generation_failed'] ?? false) === true, $resp['body']);
@@ -310,12 +310,12 @@ test("job status keeps a readable status_text", strpos((string)($json['status_te
 $jobRef = null;
 if (preg_match('/ERR-[0-9A-F]{6}/', $resp['body'], $m)) { $jobRef = $m[0]; $refs[] = $jobRef; }
 
-$resp = http_request('GET', '/api/quiz/job_status.php?job_id=' . urlencode($jobId), ['cookie' => "session_token=$jobSession"]);
+$resp = http_request('GET', '/api/quiz/job_status?job_id=' . urlencode($jobId), ['cookie' => "session_token=$jobSession"]);
 $second = $resp['body'];
 test("a second poll reuses the same reference", $jobRef !== null && strpos($second, $jobRef) !== false, $second);
 test("polling does not open a second event", $jobRef !== null && $db->error_events->countDocuments(['ref' => $jobRef]) === 1);
 
-$resp = http_request('GET', '/api/quiz/job_status.php?job_id=' . urlencode($jobId));
+$resp = http_request('GET', '/api/quiz/job_status?job_id=' . urlencode($jobId));
 test("job status requires a session", in_array($resp['status'], [401, 302, 403], true), 'status=' . $resp['status']);
 
 $db->quiz_jobs->deleteMany(['_id' => $jobId]);

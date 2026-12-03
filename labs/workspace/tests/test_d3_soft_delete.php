@@ -30,7 +30,7 @@ function createInstance(string $token): ?string {
     $csrf = get_csrf_token($token);
     $headers = ['Content-Type: application/json'];
     if ($csrf) { $headers[] = "X-CSRF-Token: $csrf"; }
-    $r = http_request('POST', '/api/instances/create.php', [
+    $r = http_request('POST', '/api/instances/create', [
         'cookie' => "session_token=$token",
         'headers' => $headers,
         'body' => json_encode(['name' => 'softdel-test-' . bin2hex(random_bytes(4))]),
@@ -41,7 +41,7 @@ function createInstance(string $token): ?string {
 // ── Test 1: Trash endpoint exists and requires auth ──
 echo "--- Trash Endpoint ---\n";
 
-$response = http_request('POST', '/api/instances/trash.php', [
+$response = http_request('POST', '/api/instances/trash', [
     'body' => json_encode(['hash' => 'nonexistent']),
     'headers' => ['Content-Type: application/json'],
 ]);
@@ -51,7 +51,7 @@ test("Trash without auth → 401",
 // ── Test 2: Source code structure ──
 echo "\n--- Source Code Structure ---\n";
 
-$trashPath = SRC_PATH . '/api/instances/trash.php';
+$trashPath = SRC_PATH . '/api/instances/trash';
 test("trash.php exists", file_exists($trashPath));
 
 if (file_exists($trashPath)) {
@@ -61,7 +61,7 @@ if (file_exists($trashPath)) {
     test("trash.php uses AuditLog", strpos($src, 'AuditLog::log') !== false);
 }
 
-$restorePath = SRC_PATH . '/api/instances/restore.php';
+$restorePath = SRC_PATH . '/api/instances/restore';
 test("restore.php exists", file_exists($restorePath));
 
 if (file_exists($restorePath)) {
@@ -71,7 +71,7 @@ if (file_exists($restorePath)) {
     test("restore.php uses AuditLog", strpos($src, 'AuditLog::log') !== false);
 }
 
-$deletePath = SRC_PATH . '/api/instances/permanent_delete.php';
+$deletePath = SRC_PATH . '/api/instances/permanent_delete';
 test("permanent_delete.php exists", file_exists($deletePath));
 
 if (file_exists($deletePath)) {
@@ -87,14 +87,14 @@ $testEmail = 'softdelete_test_' . time() . '@example.com';
 $sessionToken = create_test_user($testEmail, 'user');
 
 // Trash without auth
-$response = http_request('POST', '/api/instances/trash.php', [
+$response = http_request('POST', '/api/instances/trash', [
     'body' => json_encode(['hash' => 'test']),
     'headers' => ['Content-Type: application/json'],
 ]);
 test("Trash without auth → 401", $response['status'] === 401);
 
 // Trash without CSRF
-$response = http_request('POST', '/api/instances/trash.php', [
+$response = http_request('POST', '/api/instances/trash', [
     'cookie' => "session_token=$sessionToken",
     'headers' => ['Content-Type: application/json'],
     'body' => json_encode(['hash' => 'test']),
@@ -102,14 +102,14 @@ $response = http_request('POST', '/api/instances/trash.php', [
 test("Trash without CSRF → 403", $response['status'] === 403);
 
 // Restore without auth
-$response = http_request('POST', '/api/instances/restore.php', [
+$response = http_request('POST', '/api/instances/restore', [
     'body' => json_encode(['hash' => 'test']),
     'headers' => ['Content-Type: application/json'],
 ]);
 test("Restore without auth → 401", $response['status'] === 401);
 
 // Permanent delete without auth
-$response = http_request('DELETE', '/api/instances/permanent_delete.php', [
+$response = http_request('DELETE', '/api/instances/permanent_delete', [
     'body' => json_encode(['hash' => 'test']),
     'headers' => ['Content-Type: application/json'],
 ]);
@@ -125,7 +125,7 @@ if ($instanceHash) {
     // Trash it (needs CSRF — skip if not available)
     $csrfToken = get_csrf_token($sessionToken);
     if ($csrfToken) {
-        $response = http_request('POST', '/api/instances/trash.php', [
+        $response = http_request('POST', '/api/instances/trash', [
             'cookie' => "session_token=$sessionToken",
             'headers' => ['Content-Type: application/json', "X-CSRF-Token: $csrfToken"],
             'body' => json_encode(['hash' => $instanceHash]),
@@ -158,7 +158,7 @@ if ($instanceHash) {
     if ($csrfToken && isset($trashedInst) && $trashedInst) {
         $csrfToken2 = get_csrf_token($sessionToken);
         if ($csrfToken2) {
-            $response = http_request('POST', '/api/instances/restore.php', [
+            $response = http_request('POST', '/api/instances/restore', [
                 'cookie' => "session_token=$sessionToken",
                 'headers' => ['Content-Type: application/json', "X-CSRF-Token: $csrfToken2"],
                 'body' => json_encode(['hash' => $instanceHash]),
@@ -191,7 +191,7 @@ if ($instanceHash) {
         // Trash it first
         $csrfToken3 = get_csrf_token($sessionToken);
         if ($csrfToken3) {
-            http_request('POST', '/api/instances/trash.php', [
+            http_request('POST', '/api/instances/trash', [
                 'cookie' => "session_token=$sessionToken",
                 'headers' => ['Content-Type: application/json', "X-CSRF-Token: $csrfToken3"],
                 'body' => json_encode(['hash' => $hash2]),
@@ -200,7 +200,7 @@ if ($instanceHash) {
             // Permanent delete
             $csrfToken4 = get_csrf_token($sessionToken);
             if ($csrfToken4) {
-                $response = http_request('DELETE', '/api/instances/permanent_delete.php', [
+                $response = http_request('DELETE', '/api/instances/permanent_delete', [
                     'cookie' => "session_token=$sessionToken",
                     'headers' => ['Content-Type: application/json', "X-CSRF-Token: $csrfToken4"],
                     'body' => json_encode(['hash' => $hash2]),

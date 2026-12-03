@@ -17,7 +17,7 @@ echo "=== D5: Transaction Pattern Tests (Runtime) ===\n\n";
 // ── Test 1: Source code structure — trash.php uses insert-first pattern ──
 echo "--- Source Code: trash.php Transaction Pattern ---\n";
 
-$trashPath = SRC_PATH . '/api/instances/trash.php';
+$trashPath = SRC_PATH . '/api/instances/trash';
 test("trash.php exists", file_exists($trashPath));
 
 if (file_exists($trashPath)) {
@@ -33,7 +33,7 @@ if (file_exists($trashPath)) {
 // ── Test 2: Source code structure — restore.php uses insert-first pattern ──
 echo "\n--- Source Code: restore.php Transaction Pattern ---\n";
 
-$restorePath = SRC_PATH . '/api/instances/restore.php';
+$restorePath = SRC_PATH . '/api/instances/restore';
 test("restore.php exists", file_exists($restorePath));
 
 if (file_exists($restorePath)) {
@@ -53,13 +53,13 @@ $testEmail = 'txn_test_' . time() . '@example.com';
 $sessionToken = create_test_user($testEmail, 'user');
 
 // Test trash endpoint requires auth+CSRF
-$response = http_request('POST', '/api/instances/trash.php', [
+$response = http_request('POST', '/api/instances/trash', [
     'body' => json_encode(['hash' => 'test']),
     'headers' => ['Content-Type: application/json'],
 ]);
 test("Trash requires auth", $response['status'] === 401);
 
-$response = http_request('POST', '/api/instances/trash.php', [
+$response = http_request('POST', '/api/instances/trash', [
     'cookie' => "session_token=$sessionToken",
     'headers' => ['Content-Type: application/json'],
     'body' => json_encode(['hash' => 'test']),
@@ -73,13 +73,13 @@ if ($csrfWorks) {
 }
 
 // Test restore endpoint requires auth+CSRF
-$response = http_request('POST', '/api/instances/restore.php', [
+$response = http_request('POST', '/api/instances/restore', [
     'body' => json_encode(['hash' => 'test']),
     'headers' => ['Content-Type: application/json'],
 ]);
 test("Restore requires auth", $response['status'] === 401);
 
-$response = http_request('POST', '/api/instances/restore.php', [
+$response = http_request('POST', '/api/instances/restore', [
     'cookie' => "session_token=$sessionToken",
     'headers' => ['Content-Type: application/json'],
     'body' => json_encode(['hash' => 'test']),

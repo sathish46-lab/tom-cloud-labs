@@ -37,14 +37,14 @@ function is_csrf_error(array $response): bool {
 }
 
 // ── Test 1: Unauthenticated → rejected ──
-$response = http_request('POST', '/api/account/update_profile.php', [
+$response = http_request('POST', '/api/account/update_profile', [
     'body' => ['first_name' => 'Test'],
 ]);
 test("POST without auth is rejected", is_auth_error($response),
     "Got {$response['status']}: " . ($response['body_json']['error'] ?? ''));
 
 // ── Test 2: Authenticated without CSRF → rejected ──
-$response = http_request('POST', '/api/account/update_profile.php', [
+$response = http_request('POST', '/api/account/update_profile', [
     'cookie' => "session_token=$sessionToken",
     'body' => ['first_name' => 'Test'],
 ]);
@@ -58,7 +58,7 @@ if (is_csrf_error($response)) {
 // ── Test 3: Both names empty → error ──
 $csrfWorks = false;
 if ($csrfToken) {
-    $response = http_request('POST', '/api/account/update_profile.php', [
+    $response = http_request('POST', '/api/account/update_profile', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ["X-CSRF-Token: $csrfToken"],
         'body' => ['first_name' => '', 'last_name' => ''],
@@ -79,7 +79,7 @@ if ($csrfToken) {
 $csrfTestsAvailable = false;
 
 if ($csrfToken && $csrfWorks) {
-    $response = http_request('POST', '/api/account/update_profile.php', [
+    $response = http_request('POST', '/api/account/update_profile', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ["X-CSRF-Token: $csrfToken"],
         'body' => ['first_name' => 'CSRFProbe'],
@@ -89,7 +89,7 @@ if ($csrfToken && $csrfWorks) {
 
 if ($csrfTestsAvailable) {
     // ── Test 4: Valid update → success ──
-    $response = http_request('POST', '/api/account/update_profile.php', [
+    $response = http_request('POST', '/api/account/update_profile', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ["X-CSRF-Token: $csrfToken"],
         'body' => ['first_name' => 'TestUser', 'last_name' => 'LastName'],
@@ -104,7 +104,7 @@ if ($csrfTestsAvailable) {
 
     // ── Test 5: Long name → truncated to 50 chars ──
     $longName = str_repeat('A', 100);
-    $response = http_request('POST', '/api/account/update_profile.php', [
+    $response = http_request('POST', '/api/account/update_profile', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ["X-CSRF-Token: $csrfToken"],
         'body' => ['first_name' => $longName],
@@ -114,7 +114,7 @@ if ($csrfTestsAvailable) {
 
     // ── Test 6: Control characters stripped ──
     $nameWithControl = "Test\x00\x01\x02User";
-    $response = http_request('POST', '/api/account/update_profile.php', [
+    $response = http_request('POST', '/api/account/update_profile', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ["X-CSRF-Token: $csrfToken"],
         'body' => ['first_name' => $nameWithControl],
@@ -123,7 +123,7 @@ if ($csrfTestsAvailable) {
     test("Control characters stripped", strpos($user['first_name'] ?? '', "\x00") === false);
 
     // ── Test 7: user_id from params is ignored (IDOR) ──
-    $response = http_request('POST', '/api/account/update_profile.php', [
+    $response = http_request('POST', '/api/account/update_profile', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ["X-CSRF-Token: $csrfToken"],
         'body' => ['first_name' => 'IDOR', 'user_id' => 'other_user'],

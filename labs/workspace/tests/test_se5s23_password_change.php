@@ -42,7 +42,7 @@ function is_validation_error(array $r): bool {
 // ── Source code structure tests ──
 echo "--- Source Code Structure ---\n";
 
-$srcPath = SRC_PATH . '/api/account/change_password.php';
+$srcPath = SRC_PATH . '/api/account/change_password';
 test("change_password.php exists", file_exists($srcPath));
 
 if (file_exists($srcPath)) {
@@ -66,7 +66,7 @@ if (is_dir($rlDir)) {
 }
 
 // Test 1: Unauthenticated → 401
-$response = http_request('POST', '/api/account/change_password.php', [
+$response = http_request('POST', '/api/account/change_password', [
     'body' => json_encode(['current_password' => 'x', 'new_password' => 'y']),
     'headers' => ['Content-Type: application/json'],
 ]);
@@ -74,7 +74,7 @@ test("Unauthenticated → 401", is_auth_error($response),
     "Got {$response['status']}: " . ($response['body_json']['error'] ?? ''));
 
 // Test 2: Authenticated without CSRF → 403
-$response = http_request('POST', '/api/account/change_password.php', [
+$response = http_request('POST', '/api/account/change_password', [
     'cookie' => "session_token=$sessionToken",
     'body' => json_encode(['current_password' => 'x', 'new_password' => 'y']),
     'headers' => ['Content-Type: application/json'],
@@ -90,7 +90,7 @@ if (is_csrf_error($response)) {
 $csrfToken = get_csrf_token($sessionToken);
 $csrfWorks = false;
 if ($csrfToken) {
-    $response = http_request('POST', '/api/account/change_password.php', [
+    $response = http_request('POST', '/api/account/change_password', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ['Content-Type: application/json', "X-CSRF-Token: $csrfToken"],
         'body' => json_encode(['new_password' => 'NewPass123!']),
@@ -105,7 +105,7 @@ if ($csrfToken) {
 
 // Test 4: Missing new_password → error
 if ($csrfToken && $csrfWorks) {
-    $response = http_request('POST', '/api/account/change_password.php', [
+    $response = http_request('POST', '/api/account/change_password', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ['Content-Type: application/json', "X-CSRF-Token: $csrfToken"],
         'body' => json_encode(['current_password' => 'anything']),
@@ -119,7 +119,7 @@ if ($csrfToken && $csrfWorks) {
 
 // Test 5: Short new_password (< 8 chars) → error
 if ($csrfToken && $csrfWorks) {
-    $response = http_request('POST', '/api/account/change_password.php', [
+    $response = http_request('POST', '/api/account/change_password', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ['Content-Type: application/json', "X-CSRF-Token: $csrfToken"],
         'body' => json_encode(['current_password' => 'anything', 'new_password' => 'short']),
@@ -142,7 +142,7 @@ if (is_dir($rlDir)) {
 
 $csrfTestsAvailable = false;
 if ($csrfToken) {
-    $response = http_request('POST', '/api/account/change_password.php', [
+    $response = http_request('POST', '/api/account/change_password', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ['Content-Type: application/json', "X-CSRF-Token: $csrfToken"],
         'body' => json_encode(['current_password' => 'wrong', 'new_password' => 'NewPassword123!']),
@@ -152,7 +152,7 @@ if ($csrfToken) {
 
 if ($csrfTestsAvailable) {
     // Test 6: Wrong current_password → error
-    $response = http_request('POST', '/api/account/change_password.php', [
+    $response = http_request('POST', '/api/account/change_password', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ['Content-Type: application/json', "X-CSRF-Token: $csrfToken"],
         'body' => json_encode([
@@ -166,7 +166,7 @@ if ($csrfTestsAvailable) {
         "Got: " . json_encode($response['body_json']));
 
     // Test 7: Valid password change → success
-    $response = http_request('POST', '/api/account/change_password.php', [
+    $response = http_request('POST', '/api/account/change_password', [
         'cookie' => "session_token=$sessionToken",
         'headers' => ['Content-Type: application/json', "X-CSRF-Token: $csrfToken"],
         'body' => json_encode([
