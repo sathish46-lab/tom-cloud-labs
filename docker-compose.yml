@@ -52,11 +52,11 @@ services:
       # Point app at split service containers (NOT localhost anymore)
       # Point app at split service containers (NOT localhost anymore)
       - DATABASE_FILE=mongodb://tomapp:${PRODMONGO_APP_PASS:?Set PRODMONGO_APP_PASS in .env}@prodmongo.tomweb.in:27017/tom_labs_db?authSource=tom_labs_db
-      - MAIN_DB=${MAIN_DB:-tom_labs_db}
-      - INSTANCES_DB=${INSTANCES_DB:-tom_labs_instances_db}
-      - VPN_DB=${VPN_DB:-tom_labs_vpn}
-      - STATS_DB=${STATS_DB:-tom_labs_stats_db}
-      - PASSIVE_DB=${PASSIVE_DB:-tom_labs_passive_db}
+      - MAIN_DB=${MAIN_DB:-}
+      - INSTANCES_DB=${INSTANCES_DB:-}
+      - VPN_DB=${VPN_DB:-}
+      - STATS_DB=${STATS_DB:-}
+      - PASSIVE_DB=${PASSIVE_DB:-}
       - MCP_MONGO_PASS=${MCP_MONGO_PASS:?Set MCP_MONGO_PASS in .env}
       - MYSQL_HOST=mysql.tomweb.in
       - MYSQL_PORT=3306
