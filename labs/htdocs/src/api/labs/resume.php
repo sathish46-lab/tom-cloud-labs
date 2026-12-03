@@ -23,7 +23,7 @@ class LabNotUsableException extends Exception {}
 try {
     $instanceHash = $user->getLabHash($labName);
 
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $col = $db->machine_labs;
 
     // The stored status can be stale (crash / manual stop outside the UI) —

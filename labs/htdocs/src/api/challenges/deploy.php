@@ -14,7 +14,7 @@ if (!$challengeId || !$instanceHash) {
 }
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $rabbit = new RabbitClient(); 
     
     // Resolve the actual backend template folder name from challenges.json

@@ -8,7 +8,7 @@ if (Session::getAuthStatus() !== Constants::STATUS_LOGGEDIN) {
 }
 
 $user = Session::getUser();
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 $instDb = DatabaseConnection::getClient()->selectDatabase('tom_labs_instances_db');
 
 // 1. Get all user-reserved IPs

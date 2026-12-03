@@ -11,7 +11,7 @@ if (empty($hash)) {
 }
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $inst = $db->machine_labs->findOne(['instance_hash' => $hash]);
 
     if (!$inst) throw new Exception('Lab not found');

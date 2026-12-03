@@ -15,7 +15,7 @@ if (file_exists($jsonPath)) {
 $total = count($challenges);
 
 // Fetch actual running challenge labs from database
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 $username = $user->getUsername();
 
 // Fetch running challenges to correctly label "Running" vs "Instance Down"

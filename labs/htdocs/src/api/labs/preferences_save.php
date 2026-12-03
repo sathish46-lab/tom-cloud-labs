@@ -22,7 +22,7 @@ if ($instanceHash !== $input['hash']) {
 }
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $col = $db->machine_labs;
 
     $inst = $col->findOne(['instance_hash' => $instanceHash]);

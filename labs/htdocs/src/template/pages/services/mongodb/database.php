@@ -7,7 +7,7 @@ $service_meta = $meta;
 Session::addMetaTag('<title>' . $meta['entities_browser_title'] . ' - ' . Session::siteName() . '</title>');
 
 $user = Session::getUser();
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/src/lib/services/' . $service_slug . '/Permission.class.php';
 

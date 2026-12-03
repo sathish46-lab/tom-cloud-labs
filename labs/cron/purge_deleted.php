@@ -35,13 +35,15 @@ echo "Mode: " . ($dryRun ? "DRY RUN" : "LIVE") . "\n\n";
 
 $totalPurged = 0;
 
+$mainDb = DatabaseConnection::getMainDbName();
+
 // Collections to purge (soft-deleted records)
 $collections = [
-    ['db' => 'tom_labs_db', 'col' => 'mysql_services', 'label' => 'MySQL Services'],
-    ['db' => 'tom_labs_db', 'col' => 'mysql_users', 'label' => 'MySQL Users'],
-    ['db' => 'tom_labs_db', 'col' => 'domains', 'label' => 'Domains'],
-    ['db' => 'tom_labs_db', 'col' => 'ssh_keys', 'label' => 'SSH Keys'],
-    ['db' => 'tom_labs_db', 'col' => 'devices', 'label' => 'VPN Devices'],
+    ['db' => $mainDb, 'col' => 'mysql_services', 'label' => 'MySQL Services'],
+    ['db' => $mainDb, 'col' => 'mysql_users', 'label' => 'MySQL Users'],
+    ['db' => $mainDb, 'col' => 'domains', 'label' => 'Domains'],
+    ['db' => $mainDb, 'col' => 'ssh_keys', 'label' => 'SSH Keys'],
+    ['db' => $mainDb, 'col' => 'devices', 'label' => 'VPN Devices'],
 ];
 
 foreach ($collections as $item) {

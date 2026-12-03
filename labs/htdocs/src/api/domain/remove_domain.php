@@ -11,7 +11,7 @@ if (!$domainId) {
 }
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     
     // Security check: Soft-delete only if it belongs to the logged-in user
     $result = $db->domains->updateOne([

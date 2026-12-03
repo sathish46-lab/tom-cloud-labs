@@ -17,7 +17,7 @@ if (empty($domain)) {
 }
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     
     // Enforce limits: 20 for Tom domains, Unlimited for Custom domains
     if (strtolower($type) !== 'custom') {
@@ -38,7 +38,7 @@ try {
     // Use the DomainManager's addDomain method which handles everything
     $result = $dm->addDomain($user->getUserId(), $user->getEmail(), $domain, $type);
     // Get the verification status
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $inserted_domain = $db->domains->findOne(['domain' => $domain]);
     
     if ($inserted_domain) {

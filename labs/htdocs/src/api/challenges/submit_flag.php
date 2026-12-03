@@ -12,7 +12,7 @@ if (!$challengeId || !$instanceHash || !$submittedFlag) {
 }
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     
     // Check if the instance belongs to the user
     $instance = $db->challenge_instances->findOne([

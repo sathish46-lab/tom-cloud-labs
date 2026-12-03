@@ -36,12 +36,19 @@ class DatabaseConnection {
 }
 
     /**
+     * Return the configured platform database name.
+     * Keeps the old default for now; Commit 6 makes a missing key a hard error.
+     */
+    public static function getMainDbName() {
+        return get_config('main_db') ?? 'tom_labs_db';
+    }
+
+    /**
      * The primary method to get the database instance
      */
     public static function getDefaultDatabase() {
         if (self::$db === null) {
-            // Pull the database name from the centralized config
-            $dbName = get_config('main_db') ?? 'tom_labs_db';
+            $dbName = self::getMainDbName();
             self::$db = self::getClient()->selectDatabase($dbName);
         }
         return self::$db;

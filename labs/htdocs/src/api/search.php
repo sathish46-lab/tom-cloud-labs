@@ -24,7 +24,7 @@ api_json(['result' => 'success', 'q' => '', 'groups' => (object)[]], 200);
 
 try {
     $mongoClient = DatabaseConnection::getClient();
-    $db = $mongoClient->selectDatabase('tom_labs_db');
+    $db = $mongoClient->selectDatabase(DatabaseConnection::getMainDbName());
 } catch (\Throwable $e) {
 api_json(['result' => 'error', 'message' => 'Database connection failed. Please try again later.'], 503);
 }

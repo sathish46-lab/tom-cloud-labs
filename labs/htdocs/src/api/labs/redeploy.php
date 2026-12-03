@@ -28,7 +28,7 @@ if (empty($hash)) {
     exit;
 }
 
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 
 $inst = $db->machine_labs->findOne(
     ['instance_hash' => $hash],
@@ -60,7 +60,7 @@ foreach ($labs as $l) {
     $ip = $l['internal_ip'] ?? null;
     if ($ip) $inUseIps[$ip] = true;
 }
-$instDb = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$instDb = DatabaseConnection::getDefaultDatabase();
 $instances = $instDb->instances->find(['email' => $user->getEmail()])->toArray();
 foreach ($instances as $i) {
     $i = to_array($i);

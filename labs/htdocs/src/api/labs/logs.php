@@ -31,7 +31,7 @@ if ($runParam !== '' && !preg_match('/^[A-Za-z0-9._-]{1,80}$/', $runParam)) {
 $after = (int)$after;
 
 try {
-    $db   = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db   = DatabaseConnection::getDefaultDatabase();
     $inst = $db->machine_labs->findOne(
         ['instance_hash' => $hash],
         ['projection' => [

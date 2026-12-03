@@ -24,7 +24,7 @@ class LabNotUsableException extends Exception {}
 try {
     $instanceHash = $user->getLabHash($labName);
 
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $col = $db->machine_labs;
 
     $inst = $col->findOne(['instance_hash' => $instanceHash]);

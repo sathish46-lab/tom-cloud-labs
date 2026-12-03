@@ -6,7 +6,7 @@ $user = AuthMiddleware::requireAuth();
 $userId = $user->getUserId();
 $username = $user->getUsername();
 $email = $user->getEmail();
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 
 // ── Platform Limits ──
 $devices = $db->devices->countDocuments(['user_id' => $userId]);

@@ -10,7 +10,7 @@ if (Session::getAuthStatus() !== Constants::STATUS_LOGGEDIN) {
 }
 
 $user = Session::getUser();
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 
 $myDomains = iterator_to_array($db->domains->find(['user_id' => $user->getUserId()]));
 

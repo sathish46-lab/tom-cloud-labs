@@ -21,7 +21,7 @@ if ($runId === '') {
 }
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $col = $db->machine_labs;
     
     $ipManager = new IPManager();

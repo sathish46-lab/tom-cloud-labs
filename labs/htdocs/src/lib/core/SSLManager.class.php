@@ -13,7 +13,7 @@ class SSLManager {
     private $cacheKey = 'ssl_manager_certs';
     
     public function __construct() {
-        $this->db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+        $this->db = DatabaseConnection::getDefaultDatabase();
         
         // Try production path first, then local dev fallback
         $prodPath = '/var/www/traefik-conf/acme.json';

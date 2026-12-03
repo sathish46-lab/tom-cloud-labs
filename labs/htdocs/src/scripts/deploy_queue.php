@@ -22,7 +22,7 @@ class DeployQueue {
     private $collection;
     
     public function __construct() {
-        $this->db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+        $this->db = DatabaseConnection::getDefaultDatabase();
         $this->collection = $this->db->deploy_queue;
     }
     

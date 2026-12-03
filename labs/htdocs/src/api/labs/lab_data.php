@@ -24,7 +24,7 @@ if (!$isOwner) {
 }
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $inst = $db->machine_labs->findOne(
         ['instance_hash' => $labHash],
         ['projection' => [

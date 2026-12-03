@@ -12,7 +12,7 @@ class IPManager {
 
     public function __construct() {
         $this->ip_prefix = get_config('tunnel_ip');
-        $this->db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+        $this->db = DatabaseConnection::getDefaultDatabase();
         $this->collection = $this->db->ip_registry;
     }
 

@@ -4,7 +4,7 @@ require_once __DIR__ . '/../../../src/load.php';
 $user = AuthMiddleware::requireAuth();
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     
     // Get WireGuard server config
     $port = get_config('wireguard_endpoint_port') ?? 51820;

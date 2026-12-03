@@ -18,7 +18,7 @@ if (empty($instanceHash)) {
     exit;
 }
 
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 $labDoc = $db->machine_labs->findOne(['instance_hash' => $instanceHash]);
 $labData = $labDoc;
 

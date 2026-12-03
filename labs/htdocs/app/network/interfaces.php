@@ -7,7 +7,7 @@ if (Session::getAuthStatus() !== Constants::STATUS_LOGGEDIN) {
     exit;
 }
 
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 
 $port = get_config('wireguard_endpoint_port') ?? 51820;
 $tunnelPrefix = get_config('tunnel_ip');

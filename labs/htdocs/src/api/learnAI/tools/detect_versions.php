@@ -41,7 +41,7 @@ $allowedTools = ['python3', 'python', 'node', 'npm', 'php', 'java', 'javac', 'gc
                  'curl', 'wget', 'ssh', 'systemctl', 'bash', 'zsh'];
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $inst = $db->machine_labs->findOne(['instance_hash' => $instanceHash]);
     $labData = $inst;
 

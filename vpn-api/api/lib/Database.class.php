@@ -18,7 +18,8 @@ class Database {
                 $mongoClient = new MongoDB\Client($config['database_file']);
                 
                 // Use the unified labs database (single source of truth for IPs)
-                self::$db = $mongoClient->selectDatabase('tom_labs_db');
+                $mainDb = !empty($config['main_db']) ? $config['main_db'] : 'tom_labs_db';
+                self::$db = $mongoClient->selectDatabase($mainDb);
                 return self::$db;
             } catch (Exception $e) {
                 error_log("MongoDB Connection failed: " . $e->getMessage());

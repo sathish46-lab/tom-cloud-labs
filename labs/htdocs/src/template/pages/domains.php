@@ -9,7 +9,7 @@ $certs = Session::get('ssl_certificates') ?: [];
 $serverIP = $domainManager->getServerIP();
 
 // Calculate domain limits
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 $tomDomainCount = $db->domains->countDocuments([
     'user_id' => $user->getUserId(),
     'type' => ['$ne' => 'custom']

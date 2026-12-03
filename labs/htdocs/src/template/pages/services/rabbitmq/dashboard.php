@@ -8,7 +8,7 @@ Session::addMetaTag('<title>' . $meta['browser_title'] . ' - ' . Session::siteNa
 Session::addCustomJs('/assets/js/copy.js');
 
 $user = Session::getUser();
-$db = VhostConnection::selectVhost('tom_labs_db');
+$db = VhostConnection::selectVhost(DatabaseConnection::getMainDbName());
 
 $service_users = $db->{$meta['users']['collection']}->find(['user_id' => $user->getUserId()])->toArray();
 if (!empty($meta['users']['count_key'])) {

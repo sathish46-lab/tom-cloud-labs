@@ -12,7 +12,7 @@ if (!$labHash) {
 
 // Check lab status from MongoDB first
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $col = $db->machine_labs;
     $inst = $col->findOne(['instance_hash' => $labHash], ['projection' => ['status' => 1, 'user_id' => 1]]);
     

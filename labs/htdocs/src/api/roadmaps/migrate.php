@@ -11,7 +11,7 @@ $user = AuthMiddleware::requireAdmin();
 
 try {
     $client = DatabaseConnection::getClient();
-    $db = $client->selectDatabase('tom_labs_db');
+    $db = $client->selectDatabase(DatabaseConnection::getMainDbName());
     
     echo "=== Roadmaps Migration ===\n\n";
     

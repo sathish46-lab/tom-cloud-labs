@@ -29,7 +29,7 @@ try {
 
     $targetUser = $instDb->users->findOne(['username' => $shareWith]);
     if (!$targetUser) {
-        $labUsers = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+        $labUsers = DatabaseConnection::getDefaultDatabase();
         $targetUser = $labUsers->users->findOne(['username' => $shareWith]);
     }
     if (!$targetUser) {

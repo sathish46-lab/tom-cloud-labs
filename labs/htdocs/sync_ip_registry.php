@@ -17,7 +17,7 @@ if (!$user || $user->getRole() !== 'superuser') {
 // Log the action
 error_log("ADMIN ACTION: sync_ip_registry.php called by {$user->getEmail()} ({$user->getUserId()})");
 
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 $ipReg = $db->ip_registry;
 $devices = $db->devices;
 

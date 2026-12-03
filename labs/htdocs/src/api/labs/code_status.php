@@ -40,7 +40,7 @@ try {
     }
 
     // Fresh URL — derived from the instance document (host) + effective scheme.
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $inst = $db->machine_labs->findOne(['instance_hash' => $instanceHash]);
     $freshUrl = \TomLabs\Labs\LabUrl::ideUrl((array)($inst ?: []));
 

@@ -49,6 +49,6 @@ if (!$user || $user->getRole() !== 'superuser') {
 // Log the action
 error_log("ADMIN ACTION: fix.php called by {$user->getEmail()} ({$user->getUserId()})");
 
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 $result = $db->machine_labs->deleteMany(["deploy.lab_type" => ['$exists' => false]]);
 echo "Deleted: " . $result->getDeletedCount();

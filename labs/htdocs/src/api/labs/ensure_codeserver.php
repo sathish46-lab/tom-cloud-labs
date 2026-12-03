@@ -22,7 +22,7 @@ try {
         throw new Exception('Lab not found');
     }
 
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $inst = $db->machine_labs->findOne(
         ['instance_hash' => $instanceHash],
         ['projection' => [

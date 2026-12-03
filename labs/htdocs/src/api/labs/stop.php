@@ -13,7 +13,7 @@ try {
     // 1. Get hash (Same logic as deploy)
     $instanceHash = $user->getLabHash($labName); 
     
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $col = $db->machine_labs;
     
     // 2. Check if the lab exists (flat structure: instance_hash at top level)

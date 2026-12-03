@@ -16,7 +16,7 @@ if ($type === 'essential_lab') {
     $ipManager->release($ipAddr, $user->getEmail());
     
     // Clean up machine_labs
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $db->machine_labs->deleteMany([
         'deploy.internal_ip' => $ipAddr, 
         'deploy.email' => $user->getEmail()

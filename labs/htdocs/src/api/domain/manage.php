@@ -22,7 +22,7 @@ api_json(['success' => false, 'error' => 'Invalid domain_id format'], 400);
 }
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $userId = $user->getUserId();
 
     // Fetch domain document

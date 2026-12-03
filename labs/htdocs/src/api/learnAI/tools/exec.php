@@ -53,7 +53,7 @@ api_json(['status' => 'error', 'error' => 'Command blocked: potentially destruct
 }
 
 try {
-    $db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+    $db = DatabaseConnection::getDefaultDatabase();
     $inst = $db->machine_labs->findOne(['instance_hash' => $instanceHash]);
     $labData = $inst;
 

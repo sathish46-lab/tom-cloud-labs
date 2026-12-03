@@ -4,7 +4,7 @@
  */
 $user = Session::getUser();
 $userId = (int)$user->getUserId();
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 $uiPrefs = $user ? ($user->getUiPreferences() ?? []) : [];
 $activeContinueTab = $uiPrefs['active_continue_tab'] ?? 'setup';
 

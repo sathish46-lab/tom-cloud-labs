@@ -19,7 +19,7 @@ class DomainManager {
         return $data;
     }
     public function __construct() {
-        $this->db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+        $this->db = DatabaseConnection::getDefaultDatabase();
         $this->loadConfig();
     }
     

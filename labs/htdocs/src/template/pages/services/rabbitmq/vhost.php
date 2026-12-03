@@ -7,7 +7,7 @@ $service_meta = $meta;
 Session::addMetaTag('<title>' . $meta['entities_browser_title'] . ' - ' . Session::siteName() . '</title>');
 
 $user = Session::getUser();
-$db = VhostConnection::selectVhost('tom_labs_db');
+$db = VhostConnection::selectVhost(DatabaseConnection::getMainDbName());
 
 $service_users = $db->{$meta['users']['collection']}->find(['user_id' => $user->getUserId()])->toArray();
 

@@ -147,7 +147,7 @@ abstract class BaseServicePermission
         $client = $this->config['vhost_connection']
             ? \VhostConnection::getClient()
             : \DatabaseConnection::getClient();
-        return $client->selectDatabase('tom_labs_db');
+        return $client->selectDatabase(DatabaseConnection::getMainDbName());
     }
 
     protected function validateName(string $name, int $min = 1, int $max = 64): int

@@ -51,7 +51,7 @@ echo "=========================================\n";
 echo "  BULK REDEPLOY SCRIPT\n";
 echo "=========================================\n\n";
 
-$db = DatabaseConnection::getClient()->selectDatabase('tom_labs_db');
+$db = DatabaseConnection::getDefaultDatabase();
 $col = $db->machine_labs;
 
 // Build query
