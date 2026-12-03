@@ -9,7 +9,10 @@ Header unset X-Powered-By
 
 # Block direct access to .php files (404 — no redirect, no warning)
 # Uses THE_REQUEST so internal rewrites (extensionless → .php) still work
+# NOTE: API routing rules below (lines 210-213) must come BEFORE this block
+# so that API .php requests are rewritten before they hit this block.
 RewriteCond %{THE_REQUEST} ^[A-Z]+\ /[^?]*\.php
+RewriteCond %{THE_REQUEST} !\ /api/
 RewriteRule ^(.+)\.php$ - [R=404,L]
 
 # Custom 404 Error Handler - Secure against server information disclosure
