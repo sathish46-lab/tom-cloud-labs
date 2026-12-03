@@ -98,68 +98,66 @@ build:
     - npx grunt build
 
 # ----------------------------------------------------------------------------
-# DEPLOY: shared template
+# DEPLOY: shared template (hidden job, never runs on its own)
 # ----------------------------------------------------------------------------
-.deploy_script: &deploy_script
-  - test -n "$DEPLOY_DIR" && test -d "$DEPLOY_DIR" || { echo "DEPLOY_DIR missing: $DEPLOY_DIR"; exit 1; }
-  - test -f "$RSYNC_EXCLUDES_FILE" || { echo "Missing $RSYNC_EXCLUDES_FILE"; exit 1; }
-  - echo "[deploy] target = $DEPLOY_DIR"
-
-  # 1. SAFETY GUARD: dry run, abort if a protected runtime file would be deleted
-  - |
-    PROTECTED='(^|/)(\.env|\.env\.[A-Za-z0-9_-]+|env\.json|config\.json|service-credentials\.json)$|(^|/)(backups|logs|storage|labsstorage|mongo-data)(/|$)'
-    for d in labs vpn-api opt; do
-      [ -d "$d" ] || continue
-      mkdir -p "$DEPLOY_DIR/$d"
-      OUT=$(rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" "$d/" "$DEPLOY_DIR/$d/" | grep '^deleting' || true)
-      if echo "$OUT" | grep -Eq "$PROTECTED"; then
-        echo "ABORT: deploy would delete protected runtime files in $d/:"
-        echo "$OUT" | grep -E "$PROTECTED"
-        exit 1
-      fi
-    done
-    echo "[deploy] guard passed: no protected files at risk"
-
-  # 2. BACKUP current infra files (keep last 10)
-  - |
-    TS=$(date +%Y%m%d%H%M%S)
-    B="$DEPLOY_DIR/backups/$TS"
-    mkdir -p "$B"
-    for f in docker-compose.yml Dockerfile entrypoint.sh init-services.sh run_tests.sh; do
-      cp "$DEPLOY_DIR/$f" "$B/" 2>/dev/null || true
-    done
-    rsync -a "$DEPLOY_DIR/scripts/" "$B/scripts/" 2>/dev/null || true
-    ls -1dt "$DEPLOY_DIR"/backups/*/ 2>/dev/null | tail -n +11 | xargs -r rm -rf
-    echo "[deploy] backup at $B"
-
-  # 3. VERSION STAMP
-  - git fetch --unshallow --tags --force 2>/dev/null || git fetch --tags --force 2>/dev/null || true
-  - git describe --tags --always > labs/.version
-
-  # 4. SYNC CODE (excluded files are neither copied nor deleted)
-  - |
-    for d in labs vpn-api opt; do
-      [ -d "$d" ] || continue
-      rsync -av --delete --exclude-from "$RSYNC_EXCLUDES_FILE" "$d/" "$DEPLOY_DIR/$d/"
-    done
-
-  # 5. INFRA FILES (templates only, never real env files)
-  - cp init-services.sh entrypoint.sh docker-compose.yml Dockerfile run_tests.sh "$DEPLOY_DIR/"
-  - cp .env.dev.sample .env.prod.sample "$DEPLOY_DIR/"
-  - rsync -a --delete scripts/ "$DEPLOY_DIR/scripts/"
-
-  # 6. Reload OpenSwoole (it keeps code in memory). Uncomment + adjust:
-  # - cd "$DEPLOY_DIR" && docker compose exec -T vps sh -c 'kill -USR1 $(cat /var/run/zealphp.pid)'
-
-  - echo "[deploy] done -> $(cat labs/.version)"
-
-.deploy_base:
+.deploy_template:
   stage: deploy
   needs: [scan]
   tags: [local, production]
   variables:
     RSYNC_EXCLUDES_FILE: ci/rsync-excludes.txt
-  script: *deploy_script
+  script:
+    - test -n "$DEPLOY_DIR" && test -d "$DEPLOY_DIR" || { echo "DEPLOY_DIR missing: $DEPLOY_DIR"; exit 1; }
+    - test -f "$RSYNC_EXCLUDES_FILE" || { echo "Missing $RSYNC_EXCLUDES_FILE"; exit 1; }
+    - echo "[deploy] target = $DEPLOY_DIR"
+
+    # 1. SAFETY GUARD: abort if a protected runtime file would be deleted
+    - |
+      PROTECTED='(^|/)(\.env|\.env\.[A-Za-z0-9_-]+|env\.json|config\.json|service-credentials\.json)$|(^|/)(backups|logs|storage|labsstorage|mongo-data)(/|$)'
+      for d in labs vpn-api opt; do
+        [ -d "$d" ] || continue
+        mkdir -p "$DEPLOY_DIR/$d"
+        OUT=$(rsync -avn --delete --exclude-from "$RSYNC_EXCLUDES_FILE" "$d/" "$DEPLOY_DIR/$d/" | grep '^deleting' || true)
+        if echo "$OUT" | grep -Eq "$PROTECTED"; then
+          echo "ABORT: deploy would delete protected runtime files in $d/:"
+          echo "$OUT" | grep -E "$PROTECTED"
+          exit 1
+        fi
+      done
+      echo "[deploy] guard passed: no protected files at risk"
+
+    # 2. BACKUP current infra files (keep last 10)
+    - |
+      TS=$(date +%Y%m%d%H%M%S)
+      B="$DEPLOY_DIR/backups/$TS"
+      mkdir -p "$B"
+      for f in docker-compose.yml Dockerfile entrypoint.sh init-services.sh run_tests.sh; do
+        cp "$DEPLOY_DIR/$f" "$B/" 2>/dev/null || true
+      done
+      rsync -a "$DEPLOY_DIR/scripts/" "$B/scripts/" 2>/dev/null || true
+      ls -1dt "$DEPLOY_DIR"/backups/*/ 2>/dev/null | tail -n +11 | xargs -r rm -rf
+      echo "[deploy] backup at $B"
+
+    # 3. VERSION STAMP
+    - git fetch --unshallow --tags --force 2>/dev/null || git fetch --tags --force 2>/dev/null || true
+    - git describe --tags --always > labs/.version
+
+    # 4. SYNC CODE (excluded files are neither copied nor deleted)
+    - |
+      for d in labs vpn-api opt; do
+        [ -d "$d" ] || continue
+        rsync -av --delete --exclude-from "$RSYNC_EXCLUDES_FILE" "$d/" "$DEPLOY_DIR/$d/"
+      done
+
+    # 5. INFRA FILES (templates only, never real env files)
+    - cp init-services.sh entrypoint.sh docker-compose.yml Dockerfile run_tests.sh "$DEPLOY_DIR/"
+    - cp .env.dev.sample .env.prod.sample "$DEPLOY_DIR/"
+    - rsync -a --delete scripts/ "$DEPLOY_DIR/scripts/"
+
+    # 6. Reload OpenSwoole (it keeps code in memory). Uncomment + adjust:
+    # - cd "$DEPLOY_DIR" && docker compose exec -T vps sh -c 'kill -USR1 $(cat /var/run/zealphp.pid)'
+
+    - echo "[deploy] done -> $(cat labs/.version)"
 
 # ----------------------------------------------------------------------------
 # DEPLOY JOBS
@@ -185,7 +183,7 @@ deploy_dry_run:
       done
 
 deploy_dev_lab:
-  extends: .deploy_base
+  extends: .deploy_template
   variables:
     DEPLOY_DIR: $DEV_LAB_DIR        # set in GitLab > Settings > CI/CD > Variables
   environment:
@@ -195,7 +193,7 @@ deploy_dev_lab:
     - if: '$CI_COMMIT_BRANCH == "dev"'
 
 deploy_production:
-  extends: .deploy_base
+  extends: .deploy_template
   variables:
     DEPLOY_DIR: /Users/sathish/Downloads/TomCloudLab
   environment:
