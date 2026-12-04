@@ -5,7 +5,7 @@
  * REAL RUNTIME TEST — Makes actual HTTP requests to verify:
  * 1. Login endpoint returns 429 after 5 failed attempts (15 min window)
  * 2. Session ID is regenerated on successful login (fixation protection)
- * 3. Password change has rate limit rule (3 per hour)
+ * 3. Password change has rate limit rule (5 per hour)
  *
  * Usage:
  *   php workspace/tests/test_p1p2_security.php
@@ -27,7 +27,7 @@ if (file_exists($ratelimitPath)) {
     $src = file_get_contents($ratelimitPath);
     test("Login rate limit rule exists (signin pattern)", strpos($src, 'signin') !== false);
     test("Login rate limit key is auth:rl:signin", strpos($src, 'auth:rl:signin') !== false);
-    test("Login rate limit is 5 attempts", strpos($src, "'limit'   => 5") !== false);
+    test("Login rate limit is 10 attempts", strpos($src, "'limit'   => 10") !== false);
     test("Login rate limit window is 900s (15 min)", strpos($src, "'window'  => 900") !== false);
 }
 
@@ -52,10 +52,10 @@ if (is_dir($rlDir)) {
     foreach (glob($rlDir . '/*.count') as $f) { @unlink($f); }
 }
 
-// Send 6 failed login attempts to /signin (the working route)
+// Send 11 failed login attempts to /signin (the working route)
 $rateLimited = false;
 $lastResponse = null;
-for ($i = 1; $i <= 6; $i++) {
+for ($i = 1; $i <= 11; $i++) {
     $response = http_request('POST', '/signin', [
         'body' => ['email' => $loginEmail, 'password' => 'WrongPassword' . $i . '!'],
     ]);
@@ -68,8 +68,8 @@ for ($i = 1; $i <= 6; $i++) {
     }
 }
 
-test("Rate limit triggers after 5 failed attempts", $rateLimited,
-    $rateLimited ? "" : "Expected 429 after 6 attempts, got " . ($lastResponse['status'] ?? 'unknown'));
+test("Rate limit triggers after 10 failed attempts", $rateLimited,
+    $rateLimited ? "" : "Expected 429 after 11 attempts, got " . ($lastResponse['status'] ?? 'unknown'));
 
 // Verify the rate limit response has proper JSON
 if ($rateLimited && isset($lastResponse['body_json'])) {
@@ -83,7 +83,7 @@ $rateLimitFiles = glob($rlDir . '/*.count');
 test("Rate limit counter file created", count($rateLimitFiles) > 0);
 if (count($rateLimitFiles) > 0) {
     $count = (int)file_get_contents($rateLimitFiles[0]);
-    test("Rate limit counter reached 6", $count === 6);
+    test("Rate limit counter reached 11", $count === 11);
 }
 
 // ── Cleanup rate limit files ──
@@ -190,7 +190,7 @@ test("Session ID changed after login",
 $db->users->deleteMany(['email' => $fixationEmail]);
 
 // ════════════════════════════════════════════════════════
-// PART 3: Password Change Rate Limiting (3 per hour)
+// PART 3: Password Change Rate Limiting (5 per hour)
 // ════════════════════════════════════════════════════════
 echo "\n--- Password Change Rate Limiting ---\n";
 
@@ -198,7 +198,7 @@ if (file_exists($ratelimitPath)) {
     $src = file_get_contents($ratelimitPath);
     test("Password change rate limit rule exists (change_password pattern)", strpos($src, 'change_password') !== false);
     test("Password change rate limit key", strpos($src, 'account:rl:change_password') !== false);
-    test("Password change limit is 3 per hour", strpos($src, "'limit'   => 3") !== false);
+    test("Password change limit is 5 per hour", strpos($src, "'limit'   => 5") !== false);
     test("Password change window is 3600s (1 hour)", strpos($src, "'window'  => 3600") !== false);
 }
 

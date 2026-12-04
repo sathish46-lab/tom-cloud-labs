@@ -334,9 +334,10 @@ echo "\n--- HTTP ---\n";
 function err_session_cookie(string $sessionToken, string $path = '/dashboard'): array {
     $resp = http_request('GET', $path, ['cookie' => "session_token=$sessionToken"]);
     $sid = '';
-    if (isset($resp['headers']['Set-Cookie'])
-        && preg_match('/PHPSESSID=([^;]+)/', $resp['headers']['Set-Cookie'], $m)) {
-        $sid = $m[1];
+    foreach (($resp['set_cookie_lines'] ?? []) as $line) {
+        if (preg_match('/(PHPSESSID|LABSSESSID)=([^;]+)/', $line, $m) && $m[2] !== 'deleted') {
+            $sid = $m[2];
+        }
     }
     $csrf = null;
     if (preg_match('/<meta name="csrf-token" content="([^"]+)">/', $resp['body'], $m)) {

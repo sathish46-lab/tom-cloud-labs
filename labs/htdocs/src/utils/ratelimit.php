@@ -210,50 +210,49 @@ function check_global_rate_limit() {
         [
             'pattern' => '#^/api/ssl/(troubleshoot|refresh)#i',
             'key'     => 'ssl:rl:refresh',
-            'limit'   => 3,
+            'limit'   => 5,
             'window'  => 300
         ],
-        // Signin rate limit disabled for testing
-        // [
-        //     'pattern' => '#^/(auth/)?signin#i',
-        //     'methods' => ['POST'],
-        //     'key'     => 'auth:rl:signin',
-        //     'limit'   => 50,
-        //     'window'  => 900
-        // ],
+        [
+            'pattern' => '#^/(auth/)?signin#i',
+            'methods' => ['POST'],
+            'key'     => 'auth:rl:signin',
+            'limit'   => 10,
+            'window'  => 900
+        ],
         [
             'pattern' => '#^/(auth/)?signup#i',
             'methods' => ['POST'],
             'key'     => 'auth:rl:signup',
-            'limit'   => 5,
-            'window'  => 1800
+            'limit'   => 10,
+            'window'  => 3600
         ],
         [
             'pattern' => '#^/(auth/)?forgot#i',
             'methods' => ['POST'],
             'key'     => 'auth:rl:forgot',
-            'limit'   => 3,
-            'window'  => 900
+            'limit'   => 5,
+            'window'  => 3600
         ],
         [
             'pattern' => '#^/api/auth/verify_login_2fa#i',
             'methods' => ['POST'],
             'key'     => 'auth:rl:2fa',
-            'limit'   => 5,
-            'window'  => 300
+            'limit'   => 10,
+            'window'  => 900
         ],
         [
             'pattern' => '#^/api/auth/resend_verification#i',
             'methods' => ['POST'],
             'key'     => 'auth:rl:resend_verification',
-            'limit'   => 3,
-            'window'  => 900
+            'limit'   => 5,
+            'window'  => 3600
         ],
         [
             'pattern' => '#^/api/account/change_password#i',
             'methods' => ['POST'],
             'key'     => 'account:rl:change_password',
-            'limit'   => 3,
+            'limit'   => 5,
             'window'  => 3600
         ],
         [
@@ -276,7 +275,7 @@ function check_global_rate_limit() {
     }
 
     // 2. Default Global Request Limiter (300 req / 60s = 5 req/s)
-    $limit = (int)(get_config('rate_limit_max') ?: 300);
+    $limit = (int)(get_config('rate_limit_max') ?: 600);
     $window = (int)(get_config('rate_limit_window') ?: 60);
 
     $clientId = get_rate_limit_identity(false);

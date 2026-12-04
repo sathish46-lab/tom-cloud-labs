@@ -50,6 +50,6 @@ try {
     api_json(['success' => true], 200). "\n";
 } catch (\Throwable $e) {
     http_response_code(500);
-    echo 'Migration failed: ' . $e->getMessage() . "\n";
+    echo 'Migration failed. Check server logs for details.' . "\n";
     error_log('Chat migration failed: ' . $e->getMessage());
 }

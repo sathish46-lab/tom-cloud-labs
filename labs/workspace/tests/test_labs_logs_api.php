@@ -225,8 +225,10 @@ $labsDb->machine_labs->insertOne([
 ]);
 $r7 = http_request('GET', "/api/labs/logs?hash=$hashC&after=-1", ['cookie' => $cookieA]);
 $j7 = $r7['body_json'] ?? [];
-test('Inactive (old) run → active=false and no replay',
-    $r7['status'] === 200 && ($j7['active'] ?? true) === false && (($j7['lines'] ?? null) === []),
+test('Inactive (old) run → active=false, historical file still served',
+    $r7['status'] === 200 && ($j7['active'] ?? true) === false
+    && ($j7['source'] ?? '') === 'file'
+    && count($j7['lines'] ?? []) === 5,
     json_encode($j7));
 
 // ── Cleanup ──────────────────────────────────────────────────────────────────

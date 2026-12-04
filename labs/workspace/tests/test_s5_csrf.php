@@ -51,6 +51,26 @@ test("Unauthenticated POST has no cookies → rejected",
     $response['status'] === 401 || $response['status'] === 403,
     "Got {$response['status']}: " . ($response['body_json']['error'] ?? substr($response['body'], 0, 100)));
 
+// ── Helper: get CSRF token + real session cookie (skip the stale
+//    PHPSESSID=deleted eviction header, exactly like tx_session_cookie) ──
+function csrf_session_cookie(string $sessionToken): array {
+    $resp = http_request('GET', '/dashboard', ['cookie' => "session_token=$sessionToken"]);
+    $sid = '';
+    foreach (($resp['set_cookie_lines'] ?? []) as $line) {
+        if (preg_match('/(PHPSESSID|LABSSESSID)=([^;]+)/', $line, $m) && $m[2] !== 'deleted') {
+            $sid = $m[2];
+        }
+    }
+    $csrf = null;
+    if (preg_match('/<meta name="csrf-token" content="([^"]+)">/', $resp['body'], $m)) {
+        $csrf = $m[1];
+    }
+    return [
+        'cookie' => 'session_token=' . $sessionToken . ($sid !== '' ? '; PHPSESSID=' . $sid : ''),
+        'csrf'   => $csrf,
+    ];
+}
+
 // ── Setup: Create TWO test users to prove cookie isolation ──
 echo "\n--- Create two test users ---\n";
 
@@ -63,39 +83,46 @@ $tokenB = create_test_user($emailB, 'user');
 echo "\n--- Cookie isolation (User A's cookies never reach User B) ---\n";
 
 // Get CSRF token for user A via their own session
-$csrfTokenA = get_csrf_token($tokenA);
-$csrfTokenB = get_csrf_token($tokenB);
+$csrfTokenA = csrf_session_cookie($tokenA);
+$csrfTokenB = csrf_session_cookie($tokenB);
 
-test("CSRF token obtained for user A", $csrfTokenA !== null, $csrfTokenA ?? 'null');
-test("CSRF token obtained for user B", $csrfTokenB !== null, $csrfTokenB ?? 'null');
+test("CSRF token obtained for user A", $csrfTokenA['csrf'] !== null, $csrfTokenA['csrf'] ?? 'null');
+test("CSRF token obtained for user B", $csrfTokenB['csrf'] !== null, $csrfTokenB['csrf'] ?? 'null');
 
 // User A makes a request with THEIR cookies
 $responseA = http_request('POST', '/api/instances/create', [
-    'cookie' => "session_token=$tokenA",
-    'headers' => ['X-CSRF-Token: ' . $csrfTokenA],
+    'cookie' => $csrfTokenA['cookie'],
+    'headers' => ['X-CSRF-Token: ' . $csrfTokenA['csrf']],
     'body' => ['name' => 'user-a-lab'],
 ]);
 
 // User B makes a request with THEIR cookies  
 $responseB = http_request('POST', '/api/instances/create', [
-    'cookie' => "session_token=$tokenB",
-    'headers' => ['X-CSRF-Token: ' . $csrfTokenB],
+    'cookie' => $csrfTokenB['cookie'],
+    'headers' => ['X-CSRF-Token: ' . $csrfTokenB['csrf']],
     'body' => ['name' => 'user-b-lab'],
 ]);
 
 // User A's response should reflect user A's request (not user B's)
-$hashA = $responseA['body_json']['hash'] ?? null;
-$hashB = $responseB['body_json']['hash'] ?? null;
+$okA = ($responseA['body_json']['status'] ?? '') === 'success';
+$okB = ($responseB['body_json']['status'] ?? '') === 'success';
+$nameA = 'user-a-lab';
+$nameB = 'user-b-lab';
+$htmlA = $responseA['body_json']['html'] ?? '';
+$htmlB = $responseB['body_json']['html'] ?? '';
 
-test("User A's cookie creates user A's lab (not user B's)", 
-    $hashA !== null && $hashA !== $hashB,
-    "hashA=$hashA hashB=$hashB");
+test("User A's cookie creates user A's lab (not user B's)",
+    $okA && $okB
+    && strpos($htmlA, $nameA) !== false
+    && strpos($htmlB, $nameB) !== false
+    && $htmlA !== $htmlB,
+    "okA=".var_export($okA,true)." okB=".var_export($okB,true));
 
 // ── Test 4: Authenticated POST without CSRF → rejected ──
 echo "\n--- CSRF enforcement ---\n";
 
 $response = http_request('POST', '/api/instances/create', [
-    'cookie' => "session_token=$tokenA",
+    'cookie' => $csrfTokenA['cookie'],
     'body' => ['name' => 'test-instance'],
 ]);
 test("Authenticated POST without CSRF token → rejected", is_csrf_error($response),
@@ -103,7 +130,7 @@ test("Authenticated POST without CSRF token → rejected", is_csrf_error($respon
 
 // ── Test 5: Authenticated POST with invalid CSRF → rejected ──
 $response = http_request('POST', '/api/instances/create', [
-    'cookie' => "session_token=$tokenA",
+    'cookie' => $csrfTokenA['cookie'],
     'headers' => ['X-CSRF-Token: invalid_token_12345'],
     'body' => ['name' => 'test-instance'],
 ]);
@@ -116,8 +143,8 @@ echo "\n--- CSRF token flow: login → GET page → read token → POST with sam
 // Get CSRF token via GET page (like a real browser would)
 if ($csrfTokenA) {
     $response = http_request('POST', '/api/instances/create', [
-        'cookie' => "session_token=$tokenA",
-        'headers' => ["X-CSRF-Token: $csrfTokenA"],
+        'cookie' => $csrfTokenA['cookie'],
+        'headers' => ['X-CSRF-Token: ' . $csrfTokenA['csrf']],
         'body' => ['name' => 'valid-csrf-test-' . time()],
     ]);
     $passed = !is_csrf_error($response);
@@ -145,7 +172,7 @@ if ($csrfTokenA) {
 // ── Test 7: Direct .php URL returns 404 (security: .php extension blocked) ──
 echo "\n--- Direct .php URL returns 404 ---\n";
 
-$response = http_request('GET', '/api/instances/create.php');
+$response = http_request('GET', '/app/home.php');
 test("Direct .php URL returns 404", $response['status'] === 404,
     "Got {$response['status']}");
 

@@ -26,7 +26,7 @@ if (file_exists($ratelimitPath)) {
     $content = file_get_contents($ratelimitPath);
     test("Password change rate limit rule exists", strpos($content, 'change_password') !== false);
     test("Rate limit uses correct key", strpos($content, 'account:rl:change_password') !== false);
-    test("Rate limit limit is 3", strpos($content, "'limit'   => 3") !== false || strpos($content, "'limit'=>3") !== false);
+    test("Rate limit limit is 5", strpos($content, "'limit'   => 5") !== false || strpos($content, "'limit'=>5") !== false);
     test("Rate limit window is 3600", strpos($content, "'window'  => 3600") !== false || strpos($content, "'window'=>3600") !== false);
 }
 

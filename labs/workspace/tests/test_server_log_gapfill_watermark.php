@@ -157,8 +157,10 @@ $staleResp = DatabaseConnection::getDefaultDatabase()->machine_labs->updateOne(
 );
 make_run_file_stale($runKey);
 $r = gapfill($user['cookie'], $hash, -1);
-test("finished stale run is never replayed",
-    $r['status'] === 200 && ($r['json']['active'] ?? true) === false && ($r['json']['lines'] ?? null) === [],
+test("finished stale run reports active=false but keeps the historical file lines",
+    $r['status'] === 200 && ($r['json']['active'] ?? true) === false
+    && ($r['json']['source'] ?? '') === 'file'
+    && count($r['json']['lines'] ?? []) === 5,
     'active=' . var_export($r['json']['active'] ?? null, true) . ' lines=' . count($r['json']['lines'] ?? []));
 
 // ── 7. Finished but file JUST written → brief replay window still ok ──

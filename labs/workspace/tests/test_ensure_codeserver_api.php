@@ -17,9 +17,10 @@ require_once __DIR__ . '/bootstrap.php';
 function ensure_session_cookie(string $sessionToken): string {
     $resp = http_request('GET', '/dashboard', ['cookie' => "session_token=$sessionToken"]);
     $sid = '';
-    if (isset($resp['headers']['Set-Cookie'])
-        && preg_match('/PHPSESSID=([^;]+)/', $resp['headers']['Set-Cookie'], $m)) {
-        $sid = $m[1];
+    foreach (($resp['set_cookie_lines'] ?? []) as $line) {
+        if (preg_match('/(PHPSESSID|LABSSESSID)=([^;]+)/', $line, $m) && $m[2] !== 'deleted') {
+            $sid = $m[2];
+        }
     }
     return 'session_token=' . $sessionToken . ($sid !== '' ? '; PHPSESSID=' . $sid : '');
 }
@@ -94,7 +95,7 @@ function ensure_insert_lab($db, string $hash, string $userId, string $status): v
 ensure_insert_lab($labsDb, $ownedHash, $userId, 'stopped');
 [$sHttp, $sJson] = ensure_post($cookie, ['lab' => $labType, 'hash' => $ownedHash]);
 test('Stopped lab is rejected with a clear error',
-    $sHttp === 200
+    $sHttp === 409
         && ($sJson['status'] ?? '') === 'error'
         && stripos($sJson['error'] ?? '', 'not running') !== false,
     'http=' . $sHttp . ' body=' . json_encode($sJson));
@@ -102,7 +103,7 @@ test('Stopped lab is rejected with a clear error',
 $labsDb->machine_labs->updateOne(['instance_hash' => $ownedHash], ['$set' => ['status' => 'deploying']]);
 [$dHttp, $dJson] = ensure_post($cookie, ['lab' => $labType, 'hash' => $ownedHash]);
 test('Deploying lab is rejected with a clear error',
-    $dHttp === 200
+    $dHttp === 409
         && ($dJson['status'] ?? '') === 'error'
         && stripos($dJson['error'] ?? '', 'being deployed') !== false,
     'http=' . $dHttp . ' body=' . json_encode($dJson));
