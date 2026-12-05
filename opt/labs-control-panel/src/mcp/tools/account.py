@@ -151,6 +151,13 @@ class ListLabsResult(TypedDict, total=False):
 async def list_labs(ctx: Context, type: str = "all") -> ListLabsResult:
     """List the user's deployed labs and copies. Use it first: it is the only source of instance ids.
 
+    Covers every lab of the account — running, stopped or failed — with the
+    slug, name, type, live status, VPN address and launch flags of each.
+
+    `type`: 'all' (default) returns every lab. 'machine' returns labs you
+    work in. 'mcp' returns MCP labs, which serve tools to your AI
+    (reached with lab_mcp_servers / lab_mcp_call).
+
     This lists deployed labs, not templates (use list_templates). It
     includes labs shared with the user and labs of their organization or
     department (owner_type tells them apart). An empty list means no
@@ -169,10 +176,15 @@ async def list_labs(ctx: Context, type: str = "all") -> ListLabsResult:
     `live`). `scale_groups_unavailable` means membership is unknown, not
     "no groups".
 
-    Args:
-        type: 'all' (default) returns every lab. 'machine' returns labs
-            you work in. 'mcp' returns MCP labs, which serve tools to
-            your AI (reached with lab_mcp_servers / lab_mcp_call).
+    Why restart: redeploying recreates the container; home directory files
+    stay, other files are lost. A restart (stop + deploy) resets the
+    expiry clock and applies saved routing, SSH keys and passwords. Some
+    templates rebuild /home on every deploy, so never use the home
+    directory as a data_path for verify_restart.
+
+    Why details matter: the `type` filter lets you scope to machine labs
+    (SSH/web) or MCP labs (tools only), avoiding calls against labs that
+    cannot serve the kind of connection you need.
     """
     user = await get_current_user(ctx)
     if type not in ("all", "machine", "mcp"):
