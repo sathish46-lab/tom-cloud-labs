@@ -133,4 +133,4 @@ if __name__ == "__main__":
 
     logger.info(f"Starting Tom Labs MCP Server on port {port}")
     app = MCPConnectionTrackingMiddleware(mcp.streamable_http_app())
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    uvicorn.run(app, host="127.0.0.1", port=port)

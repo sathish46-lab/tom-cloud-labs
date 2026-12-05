@@ -15,6 +15,11 @@
       "type": "remote",
       "url": "https://labs.tomweb.in/mcp",
       "enabled": true
+    },
+    "DevLab": {
+      "type": "remote",
+      "url": "https://dev.tomweb.in/mcp",
+      "enabled": true
     }
   }
 }

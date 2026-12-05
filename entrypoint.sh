@@ -280,10 +280,7 @@ cat <<EOF > /etc/apache2/sites-available/labs.conf
     # (Conditional — see FORCE_XFP_HTTPS above.)
 ${XFP_HTTPS_HEADER}
 
-    # OAuth discovery metadata
-    ProxyPass /.well-known/oauth-authorization-server http://127.0.0.1:8099/.well-known/oauth-authorization-server
-    ProxyPassReverse /.well-known/oauth-authorization-server http://127.0.0.1:8099/.well-known/oauth-authorization-server
-
+    # OAuth protected-resource metadata — still served by Python MCP server
     ProxyPass /.well-known/oauth-protected-resource http://127.0.0.1:8099/.well-known/oauth-protected-resource
     ProxyPassReverse /.well-known/oauth-protected-resource http://127.0.0.1:8099/.well-known/oauth-protected-resource
 

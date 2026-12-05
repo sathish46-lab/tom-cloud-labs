@@ -43,7 +43,8 @@ if (is_string($redirectUris)) {
     $redirectUris = [$redirectUris];
 }
 
-// Validate redirect URIs are absolute http/https URIs
+// Validate redirect URIs: loopback or HTTPS only
+$loopbackHosts = ['127.0.0.1', 'localhost', '::1'];
 foreach ($redirectUris as $uri) {
     if (!filter_var($uri, FILTER_VALIDATE_URL)) {
         api_json([
@@ -53,13 +54,19 @@ foreach ($redirectUris as $uri) {
         exit;
     }
     $parts = parse_url($uri);
-    if (!in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'])) {
-        api_json([
-            'error' => 'invalid_redirect_uri',
-            'error_description' => "redirect_uri must use http or https: $uri"
-        ], 400);
-        exit;
+    $scheme = strtolower($parts['scheme'] ?? '');
+    $host = strtolower($parts['host'] ?? '');
+    if ($scheme === 'https') {
+        continue;
     }
+    if ($scheme === 'http' && in_array($host, $loopbackHosts, true)) {
+        continue;
+    }
+    api_json([
+        'error' => 'invalid_redirect_uri',
+        'error_description' => "redirect_uri must be HTTPS or loopback (127.0.0.1/localhost/::1): $uri"
+    ], 400);
+    exit;
 }
 
 require_once __DIR__ . '/../../lib/core/MCPOAuth.class.php';

@@ -75,7 +75,15 @@ class MCPConnectionTrackingMiddleware:
         headers = {}
         for k, v in scope.get("headers") or []:
             try:
-                headers[k.decode("latin-1").lower()] = v.decode("latin-1")
+                key = k.decode("latin-1").lower()
+            except Exception:
+                continue
+            # Strip client-supplied identity headers that the Python OAuth
+            # path used to trust. Identity comes only from PHP sessions now.
+            if key in ("x-user-email", "x-user-id"):
+                continue
+            try:
+                headers[key] = v.decode("latin-1")
             except Exception:
                 pass
 

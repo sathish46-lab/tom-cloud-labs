@@ -58,6 +58,7 @@ services:
       - STATS_DB=${STATS_DB:-}
       - PASSIVE_DB=${PASSIVE_DB:-}
       - MCP_MONGO_PASS=${MCP_MONGO_PASS:?Set MCP_MONGO_PASS in .env}
+      - MCP_PUBLIC_URL=${MCP_PUBLIC_URL:?Set MCP_PUBLIC_URL in .env}
       - MYSQL_HOST=mysql.tomweb.in
       - MYSQL_PORT=3306
       - POSTGRES_HOST=postgres.tomweb.in
