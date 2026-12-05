@@ -5,7 +5,7 @@ User identity, history, and MCP client management.
 from mcp.server.fastmcp import Context
 from mcp.types import Tool, TextContent
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, TypedDict
 from mcp.server.fastmcp import Context
 
 from src.mcp import help_content
@@ -117,13 +117,66 @@ def _lab_instance_row(lab: dict) -> dict:
     }
 
 
-async def list_labs(ctx: Context) -> dict[str, Any]:
+class _ListLabsInstance(TypedDict, total=False):
+    instance_hash: str
+    lab: str
+    lab_name: str
+    display_name: str
+    status: str
+    active: bool
+    running: bool
+    health: str
+    is_copy: bool
+    slot: Any
+    owner_type: str
+    type: str
+    dashboard_url: str
+    public: bool
+    ip: str
+    stability: str
+    free: bool
+    avatar_url: Any
+    icon: Any
+    launch: Any
+    health_state: Any
+
+
+class ListLabsResult(TypedDict, total=False):
+    labs: Dict[str, Any]
+    scale_groups_unavailable: str
+    total: int
+    truncated: bool
+
+
+async def list_labs(ctx: Context, type: str = "all") -> ListLabsResult:
     """List the user's deployed labs and copies. Use it first: it is the only source of instance ids.
 
-    Covers every lab of the account — running, stopped or failed — with the
-    slug, name, type, live status, VPN address and launch flags of each.
+    This lists deployed labs, not templates (use list_templates). It
+    includes labs shared with the user and labs of their organization or
+    department (owner_type tells them apart). An empty list means no
+    deployed labs; it says nothing about access. A lab not listed here is
+    managed in the web dashboard.
+
+    A lab is up only when `running` and `active` are both true; `status`
+    is the last stored lifecycle word and can be stale.
+
+    `health_state` is `{state, declared, raw}`. `declared: false` means
+    the lab has no healthcheck (common, not a fault). Otherwise `state` is
+    docker's live verdict: `starting`, `healthy` or `unhealthy`. Report a
+    lasting `unhealthy`.
+
+    `scale_groups` summarises each scale group (`lab`, `members`, `size`,
+    `live`). `scale_groups_unavailable` means membership is unknown, not
+    "no groups".
+
+    Args:
+        type: 'all' (default) returns every lab. 'machine' returns labs
+            you work in. 'mcp' returns MCP labs, which serve tools to
+            your AI (reached with lab_mcp_servers / lab_mcp_call).
     """
     user = await get_current_user(ctx)
+    if type not in ("all", "machine", "mcp"):
+        raise ValueError(f"type must be 'all', 'machine' or 'mcp', got {type!r}")
     ownership = get_ownership()
     labs = ownership.list_user_labs(user)
     instances = [_lab_instance_row(lab) for lab in labs]
