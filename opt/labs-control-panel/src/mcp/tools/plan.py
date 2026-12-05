@@ -13,6 +13,7 @@ from typing import Any, Optional
 from mcp.server.fastmcp import Context
 
 from src.mcp.deps import get_current_user
+from src.mcp.ownership import get_ownership
 from src.mcp.registry import TOOLS
 
 TEMPLATE_DIR = "/opt/labs-control-panel/lab-templates"
@@ -200,10 +201,20 @@ def _db():
     return pymongo.MongoClient(cfg.mongo_uri)[cfg.main_db]
 
 
-def _find_lab(term):
+def _my_devices(db, user):
+    ownership = get_ownership()
+    ids = ownership._user_identifiers(user)
+    return list(db.devices.find({"$and": [{"$or": [
+        {"email": user.get("email")}, {"user_id": {"$in": ids}},
+    ]}, {"status": {"$ne": "deleted"}}]}))
+
+
+def _find_lab(user, db, term):
     if not term:
         return None
-    doc = _db()["machine_labs"].find_one({"instance_hash": term})
+    ownership = get_ownership()
+    ids = ownership._user_identifiers(user)
+    doc = db["machine_labs"].find_one({"instance_hash": term, "user_id": {"$in": ids}})
     if doc:
         return {"kind": "lab", "name": doc.get("lab_type") or "lab",
                 "instance_id": doc["instance_hash"],
@@ -211,41 +222,52 @@ def _find_lab(term):
     return None
 
 
-def _find_domain(term):
+def _find_domain(user, db, term):
     if not term:
         return None
-    user = term if "." in term else None
-    doc = _db()["domains"].find_one({"domain": term})
+    doc = db["domains"].find_one({"domain": term, "user_id": user["user_id"]})
     if doc:
         return {"kind": "domain", "name": doc["domain"], "email": doc.get("email"),
                 "verified": bool(doc.get("verified")), "in_use": bool(doc.get("in_use"))}
     return None
 
 
-def _find_device(term=None):
-    q = {"deleted_at": None, "status": {"$ne": "deleted"}}
+def _find_device(user, db, term=None):
+    ownership = get_ownership()
+    ids = ownership._user_identifiers(user)
+    # Must be owned by the user AND not deleted
+    base = {
+        "$and": [
+            {"$or": [
+                {"email": user.get("email")},
+                {"user_id": {"$in": ids}},
+            ]},
+            {"status": {"$ne": "deleted"}}
+        ]
+    }
     if term:
-        q["$or"] = [{"device_name": term}, {"assigned_ip": term}]
-    doc = _db()["devices"].find_one(q)
+        # When looking up a specific device, it must also match the term
+        base["$and"].append({"$or": [{"device_name": term}, {"assigned_ip": term}]})
+    doc = db["devices"].find_one(base)
     if doc:
         return {"kind": "device", "name": doc.get("device_name") or "device",
                 "device_id": str(doc["_id"]), "type": doc.get("device_type", "")}
     return None
 
 
-def _find_ssh_key(term):
+def _find_ssh_key(user, db, term):
     if not term:
         return None
-    doc = _db()["ssh_keys"].find_one({"title": term})
+    doc = db["ssh_keys"].find_one({"title": term, "email": user.get("email")})
     if doc:
         return {"kind": "ssh_key", "name": doc.get("title") or "key", "key_id": str(doc["_id"])}
     return None
 
 
-def _database(term):
+def _database(user, db, term):
     if not term:
         return None
-    svc = _db()["mysql_users"].find_one({"username": term})
+    svc = db["mysql_users"].find_one({"username": term, "user_id": user["user_id"]})
     if svc:
         return {"kind": "database", "name": term, "service": "mysql"}
     return None
@@ -288,20 +310,25 @@ async def connect_guide(ctx: Context, from_: str = "", to: str = "", pair: str =
         return {"guides": guides}
 
     def find(term):
-        return _find_lab(term) or _find_domain(term) or _find_device(term) or _find_ssh_key(term) or _database(term)
+        return (_find_lab(user, db, term) or _find_domain(user, db, term)
+                or _find_device(user, db, term) or _find_ssh_key(user, db, term)
+                or _database(user, db, term))
 
     a, b = find(from_), find(to)
     if a is None or b is None:
         missing = [f for f, v in (("from", a), ("to", b)) if v is None]
+        ownership = get_ownership()
+        my_labs = ownership.list_user_labs(user)
+        my_devices = _my_devices(db, user)
         return {"assigned": {"from_": from_ or None, "to": to or None},
                 "candidates_note": f"Could not resolve {missing} as one of your resources.",
                 "candidates_kinds": ["lab", "domain", "device", "ssh key", "database"],
                 "assignable_resources": {"labs": [
                     {"instance_id": d["instance_hash"], "name": d.get("lab_type")}
-                    for d in db["machine_labs"].find({}, {"instance_hash": 1, "lab_type": 1})],
-                    "domains": [d["domain"] for d in db["domains"].find({}, {"domain": 1}) if d.get("email") == email],
-                    "devices": [d.get("device_name", str(d["_id"])) for d in db["devices"].find({"deleted_at": None})],
-                    "ssh_keys": [d.get("title", str(d["_id"])) for d in db["ssh_keys"].find({}, {"title": 1}) if d.get("email") == email]}}
+                    for d in my_labs],
+                    "domains": [d["domain"] for d in db["domains"].find({"user_id": user["user_id"]}, {"domain": 1})],
+                    "devices": [d.get("device_name", str(d["_id"])) for d in my_devices],
+                    "ssh_keys": [d.get("title", str(d["_id"])) for d in db["ssh_keys"].find({"email": user.get("email")}, {"title": 1})]}}
 
     pair_id = f"{a['kind']}_{b['kind']}" if a["kind"] != b["kind"] else f"{a['kind']}_{b['kind']}"
     if pair_id == "domain_lab":
