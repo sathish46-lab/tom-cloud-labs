@@ -16,10 +16,15 @@ api_json(['error' => 'Method not allowed'], 405);
 
 require_once __DIR__ . '/../../lib/core/MCPOAuth.class.php';
 
-// Determine base URL - MCP server runs at /mcp on main domain
-$scheme = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http';
-$host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-$baseUrl = $scheme . '://' . $host;
+// Base URL must come from MCP_PUBLIC_URL, never from the request scheme
+// or Host header (Traefik terminates TLS; Apache sees http).
+$baseUrl = getenv('MCP_PUBLIC_URL');
+if (!$baseUrl) {
+    http_response_code(500);
+    header('Content-Type: application/json');
+    echo json_encode(['error' => 'MCP_PUBLIC_URL is not configured']);
+    exit;
+}
 
 $metadata = MCPOAuth::getServerMetadata($baseUrl);
 

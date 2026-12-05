@@ -909,4 +909,8 @@ systemctl is-active --quiet apache2 && systemctl reload apache2 || true
 systemctl is-active --quiet traefik && systemctl restart traefik || true
 
 echo "[INFO] Handing over control to systemd!"
+# Ensure MCP_PUBLIC_URL is inherited by all systemd services (Apache, etc.)
+export MCP_PUBLIC_URL
+# Make MCP_PUBLIC_URL available to PHP under Apache (apachectl sources envvars)
+echo "export MCP_PUBLIC_URL=${MCP_PUBLIC_URL}" >> /etc/apache2/envvars
 exec /lib/systemd/systemd

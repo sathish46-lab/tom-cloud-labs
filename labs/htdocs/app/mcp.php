@@ -13,8 +13,9 @@ Session::addMetaTag(['name' => 'robots', 'content' => 'noindex, nofollow']);
 Session::addMetaTag(['name' => 'description', 'content' => 'MCP Inspector - Explore, test, and connect MCP tools']);
 
 $isLoggedIn = (Session::getAuthStatus() === Constants::STATUS_LOGGEDIN);
-$scheme = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http';
-$baseUrl = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+// Base URL must come from MCP_PUBLIC_URL, never from the request scheme
+// or Host header (Traefik terminates TLS; Apache sees http).
+$baseUrl = getenv('MCP_PUBLIC_URL') ?: 'https://dev.tomweb.in';
 $redirectUri = $baseUrl . '/mcp';
 $clientId = '';
 $authUrl = $isLoggedIn ? '' : '/signin?redirect=' . urlencode('/mcp');
