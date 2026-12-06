@@ -257,7 +257,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("delete_ssh_key",     "ssh", "destructive"),
 
     # ── ssl ──
-    _t("list_ssl_certificates", "ssl", "read", title="List ssl certificates"),
+    _t("list_ssl_certificates", "ssl", "read", title="List SSL certificates"),
     _t("ssl_troubleshoot",      "ssl", "read"),
     _t("request_ssl_reissue",   "ssl", "write"),
     _t("cancel_ssl_request",    "ssl", "write"),

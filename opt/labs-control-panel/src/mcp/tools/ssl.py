@@ -11,7 +11,8 @@ import base64
 import json
 import os
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Annotated, Dict, List, Optional
+from pydantic import Field
 
 from mcp.server.fastmcp import Context
 
@@ -129,13 +130,8 @@ async def _resolve_a(domain: str) -> Optional[str]:
 
 # Registry: src/mcp/registry.py (entry "list_ssl_certificates") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def list_ssl_certificates(ctx: Context, refresh: bool = False) -> dict[str, Any]:
-    """List TLS certificates covering domains you own (issue/expiry, SANs, days left).
-
-    Args:
-        refresh: rebuild the certificate data instead of reading the cache.
-          Allowed only a few times in a short window (shared with ssl_troubleshoot).
-    """
+async def list_ssl_certificates(ctx: Context, refresh: Annotated[bool, Field(description="Rebuild the certificate data instead of reading the cache. Allowed only a few times in a short window, shared with ssl_troubleshoot.")] = False) -> dict[str, Any]:
+    """List the user's SSL (HTTPS) certificates with status and expiry. Use it for any question about their certificates. Rows come most urgent first. Each has 'status', 'means' (what to do), 'days_left' and 'expires_on'. A certificate is not a domain: all domains a lab exposes share one certificate, and a domain no lab exposes has none. This is normal. The platform renews automatically. expiring_soon needs no action. Only renewal_failing, issuance_failing and expired are problems; call ssl_troubleshoot for the fix. requests shows re-issue requests already filed."""
     user = await get_current_user(ctx)
     db = get_db()
     owned = _owned_names(db, user)
