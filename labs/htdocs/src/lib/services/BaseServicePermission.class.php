@@ -78,7 +78,7 @@ abstract class BaseServicePermission
         }
 
         if ($decoded['status'] !== 'success') {
-            return ServiceResponse::error((int) $decoded['code'], $errorMessage);
+            return ServiceResponse::error((int) $decoded['code'], $errorMessage . ': ' . $decoded['message']);
         }
 
         $data = $decoded['data'] ?? [];
@@ -147,7 +147,7 @@ abstract class BaseServicePermission
         $client = $this->config['vhost_connection']
             ? \VhostConnection::getClient()
             : \DatabaseConnection::getClient();
-        return $client->selectDatabase(DatabaseConnection::getMainDbName());
+        return $client->selectDatabase(\DatabaseConnection::getMainDbName());
     }
 
     protected function validateName(string $name, int $min = 1, int $max = 64): int
@@ -212,9 +212,19 @@ abstract class BaseServicePermission
     protected function internalError(\Throwable $e, string $method): ServiceResponse
     {
         $context = 'services/' . $this->service . '/' . $method;
+        // Raw failure is audited for admins; user only sees a generic message.
+        \errors_report([
+            'context' => $context,
+            'message' => $e->getMessage(),
+            'extra'   => [
+                'class' => get_class($e),
+                'file'  => $e->getFile(),
+                'line'  => $e->getLine(),
+            ],
+        ]);
         return ServiceResponse::error(
             ServiceStatusCodes::OPERATION_FAILED,
-            \errors_from_exception($e, $context)['error']
+            'Database operation failed.'
         );
     }
 

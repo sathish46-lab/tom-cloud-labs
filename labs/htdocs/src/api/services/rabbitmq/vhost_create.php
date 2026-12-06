@@ -19,4 +19,6 @@ try {
     )->send();
 } catch (\ServiceValidationException $e) {
     ServiceResponse::error($e->getCode())->send();
+} catch (\Throwable $e) {
+    ServiceResponse::error(ServiceStatusCodes::OPERATION_FAILED, 'Database operation failed.')->send();
 }

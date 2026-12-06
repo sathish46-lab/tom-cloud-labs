@@ -20483,8 +20483,14 @@ async function submitFork() {
             if (modal) modal.hide();
             form.reset();
         } else {
-            const errorMsg = await response.text();
-            alert('Error: ' + (errorMsg || 'Unknown error'));
+            let errorMsg = 'Unknown error';
+            try {
+                const err = await response.json();
+                errorMsg = err.error || err.message || errorMsg;
+            } catch {
+                errorMsg = await response.text();
+            }
+            alert('Error: ' + errorMsg);
         }
     } catch (e) {
         console.error(e);
@@ -21939,8 +21945,11 @@ async function executeRedeploy(labType) {
     });
 
     const data = await response.json();
+    if (!response.ok || data.status !== "success") {
+      throw new Error(data.error || `HTTP ${response.status}`);
+    }
 
-    if (data.status === 'success' && data.hash) {
+    if (data.hash) {
       const prevHash = window.SESSION_HASH;
       window.SESSION_HASH = data.hash;
 
@@ -21967,6 +21976,9 @@ async function executeRedeploy(labType) {
     DeployProgress.hide();
     if (headerRedeployBtn) Dashboard.toggleLoading(headerRedeployBtn, false);
     if (deployBtn) { deployBtn.classList.remove("disabled"); deployBtn.innerHTML = '<i class="bx bx-refresh fs-6 text-dark"></i> <span class="small text-dark">Redeploy</span>'; }
+    if (typeof TomNotify !== "undefined") {
+      TomNotify.show("Redeploy failed: " + e.message, "Error", "danger", 5000);
+    }
   }
 }
 
@@ -28922,6 +28934,14 @@ var ServiceManager = (function() {
     var config = {};
     var currentTargetUser = '';
 
+    function showToast(message, title, type) {
+        if (window.TomNotify && typeof window.TomNotify.show === 'function') {
+            window.TomNotify.show(message, title || 'Notification', type || 'info');
+        } else {
+            alert((title ? title + ': ' : '') + message);
+        }
+    }
+
     function init(opts) {
         config = Object.assign({
             type: '',              // mysql, mongodb, postgresql, mariadb, rabbitmq, redis
@@ -28976,7 +28996,7 @@ var ServiceManager = (function() {
         var originalText = btn.innerHTML;
 
         if (!username || password.length < 8) {
-            alert('Please enter a valid username and a password of at least 8 characters.');
+            showToast('Please enter a valid username and a password of at least 8 characters.', 'Error', 'error');
             return;
         }
 
@@ -28995,10 +29015,10 @@ var ServiceManager = (function() {
             if (data.success) {
                 window.location.reload();
             } else {
-                alert('Error: ' + (data.error || 'Failed to create user'));
+                showToast(data.error || 'Failed to create user', 'Error', 'error');
             }
         } catch (e) {
-            alert('Network error occurred.');
+            showToast('Network error occurred.', 'Error', 'error');
         } finally {
             btn.innerHTML = originalText;
             btn.disabled = false;
@@ -29020,10 +29040,10 @@ var ServiceManager = (function() {
             if (data.success) {
                 window.location.href = config.redirectBase;
             } else {
-                alert('Error: ' + (data.error || 'Failed to delete user'));
+                showToast(data.error || 'Failed to delete user', 'Error', 'error');
             }
         } catch (e) {
-            alert('Network error occurred.');
+            showToast('Network error occurred.', 'Error', 'error');
         }
     }
 
@@ -29045,7 +29065,7 @@ var ServiceManager = (function() {
         var originalText = btn.innerHTML;
 
         if (!rawName) {
-            alert('Please enter a ' + config.entityLabel.toLowerCase() + ' name.');
+            showToast('Please enter a ' + config.entityLabel.toLowerCase() + ' name.', 'Error', 'error');
             return;
         }
 
@@ -29068,10 +29088,10 @@ var ServiceManager = (function() {
             if (data.success) {
                 window.location.reload();
             } else {
-                alert('Error: ' + (data.error || 'Failed to create ' + config.entityLabel.toLowerCase()));
+                showToast(data.error || 'Failed to create ' + config.entityLabel.toLowerCase(), 'Error', 'error');
             }
         } catch (e) {
-            alert('Network error occurred.');
+            showToast('Network error occurred.', 'Error', 'error');
         } finally {
             btn.innerHTML = originalText;
             btn.disabled = false;
@@ -29085,7 +29105,7 @@ var ServiceManager = (function() {
         var originalText = btn.innerHTML;
 
         if (!rawName) {
-            alert('Please enter a ' + config.entityLabel.toLowerCase() + ' name.');
+            showToast('Please enter a ' + config.entityLabel.toLowerCase() + ' name.', 'Error', 'error');
             return;
         }
 
@@ -29109,10 +29129,10 @@ var ServiceManager = (function() {
                 document.getElementById('new-db-name').value = '';
                 switchUser(username);
             } else {
-                alert('Error: ' + (data.error || 'Failed to create ' + config.entityLabel.toLowerCase()));
+                showToast(data.error || 'Failed to create ' + config.entityLabel.toLowerCase(), 'Error', 'error');
             }
         } catch (e) {
-            alert('Network error occurred.');
+            showToast('Network error occurred.', 'Error', 'error');
         } finally {
             btn.innerHTML = originalText;
             btn.disabled = false;
@@ -29187,10 +29207,10 @@ var ServiceManager = (function() {
             if (data.success) {
                 window.location.reload();
             } else {
-                alert('Error: ' + (data.error || 'Failed to delete ' + config.entityLabel.toLowerCase()));
+                showToast(data.error || 'Failed to delete ' + config.entityLabel.toLowerCase(), 'Error', 'error');
             }
         } catch (e) {
-            alert('Network error occurred.');
+            showToast('Network error occurred.', 'Error', 'error');
         }
     }
 

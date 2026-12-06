@@ -11,6 +11,14 @@ var ServiceManager = (function() {
     var config = {};
     var currentTargetUser = '';
 
+    function showToast(message, title, type) {
+        if (window.TomNotify && typeof window.TomNotify.show === 'function') {
+            window.TomNotify.show(message, title || 'Notification', type || 'info');
+        } else {
+            alert((title ? title + ': ' : '') + message);
+        }
+    }
+
     function init(opts) {
         config = Object.assign({
             type: '',              // mysql, mongodb, postgresql, mariadb, rabbitmq, redis
@@ -65,7 +73,7 @@ var ServiceManager = (function() {
         var originalText = btn.innerHTML;
 
         if (!username || password.length < 8) {
-            alert('Please enter a valid username and a password of at least 8 characters.');
+            showToast('Please enter a valid username and a password of at least 8 characters.', 'Error', 'error');
             return;
         }
 
@@ -84,10 +92,10 @@ var ServiceManager = (function() {
             if (data.success) {
                 window.location.reload();
             } else {
-                alert('Error: ' + (data.error || 'Failed to create user'));
+                showToast(data.error || 'Failed to create user', 'Error', 'error');
             }
         } catch (e) {
-            alert('Network error occurred.');
+            showToast('Network error occurred.', 'Error', 'error');
         } finally {
             btn.innerHTML = originalText;
             btn.disabled = false;
@@ -109,10 +117,10 @@ var ServiceManager = (function() {
             if (data.success) {
                 window.location.href = config.redirectBase;
             } else {
-                alert('Error: ' + (data.error || 'Failed to delete user'));
+                showToast(data.error || 'Failed to delete user', 'Error', 'error');
             }
         } catch (e) {
-            alert('Network error occurred.');
+            showToast('Network error occurred.', 'Error', 'error');
         }
     }
 
@@ -134,7 +142,7 @@ var ServiceManager = (function() {
         var originalText = btn.innerHTML;
 
         if (!rawName) {
-            alert('Please enter a ' + config.entityLabel.toLowerCase() + ' name.');
+            showToast('Please enter a ' + config.entityLabel.toLowerCase() + ' name.', 'Error', 'error');
             return;
         }
 
@@ -157,10 +165,10 @@ var ServiceManager = (function() {
             if (data.success) {
                 window.location.reload();
             } else {
-                alert('Error: ' + (data.error || 'Failed to create ' + config.entityLabel.toLowerCase()));
+                showToast(data.error || 'Failed to create ' + config.entityLabel.toLowerCase(), 'Error', 'error');
             }
         } catch (e) {
-            alert('Network error occurred.');
+            showToast('Network error occurred.', 'Error', 'error');
         } finally {
             btn.innerHTML = originalText;
             btn.disabled = false;
@@ -174,7 +182,7 @@ var ServiceManager = (function() {
         var originalText = btn.innerHTML;
 
         if (!rawName) {
-            alert('Please enter a ' + config.entityLabel.toLowerCase() + ' name.');
+            showToast('Please enter a ' + config.entityLabel.toLowerCase() + ' name.', 'Error', 'error');
             return;
         }
 
@@ -198,10 +206,10 @@ var ServiceManager = (function() {
                 document.getElementById('new-db-name').value = '';
                 switchUser(username);
             } else {
-                alert('Error: ' + (data.error || 'Failed to create ' + config.entityLabel.toLowerCase()));
+                showToast(data.error || 'Failed to create ' + config.entityLabel.toLowerCase(), 'Error', 'error');
             }
         } catch (e) {
-            alert('Network error occurred.');
+            showToast('Network error occurred.', 'Error', 'error');
         } finally {
             btn.innerHTML = originalText;
             btn.disabled = false;
@@ -276,10 +284,10 @@ var ServiceManager = (function() {
             if (data.success) {
                 window.location.reload();
             } else {
-                alert('Error: ' + (data.error || 'Failed to delete ' + config.entityLabel.toLowerCase()));
+                showToast(data.error || 'Failed to delete ' + config.entityLabel.toLowerCase(), 'Error', 'error');
             }
         } catch (e) {
-            alert('Network error occurred.');
+            showToast('Network error occurred.', 'Error', 'error');
         }
     }
 
