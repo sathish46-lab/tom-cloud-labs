@@ -58,6 +58,7 @@ class ToolSpec:
     enabled: bool = True      # False => never registered, never callable
     idempotent: Optional[bool] = None   # override the class default
     purpose: str = ""         # one-liner for Discovery UI / help (falls back to docstring)
+    title: Optional[str] = None   # human-readable MCP tool title (falls back to wire name)
     confirm: bool = False     # destructive tools: caller must pass confirm=True
 
     def __post_init__(self):
@@ -80,7 +81,7 @@ def _t(name: str, module: str, cls: str, **kw) -> ToolSpec:
 TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     # ── account ──
     _t("whoami",            "account",  "read"),
-    _t("list_labs",         "account",  "read"),
+    _t("list_labs",         "account",  "read", title="List labs"),
     _t("my_mcp_clients",    "account",  "read"),
     _t("my_history",        "account",  "read"),
     _t("help",              "account",  "read"),
@@ -221,7 +222,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
 
     # ── domains ──
     _t("available_domains", "domains", "read", enabled=False),
-    _t("list_domains",       "domains", "read"),
+    _t("list_domains",       "domains", "read", title="List domains"),
     _t("domain_status",      "domains", "read"),
     _t("connect_info",       "domains", "read"),
     _t("domain_ssl", "domains", "read", enabled=False),

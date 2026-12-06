@@ -369,14 +369,8 @@ async def add_domain(lab: str, domain: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "list_domains") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def list_domains(ctx: Context) -> dict[str, Any]:
-    """List all domains registered by the current user.
-
-    Shows the global domain inventory with verification status and usage.
-    Use this to see what domains are available before assigning to a lab.
-
-    When the user asks about domains, call this first to show what's available.
-    """
+async def list_domains(ctx: Context, lab: str | None = None, org: str | None = None) -> dict[str, Any]:
+    """The caller's domains — every one of them, with SSL status and expiry. Use this whenever the user asks to see, list, read or check their domains or DNS, or which lab a domain points to. Both arguments are optional and the full list comes back without them. **A domain here is not necessarily serving anything.** Registering a name only reserves it; it answers publicly over HTTPS once it is attached to a lab and that lab has been deployed. `in_use` / `linked_instance` is what says a lab is actually behind it — a row with neither is a name nobody can reach yet, however verified it looks. `domains` is that list, the same set and the same fields the Domains page of the web dashboard shows: * `domain` — the FQDN. `common_name` is just its left label. * `selfmade` — minted under a platform `zone` (these count against `limits.selfmade_limit`), versus a domain the user owns themselves, which is unlimited and reports `service: "Custom"`. * `verified` — proved by an A record. An unverified domain is IGNORED at deploy time rather than refused, so a lab silently not serving on a name is usually this. * `in_use` / `linked_instance` — which lab, if any, is serving it. A domain linked to the lab you are about to deploy is still usable BY that lab; one linked elsewhere has to be freed first. * `a_record` — what it resolved to when the platform last checked. **`lab_domains` is the other half, and it is usually the bigger one.** Every lab serves on hostnames nobody registered, derived from its instance id, each carrying `instance_id` so it joins to `list_labs`: * `kind: "codeserver"` — `<instanceid>.<csdomain>`, the built-in proxy and code-server host every instance gets. * `kind: "service_proxy"` — one per service the lab TEMPLATE exposes, with the `port` and `scheme` it is served on, e.g. `minio-<instanceid>.<csdomain>:9090`. A template with three exposed services produces three of these. * `kind: "attached_orphan"` — a name the instance still claims whose registered row is gone."""
     user = await get_current_user(ctx)
 
     from src.mcp.db import get_db

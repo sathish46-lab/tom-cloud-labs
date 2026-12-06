@@ -5,7 +5,7 @@ User identity, history, and MCP client management.
 from mcp.server.fastmcp import Context
 from mcp.types import Tool, TextContent
 
-from typing import Any, Dict, List, TypedDict
+from typing import Any, Dict, List, Literal, TypedDict
 from mcp.server.fastmcp import Context
 
 from src.mcp import help_content
@@ -148,7 +148,7 @@ class ListLabsResult(TypedDict, total=False):
     truncated: bool
 
 
-async def list_labs(ctx: Context, type: str = "all") -> ListLabsResult:
+async def list_labs(ctx: Context, type: Literal["all", "machine", "mcp"] = "all") -> ListLabsResult:
     """List the user's deployed labs and copies. Use it first: it is the only source of instance ids.
 
     Covers every lab of the account — running, stopped or failed — with the
