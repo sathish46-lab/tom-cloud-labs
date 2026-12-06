@@ -504,7 +504,9 @@ async def service_credentials(service: str, username: str, ctx: Context) -> dict
     lines = _connect_lines(meta, username, host, port)
     url_in = lines["in_lab"]["url"]
     if meta["res"]:
-        dbs = [{"db_name": d.get(meta["rfield"]), "collation": d.get("collation")} for d in db[meta["res"]].find({**_my_filter(user), meta["ufield"]: username}, {meta["rfield"]: 1, "collation": 1, "_id": 0})]
+        uid_field = meta["ufield"].replace("_username", "_user_id")
+        db_filter = {**_my_filter(user), uid_field: str(doc["_id"])}
+        dbs = [{"db_name": d.get(meta["rfield"]), "collation": d.get("collation")} for d in db[meta["res"]].find(db_filter, {meta["rfield"]: 1, "collation": 1, "_id": 0})]
     else:
         dbs = []
     return json_response({
@@ -539,6 +541,9 @@ async def list_databases(
         return json_response({"error": f"Unknown service user '{username}' on {service}. Use list_services to see your usernames."})
     rows = []
     if meta["res"]:
-        for d in db[meta["res"]].find(user_filter, {"_id": 0, meta["rfield"]: 1, "collation": 1, "character_set": 1, "created_at": 1}):
+        # Databases collection stores *_user_id as a STRING (hex ObjectId), not ObjectId
+        uid_field = meta["ufield"].replace("_username", "_user_id")
+        db_filter = {**_my_filter(user), uid_field: str(udoc["_id"])}
+        for d in db[meta["res"]].find(db_filter, {"_id": 0, meta["rfield"]: 1, "collation": 1, "character_set": 1, "created_at": 1}):
             rows.append(d)
     return json_response({"service": service, "username": username, "databases": rows})
