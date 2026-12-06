@@ -296,8 +296,8 @@ def _is_mine(user, doc) -> bool:
     return (doc.get("email") == user.get("email")) or (str(doc.get("user_id")) in [str(x) for x in get_ownership()._user_identifiers(user)])
 
 
-async def list_networks(ctx: Context) -> dict[str, Any]:
-    """List the WireGuard networks (VPN interfaces) you can use."""
+async def list_networks(ctx: Context, org: str | None = None) -> dict[str, Any]:
+    """List the WireGuard networks (VPN interfaces, wgN) you can use, and whether you can create more. Roles: `wg0` is the shared public network; `owner` means you created it; `shared` means someone shared it with you. You can only share or delete networks you own. `can_create` says if you may create another network, and why not. Private networks are an organization feature. `peers` counts the devices on the network. A network cannot be deleted while this is above zero."""
     user = await get_current_user(ctx)
     db = get_db()
     peers = _peer_stats()

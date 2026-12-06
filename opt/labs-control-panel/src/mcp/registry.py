@@ -204,7 +204,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("networks",              "networks", "read", enabled=False),          # renamed -> list_networks
     _t("network_devices",       "networks", "read", enabled=False),          # folded into list_devices
     _t("wireguard_config",      "networks", "read", enabled=False),          # folded into device_config
-    _t("list_networks",         "networks", "read"),
+    _t("list_networks",       "networks", "read", title="List networks"),
     _t("list_devices",          "networks", "read"),
     _t("device_config",         "networks", "read"),
     _t("lab_wg_exposure",       "networks", "read"),
@@ -236,7 +236,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
 
     # ── services ──
     _t("databases",                "services", "read", enabled=False),  # Tom Labs semantics -> list_databases
-    _t("list_databases",           "services", "read"),
+    _t("list_databases",           "services", "read", title="List databases"),
     _t("list_services",            "services", "read"),
     _t("service_connect_info",     "services", "read"),
     _t("service_credentials",       "services", "read"),
