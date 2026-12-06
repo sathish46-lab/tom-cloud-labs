@@ -129,8 +129,13 @@ async def _resolve_a(domain: str) -> Optional[str]:
 
 # Registry: src/mcp/registry.py (entry "list_ssl_certificates") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def list_ssl_certificates(ctx: Context) -> dict[str, Any]:
-    """List TLS certificates covering domains you own (issue/expiry, SANs, days left)."""
+async def list_ssl_certificates(ctx: Context, refresh: bool = False) -> dict[str, Any]:
+    """List TLS certificates covering domains you own (issue/expiry, SANs, days left).
+
+    Args:
+        refresh: rebuild the certificate data instead of reading the cache.
+          Allowed only a few times in a short window (shared with ssl_troubleshoot).
+    """
     user = await get_current_user(ctx)
     db = get_db()
     owned = _owned_names(db, user)
