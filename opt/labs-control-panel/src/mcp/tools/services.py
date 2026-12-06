@@ -521,36 +521,24 @@ async def service_credentials(service: str, username: str, ctx: Context) -> dict
 
 async def list_databases(
     ctx: Context,
-    service: Annotated[str | None, Field(description="Which service: mysql, mariadb, postgresql, mongodb, redis or rabbitmq.")] = None,
-    username: Annotated[str | None, Field(description="The service username: 5-16 letters, digits or underscores, not only digits, and not a reserved name such as 'root' or 'admin'.")] = None,
+    service: Annotated[str, Field(description="Which service: mysql, mariadb, postgresql, mongodb, redis or rabbitmq.")],
+    username: Annotated[str, Field(description="The service username: 5-16 letters, digits or underscores, not only digits, and not a reserved name such as 'root' or 'admin'.")],
     org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
 ) -> dict[str, Any]:
     """List the databases of one of the user's service users. Each row has db_name (plus character_set and collation on SQL services). Names are full, with the <username>_ prefix. A username that is not yours is refused server-side, so a guess does not reach another account; it simply fails. Do not try variations. `service`: Which service: mysql, mariadb, postgresql, mongodb, redis or rabbitmq. `username`: The service username: 5-16 letters, digits or underscores, not only digits, and not a reserved name such as 'root' or 'admin'. `org`: Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you."""
     user = await get_current_user(ctx)
     db = get_db()
-    if service is not None:
-        if service not in SLUGS:
-            return json_response({"error": f"Unknown service '{service}'. Services: {', '.join(SLUGS)}"})
-        services_to_check = [service]
-    else:
-        services_to_check = list(SLUGS)
-    all_rows = []
-    for slug in services_to_check:
-        meta = _SERVICE_META[slug]
-        if meta["users"] not in db.list_collection_names():
-            continue
-        user_filter = _my_filter(user)
-        if username is not None:
-            user_filter[meta["ufield"]] = username
-        udoc = db[meta["users"]].find_one(user_filter)
-        if not udoc:
-            continue
-        if meta["res"]:
-            for d in db[meta["res"]].find(user_filter, {"_id": 0, meta["rfield"]: 1, "collation": 1, "character_set": 1, "created_at": 1}):
-                row = {"service": slug, "database": d.get(meta["rfield"])}
-                if "character_set" in d:
-                    row["character_set"] = d.get("character_set")
-                if "collation" in d:
-                    row["collation"] = d.get("collation")
-                all_rows.append(row)
-    return json_response({"databases": all_rows})
+    if service not in SLUGS:
+        return json_response({"error": f"Unknown service '{service}'. Services: {', '.join(SLUGS)}"})
+    meta = _SERVICE_META[service]
+    if meta["users"] not in db.list_collection_names():
+        return json_response({"error": f"The {meta['name']} service is not provisioned on this install."})
+    user_filter = {**_my_filter(user), meta["ufield"]: username}
+    udoc = db[meta["users"]].find_one(user_filter)
+    if not udoc:
+        return json_response({"error": f"Unknown service user '{username}' on {service}. Use list_services to see your usernames."})
+    rows = []
+    if meta["res"]:
+        for d in db[meta["res"]].find(user_filter, {"_id": 0, meta["rfield"]: 1, "collation": 1, "character_set": 1, "created_at": 1}):
+            rows.append(d)
+    return json_response({"service": service, "username": username, "databases": rows})
