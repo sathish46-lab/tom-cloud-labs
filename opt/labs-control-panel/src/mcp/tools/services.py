@@ -5,10 +5,12 @@ Databases, service credentials, service users.
 from mcp.server.fastmcp import Context
 from mcp.types import Tool, TextContent
 
-from typing import Any, Dict, Annotated
+from typing import Any, Annotated, Dict
 from pydantic import Field
+import json
+import os
 
-from src.mcp.db import get_db
+from src.mcp.db import get_config, get_db
 from src.mcp.deps import (
     AuthError,
     OwnershipError,
@@ -20,6 +22,19 @@ from src.mcp.deps import (
     run_labsctl,
 )
 from src.mcp.tools.ssl import _server_ip
+
+# Service host from service-credentials.json
+_IN_LAB_HOST = "TomCloudLab"
+_SERVICE_CREDENTIALS_PATH = "/opt/labs-control-panel/service-credentials.json"
+_SERVICE_HOSTS = {}
+try:
+    with open(_SERVICE_CREDENTIALS_PATH) as _fh:
+        _svc_creds = json.load(_fh)
+        for _slug in ("mysql", "mariadb", "postgresql", "mongodb", "redis", "rabbitmq"):
+            if _slug in _svc_creds and isinstance(_svc_creds[_slug], dict):
+                _SERVICE_HOSTS[_slug] = _svc_creds[_slug].get("host", _IN_LAB_HOST)
+except Exception:
+    _svc_creds = {}
 
 
 # Registry: src/mcp/registry.py (entry "databases") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
@@ -425,12 +440,10 @@ async def service_connect_info(
     org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
 ) -> dict[str, Any]:
     """How to connect a lab or app to the user's database or broker: host, port, username, database and a ready connection string. Use it for \"how do I connect my database to my lab\". Per service user: the in-lab host/port (from a lab's shell, startup script or app), the public endpoint when this install publishes one, the databases, and `connect` lines -- a URL, a client command (mysql / psql / mongosh / redis-cli) and a `DATABASE_URL=` line. The password is always the placeholder `<password>`. The real one comes from `service_credentials(service=..., username=...)` or the Services page. Give it to the user; never write it into a widget, file or summary."""
-    from src.mcp.db import get_config
     user = await get_current_user(ctx)
     db = get_db()
     cfg = get_config()
     ip = _server_ip()
-    platform_host = cfg.code_domain or "tomweb.shop"
     slugs = [service] if service else list(SLUGS)
     if service and service not in SLUGS:
         return json_response({"error": f"Unknown service '{service}'. Services: {', '.join(SLUGS)}"})
@@ -459,8 +472,9 @@ async def service_connect_info(
                     db_rows = [d.get(meta["rfield"]) for d in db_docs if d.get(meta["rfield"])]
                 except Exception:
                     db_docs = []
-            lines_in = _connect_lines(meta, u, _IN_LAB_HOST, meta["port"])
-            lines_public = _connect_lines(meta, u, platform_host, meta["port"]) if platform_host else None
+            host = _SERVICE_HOSTS.get(slug, _IN_LAB_HOST)
+            lines_in = _connect_lines(meta, u, host, meta["port"])
+            lines_public = _connect_lines(meta, u, host, meta["port"]) if host else None
             row = {
                 "username": u,
                 "database_count": n_res,
@@ -478,9 +492,9 @@ async def service_connect_info(
             out.append({
                 "service": slug,
                 "name": meta["name"],
-                "in_lab": {"host": _IN_LAB_HOST, "port": meta["port"]},
+                "in_lab": {"host": host, "port": meta["port"]},
                 "public": {
-                    "host": platform_host,
+                    "host": host,
                     "port": meta["port"],
                     "note": "Internet-reachable on public port (same in-lab port). Same per-user credentials.",
                 },
