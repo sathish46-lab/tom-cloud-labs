@@ -168,7 +168,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("wait_for_process",   "processes", "read"),
     _t("lab_process_logs",   "processes", "read"),
     _t("lab_stats",          "processes", "read"),
-        _t("storage_usage",     "storage", "read"),
+        _t("storage_usage",     "storage", "read", title="List storage usage"),
     _t("storage_space",     "storage", "read"),
     _t("lab_probe",         "processes", "write"),        # renamed from probe_lab
     _t("run_command",        "processes", "destructive"),

@@ -4,7 +4,8 @@ Account storage usage and object-storage endpoint refusals for this install.
 """
 from mcp.server.fastmcp import Context
 
-from typing import Any, Dict
+from typing import Any, Annotated, Dict
+from pydantic import Field
 
 from src.mcp.db import get_db
 from src.mcp.deps import get_current_user, get_ownership, json_response
@@ -87,8 +88,8 @@ async def prepare_download(path: str, ctx: Context) -> dict[str, Any]:
 
 # ── account storage usage (Tom Labs canonical name) ───────────────────────────
 
-async def storage_usage(ctx: Context, refresh: bool = False) -> dict[str, Any]:
-    """Show the user's storage limit and how much is used."""
+async def storage_usage(ctx: Context, refresh: Annotated[bool, Field(description="Rebuild the storage data instead of reading the cache. Allowed only a few times in a short window (shared with ssl_troubleshoot).")] = False) -> dict[str, Any]:
+    """Show the user's storage limit and how much is used. Each row has limit_gb, used_mb, free_mb, used_percent, pool. refresh=true rebuilds the data instead of reading the cache. Allowed only a few times in a short window, shared with ssl_troubleshoot."""
     user = await get_current_user(ctx)
     db = get_db()
     uid = user.get("user_id")
