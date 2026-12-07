@@ -88,8 +88,12 @@ async def prepare_download(path: str, ctx: Context) -> dict[str, Any]:
 
 # ── account storage usage (Tom Labs canonical name) ───────────────────────────
 
-async def storage_usage(ctx: Context, refresh: Annotated[bool, Field(description="Rebuild the storage data instead of reading the cache. Allowed only a few times in a short window (shared with ssl_troubleshoot).")] = False) -> dict[str, Any]:
-    """Show the user's storage limit and how much is used. Each row has limit_gb, used_mb, free_mb, used_percent, pool. refresh=true rebuilds the data instead of reading the cache. Allowed only a few times in a short window, shared with ssl_troubleshoot."""
+async def storage_usage(
+    ctx: Context,
+    refresh: Annotated[bool, Field(description="Measure now instead of reading the stored daily figure. Allowed only a few times in a short window. Use it after the user frees space.")] = False,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+) -> dict[str, Any]:
+    """Show the user's storage limit and how much is used. Use it when they ask about disk space or their quota. `used_mb` is updated once a day, so a recent delete may not show yet. Pass `refresh=true` to measure now (only a few times in a short window; `refreshes_left` shows what is left). `limit_gb` is in GB; every `*_mb` value is in MiB. Never add `deployments_mb` to `used_mb`: copies share blocks with home. What the copies really cost is `deployments_private_mb` (null until `deployments_measured` is true). This tool does not browse or delete files. For that, send the user to Account → Storage in the dashboard."""
     user = await get_current_user(ctx)
     db = get_db()
     uid = user.get("user_id")
