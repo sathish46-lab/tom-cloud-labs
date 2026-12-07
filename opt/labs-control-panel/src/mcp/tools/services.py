@@ -422,6 +422,7 @@ async def service_connect_info(
     ctx: Context,
     service: Annotated[str | None, Field(description="Which service: mysql, mariadb, postgresql, mongodb, redis or rabbitmq. Omit it to cover every service the user has users on.")] = None,
     username: Annotated[str | None, Field(description="One of the user's service usernames, to show only that one. Without `service`, every service is searched for it.")] = None,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
 ) -> dict[str, Any]:
     """How to connect a lab or app to the user's database or broker: host, port, username, database and a ready connection string. Use it for \"how do I connect my database to my lab\". Per service user: the in-lab host/port (from a lab's shell, startup script or app), the public endpoint when this install publishes one, the databases, and `connect` lines -- a URL, a client command (mysql / psql / mongosh / redis-cli) and a `DATABASE_URL=` line. The password is always the placeholder `<password>`. The real one comes from `service_credentials(service=..., username=...)` or the Services page. Give it to the user; never write it into a widget, file or summary."""
     from src.mcp.db import get_config
