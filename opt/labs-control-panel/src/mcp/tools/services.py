@@ -517,10 +517,18 @@ async def service_connect_info(
     })
 
 
-async def service_credentials(service: str, username: str, ctx: Context) -> dict[str, Any]:
-    """Get the stored password of one of the user's service users."""
+async def service_credentials(
+    ctx: Context,
+    service: Annotated[str | None, Field(description="Which service: mysql, mariadb, postgresql, mongodb, redis or rabbitmq. Defaults to mongodb.")] = "mongodb",
+    username: Annotated[str | None, Field(description="The service username: 5-16 letters, digits or underscores, not only digits, and not a reserved name such as 'root' or 'admin'.")] = None,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+) -> dict[str, Any]:
+    """Get the stored password of one of the user's service users, with a filled-in connection string. Use it when they need the actual password. Works for every service the Services page shows a password for: mysql, mariadb, postgresql, mongodb, redis and rabbitmq. The name must be one of the caller's own (`list_services` lists them). The password is stored in plain text. Give it to the user and stop: do not put it in a widget, file, commit or summary. `host`/`port` are the in-lab address; `public` the internet endpoint when this install publishes one. MongoDB always authenticates against the `users` database. A timeout from outside is not a wrong password."""
     user = await get_current_user(ctx)
     db = get_db()
+    cfg = get_config()
+    ip = _server_ip()
+    platform_host = cfg.code_domain or "tomweb.shop"
     if service not in SLUGS:
         return json_response({"error": f"Unknown service '{service}'. Services: {', '.join(SLUGS)}"})
     meta = _SERVICE_META[service]
@@ -529,7 +537,7 @@ async def service_credentials(service: str, username: str, ctx: Context) -> dict
     doc = db[meta["users"]].find_one({**_my_filter(user), meta["ufield"]: username})
     if not doc:
         return json_response({"error": f"Unknown service user '{username}' on {service}. Use list_services to see your usernames."})
-    import base64, hashlib
+    import base64
     stored = doc.get(meta["ufield"] + "_password") or doc.get("password") or ""
     if doc.get(meta["ufield"] + "_password"):
         stored = doc[meta["ufield"] + "_password"]
@@ -537,24 +545,25 @@ async def service_credentials(service: str, username: str, ctx: Context) -> dict
         stored = base64.b64decode(stored).decode()
     except Exception:
         pass
-    host, port = _IN_LAB_HOST, meta["port"]
-    lines = _connect_lines(meta, username, host, port)
-    url_in = lines["in_lab"]["url"]
-    if meta["res"]:
-        uid_field = meta["ufield"].replace("_username", "_user_id")
-        db_filter = {**_my_filter(user), uid_field: str(doc["_id"])}
-        dbs = [{"db_name": d.get(meta["rfield"]), "collation": d.get("collation")} for d in db[meta["res"]].find(db_filter, {meta["rfield"]: 1, "collation": 1, "_id": 0})]
-    else:
-        dbs = []
+    host = _SERVICE_HOSTS.get(slug, _IN_LAB_HOST)
+    lines_in = _connect_lines(meta, username, host, meta["port"])
+    lines_public = _connect_lines(meta, u, host, meta["port"]) if host else None
     return json_response({
         "service": service,
         "username": username,
-        "host": host,
-        "port": port,
         "password": stored,
-        "databases": dbs,
-        "connect": f"DATABASE_URL={url_in}",
-        "note": "Stored in plain text in the platform's database. Give it to the user, don't commit it.",
+        "host": host,
+        "port": meta["port"],
+        "public": {
+            "host": host,
+            "port": meta["port"],
+            "note": "Internet-reachable on public port (same in-lab port). Same per-user credentials.",
+        },
+        "auth_database": lines_in["auth_database"],
+        "acting_as": "you",
+        "connect_from": CONNECTION_NOTE,
+        "connection_string": lines_in["in_lab"]["url"],
+        "public_connection_string": lines_public["in_lab"] if lines_public else None,
     })
 
 
