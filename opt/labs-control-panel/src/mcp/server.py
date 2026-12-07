@@ -36,6 +36,7 @@ from src.mcp.help_content import SERVER_INSTRUCTIONS
 from src.mcp.settings import MCP_ALLOWED_HOSTS, MCP_PUBLIC_URL, MCP_SERVER_PORT
 from src.mcp.loader import load_tools
 from src.mcp.resources import setup_resources
+from src.mcp.ui_resources import setup_ui_resources
 from src.mcp.routes import mount as mount_routes
 from src.mcp.routes.activity import setup_activity_logging
 from src.mcp.routes.tracking import MCPConnectionTrackingMiddleware
@@ -121,7 +122,10 @@ logger.info(f"Loaded {registered} tools from registry")
 # 3. Resources: static help topics (tomlabs://help/{topic})
 setup_resources(mcp)
 
-# 4. Activity logging: wraps the CallToolRequest handler (must come after tools)
+# 4. UI resources: ui:// MCP App resources (text/html;profile=mcp-app)
+setup_ui_resources(mcp)
+
+# 5. Activity logging: wraps the CallToolRequest handler (must come after tools)
 setup_activity_logging(mcp)
 
 

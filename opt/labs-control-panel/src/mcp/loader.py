@@ -113,12 +113,16 @@ def load_tools(mcp: FastMCP) -> int:
                 f"{spec.module}.{spec.func}"
             ) from e
 
+        meta = None
+        if spec.ui_resource:
+            meta = {"ui": {"resourceUri": spec.ui_resource}}
         mcp.add_tool(
             _guard(fn, spec),
             name=spec.name,
             title=spec.title,
             description=fn.__doc__,
             annotations=annotations_for(spec),
+            meta=meta,
         )
         registered.append(spec.name)
 

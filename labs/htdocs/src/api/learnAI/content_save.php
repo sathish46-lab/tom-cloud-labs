@@ -34,7 +34,13 @@ try {
     // Update Redis Cache
     try {
         $redis = new Redis();
-        if (@$redis->connect('127.0.0.1', 6379, 1)) {
+        $redisHost = get_config('redis_host') ?: 'prodredis.tomweb.in';
+        $redisPort = (int)(get_config('redis_port') ?: 6379);
+        $redisPass = get_config('redis_pass') ?: '';
+        if (@$redis->connect($redisHost, $redisPort, 1)) {
+            if ($redisPass !== '') {
+                $redis->auth($redisPass);
+            }
             $redis->setex("learn:content:{$chapterId}", 86400, $contentHtml);
         }
     } catch (Exception $e) {}

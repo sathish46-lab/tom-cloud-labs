@@ -256,6 +256,7 @@ services:
   mongo:
     image: mongo:8.0
     container_name: mongo.tomweb.in
+    command: ["--auth"]
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-admin}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}

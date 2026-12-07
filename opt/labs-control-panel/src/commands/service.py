@@ -439,12 +439,15 @@ def _mongo_eval(js):
     port = _svc('mongodb', 'port', 27017)
     user = _svc('mongodb', 'user', _cfg('mongo_user', 'admin'))
     password = _svc('mongodb', 'password', _cfg('mongo_pass'))
-    if not password:
+    if password is None:
         raise Fail(CODE_OPERATION_FAILED, 'mongo_pass missing in env.json')
-    uri = 'mongodb://{}:{}@{}:{}/?authSource=admin'.format(user, password, host, port)
+    if user:
+        uri = 'mongodb://{}:{}@{}:{}/?authSource=admin'.format(user, password, host, port)
+    else:
+        uri = 'mongodb://{}:{}/?authSource=admin'.format(host, port)
     env = {'MLAB_URI': uri}
     wrapped = 'print(JSON.stringify((function () {{\n{}\n}})()));'.format(js)
-    rc, out, err = _run(['mongosh', '--quiet', '--eval', wrapped], env)
+    rc, out, err = _run(['mongosh', '--quiet', uri, '--eval', wrapped], env)
     lines = [line.strip() for line in out.splitlines() if line.strip()]
     envelope = None
     for line in reversed(lines):

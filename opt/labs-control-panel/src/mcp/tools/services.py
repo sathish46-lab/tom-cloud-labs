@@ -538,16 +538,15 @@ async def service_credentials(
     if not doc:
         return json_response({"error": f"Unknown service user '{username}' on {service}. Use list_services to see your usernames."})
     import base64
-    stored = doc.get(meta["ufield"] + "_password") or doc.get("password") or ""
-    if doc.get(meta["ufield"] + "_password"):
-        stored = doc[meta["ufield"] + "_password"]
+    password_field = meta["ufield"].replace("_username", "_password")
+    stored = doc.get(password_field) or doc.get("password") or ""
     try:
         stored = base64.b64decode(stored).decode()
     except Exception:
         pass
-    host = _SERVICE_HOSTS.get(slug, _IN_LAB_HOST)
+    host = _SERVICE_HOSTS.get(service, _IN_LAB_HOST)
     lines_in = _connect_lines(meta, username, host, meta["port"])
-    lines_public = _connect_lines(meta, u, host, meta["port"]) if host else None
+    lines_public = _connect_lines(meta, username, host, meta["port"]) if host else None
     return json_response({
         "service": service,
         "username": username,

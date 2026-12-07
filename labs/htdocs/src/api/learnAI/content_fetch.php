@@ -54,7 +54,13 @@ try {
     // 1. Try Redis direct check
     try {
         $redis = new Redis();
-        if (@$redis->connect('127.0.0.1', 6379, 1)) {
+        $redisHost = get_config('redis_host') ?: 'prodredis.tomweb.in';
+        $redisPort = (int)(get_config('redis_port') ?: 6379);
+        $redisPass = get_config('redis_pass') ?: '';
+        if (@$redis->connect($redisHost, $redisPort, 1)) {
+            if ($redisPass !== '') {
+                $redis->auth($redisPass);
+            }
             $cached = $redis->get("learn:content:{$chapterId}");
             if ($cached && trim($cached) !== '' && trim($cached) !== '...' && stripos($cached, 'Welcome to this chapter on') === false) {
                 echo $cached;
