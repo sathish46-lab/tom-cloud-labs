@@ -73,7 +73,7 @@ class ToolSpec:
 
 def _t(name: str, module: str, cls: str, **kw) -> ToolSpec:
     """Shorthand: func always equals the wire name in this codebase."""
-    return ToolSpec(name=name, module=module, func=name, cls=cls,
+    return ToolSpec(name=name, module=module, func=kw.pop("func", name), cls=cls,
                     confirm=kw.pop("confirm", cls == "destructive"), **kw)
 
 
@@ -240,6 +240,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     # ── services ──
     _t("databases",                "services", "read", enabled=False),  # Tom Labs semantics -> list_databases
     _t("list_databases",           "services", "read", title="List databases", ui_resource="ui://tom-labs/databases"),
+    _t("who_am_i",                 "account", "read", title="Who am I?", ui_resource="ui://tom-labs/services", func="whoami"),
     _t("service_connect_info",     "services", "read", title="connect to a service"),
     _t("service_credentials",       "services", "read", title="Service credentials"),
     _t("service_users", "services", "read", enabled=False),
