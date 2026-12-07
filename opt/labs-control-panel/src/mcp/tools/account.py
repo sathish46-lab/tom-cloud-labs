@@ -27,12 +27,23 @@ from src.mcp.deps import (
 async def whoami(ctx: Context) -> dict[str, Any]:
     """Get current authenticated user identity."""
     user = await get_current_user(ctx)
+    account = get_db().users.find_one({"user_id": user.get("user_id")}, {"role": 1})
+    if not account:
+        account = get_db().users.find_one({"email": user.get("email")}, {"role": 1})
+    role = (account or {}).get("role", "user")
+    scopes = user.get("scopes") or []
     return json_response({
         "user_id": user["user_id"],
         "username": user["username"],
         "email": user["email"],
         "client_id": user["client_id"],
-        "scopes": user["scopes"]
+        "scopes": scopes,
+        "plan": "Tom Labs",
+        "tier": "superuser" if role == "superuser" else "user",
+        "role": role,
+        "roles": [role],
+        "session": "active",
+        "capabilities": [f"MCP scope: {scope}" for scope in scopes],
     })
 
 # Registry: src/mcp/registry.py (entry "who_am_i") — alias of whoami; func equals wire name.
