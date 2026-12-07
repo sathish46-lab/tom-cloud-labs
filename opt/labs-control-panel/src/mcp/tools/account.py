@@ -35,6 +35,9 @@ async def whoami(ctx: Context) -> dict[str, Any]:
         "scopes": user["scopes"]
     })
 
+# Registry: src/mcp/registry.py (entry "who_am_i") — alias of whoami; func equals wire name.
+who_am_i = whoami
+
 # Registry: src/mcp/registry.py (entry "list_labs") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 _TEMPLATE_META_CACHE: Dict[str, dict] = {}
