@@ -100,11 +100,7 @@ def _tokens(text: str):
 
 
 async def get_service_info(ctx: Context, query: Optional[str] = None, limit: int = 10) -> dict[str, Any]:
-    """Step 1 of discover -> plan -> execute: find the operation for a task.
-
-    With a `query`, the operations that fit it best, each with its class
-    (read = safe to call; write; destructive = confirm with the user first)
-    and an example call. Without a query, list every service (resource family) and its operations. Read-only.
+    """Step 1 of discover -> plan -> execute: find the operation for a task. With a `query`, the operations that fit it best, each with its class (read = safe to call; write; destructive = confirm with the user first) and an example call. Without one, every service (resource family) and the operations in it that YOU can use. Next: get_type_info(operation) for its arguments, then execute_request(operation, args) to run it. Read-only.
     """
     user = await get_current_user(ctx)
     if limit is None:

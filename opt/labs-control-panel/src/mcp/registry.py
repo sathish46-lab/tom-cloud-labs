@@ -60,12 +60,15 @@ class ToolSpec:
     purpose: str = ""         # one-liner for Discovery UI / help (falls back to docstring)
     title: Optional[str] = None   # human-readable MCP tool title (falls back to wire name)
     confirm: bool = False     # destructive tools: caller must pass confirm=True
+    ui_resource: Optional[str] = None   # MCP App URI, e.g. "ui://tom-labs/databases"
 
     def __post_init__(self):
         if self.tier not in VALID_TIERS:
             raise ValueError(f"{self.name}: invalid tier {self.tier!r}")
         if self.cls not in VALID_CLASSES:
             raise ValueError(f"{self.name}: invalid cls {self.cls!r}")
+        if self.ui_resource is not None and not self.ui_resource.startswith("ui://"):
+            raise ValueError(f"{self.name}: ui_resource must start with 'ui://', got {self.ui_resource!r}")
 
 
 def _t(name: str, module: str, cls: str, **kw) -> ToolSpec:
@@ -98,7 +101,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("set_my_mcp_setting",  "guides", "write"),
 
     # ── discovery ── (parity set)
-    _t("get_service_info",  "discovery", "read"),
+    _t("get_service_info",  "discovery", "read", title="What can I do here"),
     _t("get_type_info",     "discovery", "read"),
     _t("execute_request",   "discovery", "destructive"),
     _t("plan_my_build",     "plan", "read"),
@@ -236,8 +239,8 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
 
     # ── services ──
     _t("databases",                "services", "read", enabled=False),  # Tom Labs semantics -> list_databases
-    _t("list_databases",           "services", "read", title="List databases"),
-    _t("list_services",            "services", "read"),
+    _t("list_databases",           "services", "read", title="List databases", ui_resource="ui://tom-labs/databases"),
+    _t("list_services",            "services", "read", title="List services", ui_resource="ui://tom-labs/services"),
     _t("service_connect_info",     "services", "read", title="connect to a service"),
     _t("service_credentials",       "services", "read", title="Service credentials"),
     _t("service_users", "services", "read", enabled=False),
