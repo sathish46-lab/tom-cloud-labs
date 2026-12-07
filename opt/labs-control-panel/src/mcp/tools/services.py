@@ -19,6 +19,7 @@ from src.mcp.deps import (
     run_docker_host,
     run_labsctl,
 )
+from src.mcp.tools.ssl import _server_ip
 
 
 # Registry: src/mcp/registry.py (entry "databases") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
@@ -314,7 +315,7 @@ _SERVICE_META = {
     "mongodb":    {"name": "MongoDB",    "users": "mongodb_users",    "res": "mongodb_databases",    "ufield": "mongodb_username",    "rfield": "db_name",    "port": 27017, "uri": "mongodb",   "cli": "mongosh",   "collate": None},
     "postgresql": {"name": "PostgreSQL", "users": "postgresql_users", "res": "postgresql_databases", "ufield": "postgresql_username", "rfield": "db_name",    "port": 5432,  "uri": "postgresql","cli": "psql",      "collate": None},
     "redis":      {"name": "Redis",      "users": "redis_users",      "res": None,                    "ufield": "redis_username",     "rfield": None,         "port": 6379,  "uri": "redis",     "cli": "redis-cli", "collate": None},
-    "rabbitmq":   {"name": "RabbitMQ",   "users": "rabbitmq_users",   "res": None,                    "ufield": "rabbitmq_username",  "rfield": "vhost",      "port": 5672,  "uri": "amqp",      "cli": None,        "collate": None},
+    "rabbitmq":   {"name": "RabbitMQ",   "users": "rabbitmq_users",   "res": None,                    "ufield": "rabbitmq_username",  "rfield": "vhost_name",     "port": 5672,  "uri": "amqp",      "cli": None,        "collate": None},
 }
 
 _IN_LAB_HOST = "TomCloudLab"
@@ -417,10 +418,18 @@ def _connect_lines(meta, username, host, port):
     }
 
 
-async def service_connect_info(ctx: Context, service: str = None, username: str = None) -> dict[str, Any]:
-    """How to connect a lab or app to the user's database or broker."""
+async def service_connect_info(
+    ctx: Context,
+    service: Annotated[str | None, Field(description="Which service: mysql, mariadb, postgresql, mongodb, redis or rabbitmq. Omit it to cover every service the user has users on.")] = None,
+    username: Annotated[str | None, Field(description="One of the user's service usernames, to show only that one. Without `service`, every service is searched for it.")] = None,
+) -> dict[str, Any]:
+    """How to connect a lab or app to the user's database or broker: host, port, username, database and a ready connection string. Use it for \"how do I connect my database to my lab\". Per service user: the in-lab host/port (from a lab's shell, startup script or app), the public endpoint when this install publishes one, the databases, and `connect` lines -- a URL, a client command (mysql / psql / mongosh / redis-cli) and a `DATABASE_URL=` line. The password is always the placeholder `<password>`. The real one comes from `service_credentials(service=..., username=...)` or the Services page. Give it to the user; never write it into a widget, file or summary."""
+    from src.mcp.db import get_config
     user = await get_current_user(ctx)
     db = get_db()
+    cfg = get_config()
+    ip = _server_ip()
+    platform_host = cfg.code_domain or "tomweb.shop"
     slugs = [service] if service else list(SLUGS)
     if service and service not in SLUGS:
         return json_response({"error": f"Unknown service '{service}'. Services: {', '.join(SLUGS)}"})
@@ -441,26 +450,39 @@ async def service_connect_info(ctx: Context, service: str = None, username: str 
                 n_res = db[meta["res"]].count_documents({**_my_filter(user), meta["ufield"]: u}) if meta["res"] else 0
             except Exception:
                 n_res = 0
-            lines = _connect_lines(meta, u, _IN_LAB_HOST, meta["port"])
+            # Get actual database names
+            db_rows = []
+            if meta["res"]:
+                try:
+                    db_docs = db[meta["res"]].find({**_my_filter(user), meta["ufield"]: u}, {meta["rfield"]: 1, "_id": 0})
+                    db_rows = [d.get(meta["rfield"]) for d in db_docs if d.get(meta["rfield"])]
+                except Exception:
+                    db_docs = []
+            lines_in = _connect_lines(meta, u, _IN_LAB_HOST, meta["port"])
+            lines_public = _connect_lines(meta, u, platform_host, meta["port"]) if platform_host else None
             row = {
                 "username": u,
                 "database_count": n_res,
                 "database_limit": 10 if slug not in ("redis", "rabbitmq") else None,
-                "databases": None,
+                "databases": db_rows,
                 "connect": {
-                    "in_lab": lines["in_lab"],
-                    "public": None,
+                    "in_lab": lines_in["in_lab"],
+                    "public": lines_public["in_lab"] if lines_public else None,
                 },
             }
-            if lines["auth_database"]:
-                row["auth_database"] = lines["auth_database"]
+            if lines_in["auth_database"]:
+                row["auth_database"] = lines_in["auth_database"]
             users.append(row)
         if users:
             out.append({
                 "service": slug,
                 "name": meta["name"],
                 "in_lab": {"host": _IN_LAB_HOST, "port": meta["port"]},
-                "public": None,
+                "public": {
+                    "host": platform_host,
+                    "port": meta["port"],
+                    "note": "Internet-reachable on public port (same in-lab port). Same per-user credentials.",
+                },
                 "users": users,
                 "dashboard_path": f"/services/{slug}",
             })
@@ -540,10 +562,15 @@ async def list_databases(
     if not udoc:
         return json_response({"error": f"Unknown service user '{username}' on {service}. Use list_services to see your usernames."})
     rows = []
-    if meta["res"]:
-        # Databases collection stores *_user_id as a STRING (hex ObjectId), not ObjectId
+    res_col = meta["res"]
+    if not res_col:
+        # For services like rabbitmq that store resources in a differently named
+        # collection (e.g., rabbitmq_users -> rabbitmq_vhosts), derive the name
+        res_col = meta["users"].replace("_users", "_vhosts")
+    if res_col and res_col in db.list_collection_names():
         uid_field = meta["ufield"].replace("_username", "_user_id")
         db_filter = {**_my_filter(user), uid_field: str(udoc["_id"])}
-        for d in db[meta["res"]].find(db_filter, {"_id": 0, meta["rfield"]: 1, "collation": 1, "character_set": 1, "created_at": 1}):
+        projection = {"_id": 0, meta["rfield"]: 1, "collation": 1, "created_at": 1}
+        for d in db[res_col].find(db_filter, projection):
             rows.append(d)
     return json_response({"service": service, "username": username, "databases": rows})

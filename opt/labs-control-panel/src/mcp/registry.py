@@ -238,7 +238,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("databases",                "services", "read", enabled=False),  # Tom Labs semantics -> list_databases
     _t("list_databases",           "services", "read", title="List databases"),
     _t("list_services",            "services", "read"),
-    _t("service_connect_info",     "services", "read"),
+    _t("service_connect_info",     "services", "read", title="connect to a service"),
     _t("service_credentials",       "services", "read"),
     _t("service_users", "services", "read", enabled=False),
     _t("create_database",           "services", "write"),
