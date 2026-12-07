@@ -16,7 +16,8 @@ import re
 from mcp.server.fastmcp import Context
 from mcp.types import Tool, TextContent
 
-from typing import Any, Dict
+from typing import Any, Annotated, Dict
+from pydantic import Field
 
 
 # Available Tom Lab wildcard domains (mirrors config/available_domains.php)
@@ -713,21 +714,36 @@ async def domain_status(ctx: Context, domain: str = "") -> dict[str, Any]:
 # Registry: src/mcp/registry.py (entry "connect_info") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def connect_info(ctx: Context) -> dict[str, Any]:
-    """Where domains must point and which zones you can register names under."""
+    """The address a domain must point at, and the zones you can create names under. Use this BEFORE add_domain, or whenever the user asks what IP to use, what to put in DNS, or which domain names they can get. Answers for THIS install -- on a customer platform the address and the zones are that platform's own. No domains are needed to ask."""
     from src.mcp.db import get_config
-
     cfg = get_config()
     ip = _server_ip()
+    
+    allowed_hosts = cfg.env("allowed_hosts", [])
+    if isinstance(allowed_hosts, str):
+        allowed_hosts = [allowed_hosts]
+    elif not isinstance(allowed_hosts, list):
+        allowed_hosts = []
+    platform_host = allowed_hosts[0] if allowed_hosts else cfg.code_domain or "labs.tomweb.in"
+    
     return json_response({
-        "ingress": {"ipv4": ip},
-        "zones": {
-            "default_code_server_domain": cfg.default_code_server_domain,
-            "code_domain": cfg.code_domain,
-            "tom_domains": list(AVAILABLE_TOM_DOMAINS),
+        "platform_host": platform_host,
+        "ingress": {
+            "ipv4": [ip] if ip else [],
+            "source": f"{platform_host}'s public DNS record (asked of a public resolver now), plus any public address the operator declared"
         },
-        "dns": {
-            "a_record_hint": f"A  @  {ip}",
-            "cname_hint": f"CNAME  <sub>  {cfg.default_code_server_domain}",
+        "platform_zones": [],
+        "lab_zone": cfg.default_code_server_domain or cfg.code_domain or "tomweb.shop",
+        "custom_domain": {
+            "record": "A",
+            "points_to": ip or "",
+            "steps": [
+                f"1. In the domain's DNS, create an A record for the name pointing at {ip} (no CNAME, no TXT -- the A record IS the ownership proof). Wait until it resolves publicly.",
+                "2. add_domain(domain=<the FQDN>) -- refused if the A record does not resolve here yet; the platform re-checks unverified domains on a timer, it cannot be hurried.",
+                "3. configure_lab_routing(... apply=true) to attach it to a lab's port -- saving routing alone is inert.",
+                "4. deploy_lab (apply=true does it) -- the route and its certificate are created on deploy.",
+                "5. list_ssl_certificates -- confirm the certificate was issued before telling the user it is live."
+            ]
         },
-        "vpn_domain": getattr(cfg, "vpn_domain", None),
+        "platform_zone_domain": "add_domain(domain='<name>.<zone>', zone='<zone>') with a zone from platform_zones -- usable immediately, counts against the domain limit; then steps 3-5 above."
     })
