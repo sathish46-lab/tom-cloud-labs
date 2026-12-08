@@ -44,11 +44,17 @@ async def lab_status(ctx: Context, instance_id: Annotated[str, Field(description
         return json_response({"error": "Lab not found"})
 
     return json_response({
-        "instance_hash": instance_hash,
-        "lab_name": doc.get("lab_name"),
-        "lab_type": doc.get("lab_type"),
-        "status": doc.get("status"),
-        "created_at": str(doc.get("created_at", ""))
+        "status": {
+            "status": doc.get("status"),
+            "id": instance_hash,
+            "health_state": {"state": "none", "declared": False, "raw": ""},
+        },
+        "lab": doc.get("lab_name") or instance_hash,
+        **({"app_ready": {
+            "ready": None,
+            "health": {"state": "none", "declared": False, "raw": ""},
+            "reason": "This lab has no healthcheck, so readiness is unknown; 'deployed' only means the container started. Use lab_probe(retry_until_up=true) or deploy_lab(verify=true).",
+        }} if readiness else {}),
     })
 
 # Registry: src/mcp/registry.py (entry "lab_info") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
