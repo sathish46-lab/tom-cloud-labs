@@ -284,35 +284,47 @@ async def list_projects(ctx: Context, lab: Annotated[str, Field(description="The
     """Find git projects (folders with `.git`) in a lab. Use it to choose a `dir` for open_workspace. Searches the lab user's home, up to 4 levels deep. A repo inside another repo (for example in `node_modules`) is listed as its own result. Each result is `{dir, branch, dirty}`; `dirty` is the number of changed files (0 means clean). Shows at most 50; `truncated` is true and `total_found` gives the real count when there are more. Pass `lab` or `instance_id`, or neither to use the pinned lab."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab or instance_id or None)
+    lab_spec = instance_id or lab or None
+    instance_hash = ownership.resolve_lab(user, lab_name=lab_spec)
     home = f"/var/labsstorage/home/{user['username']}"
 
     script = (
         f"find {home} -maxdepth 4 -type d -name .git 2>/dev/null | head -50 | "
         "while read g; do p=$(dirname \"$g\"); "
         "b=$(git -C \"$p\" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?'); "
-        "printf 'PROJECT %s|%s\\n' \"$p\" \"$b\"; done; "
-        "echo ===MAP===; cat /etc/projects 2>/dev/null || true"
+        "d=$(git -C \"$p\" status --porcelain 2>/dev/null | wc -l | tr -d ' '); "
+        "printf 'PROJECT %s|%s|%s\\n' \"$p\" \"$b\" \"$d\"; done"
     )
     result = await run_docker_exec(instance_hash, "root", script, timeout=30)
 
     projects = []
-    mapped = []
-    in_map = False
+    total_found = 0
     for line in result.get("stdout", "").splitlines():
         if line.startswith("PROJECT "):
-            path, _, branch = line[len("PROJECT "):].partition("|")
-            projects.append({"path": path, "branch": branch})
-        elif line.strip() == "===MAP===":
-            in_map = True
-        elif in_map and line.strip():
-            mapped.append(line.strip())
+            total_found += 1
+            parts = line[len("PROJECT "):].split("|")
+            if len(parts) == 3:
+                path, branch, dirty = parts
+                projects.append({"dir": path, "branch": branch, "dirty": int(dirty)})
+
+    truncated = total_found > 50
+    if truncated:
+        projects = projects[:50]
+
+    argument_notes = []
+    if lab and instance_id:
+        argument_notes.append(f"`lab` takes the slug, and {instance_id} is an instance id: used it as instance_id, with lab '{lab}'. Next time pass lab='{lab}', instance_id='{instance_id}'.")
+    elif instance_id and not lab:
+        argument_notes.append(f"`lab` takes the slug, and {instance_id} is an instance id: used it as instance_id. Next time pass lab='<slug>', instance_id='{instance_id}'.")
+    elif lab and not instance_id:
+        argument_notes.append(f"Used lab='{lab}' as the lab slug.")
 
     return json_response({
-        "instance_hash": instance_hash,
+        "instance_id": instance_hash,
         "projects": projects,
-        "count": len(projects),
-        "projects_map": mapped,
+        "total_found": total_found,
+        "truncated": truncated,
+        "argument_notes": argument_notes,
     })
 
 # Registry: src/mcp/registry.py (entry "write_lab_files") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
