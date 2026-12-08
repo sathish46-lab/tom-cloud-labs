@@ -31,12 +31,12 @@ REASON_TEXT = {
 SETTINGS_KEYS = {
     "tool_surface": {"values": ["three", "full", "default"],
                      "desc": "three exposes only get_service_info, get_type_info and execute_request; full exposes every tool."},
-    "ui_widgets": {"values": ["on", "off", "default"],
+    "ui_widgets": {"values": [True, False, "default"],
                    "desc": "Interactive widgets in tool results."},
-    "lab_gateway": {"values": ["on", "off", "default"],
+    "lab_gateway": {"values": [True, False, "default"],
                     "desc": "The lab_mcp_* tools. Off hides them and refuses calls with that reason."},
 }
-PLATFORM_DEFAULTS = {"tool_surface": "full", "ui_widgets": "off", "lab_gateway": "on"}
+PLATFORM_DEFAULTS = {"tool_surface": "full", "ui_widgets": True, "lab_gateway": True}
 OPEN_URLS = {
     "currency_guide": [{"label": "Dashboard (balances and streak)", "path": "/dashboard", "url": f"{DASH}/dashboard"}],
     "evaluate_guide": [
@@ -357,7 +357,8 @@ async def my_mcp_settings(ctx: Context) -> dict[str, Any]:
     effective = {}
     for key, default in PLATFORM_DEFAULTS.items():
         chosen = prefs.get(key)
-        used = chosen if chosen in ("three", "full", "on", "off") else default
+        valid = {"three", "full", True, False}
+        used = chosen if chosen in valid else default
         effective[key] = {"value": used, "source": "user" if used == chosen else "platform", "allowed": True, "reason": None}
     return {
         "prefs": prefs,
@@ -371,8 +372,8 @@ async def my_mcp_settings(ctx: Context) -> dict[str, Any]:
 async def set_my_mcp_setting(ctx: Context, key: str, value: str) -> dict[str, Any]:
     """Change one of YOUR MCP settings (only your account; the platform's limits still apply).
 
-    Keys: tool_surface (three|full), ui_widgets (on|off), lab_gateway
-    (on|off); 'default' resets a key to the platform's setting. The change
+    Keys: tool_surface (three|full), ui_widgets (true|false), lab_gateway
+    (true|false); 'default' resets a key to the platform's setting. The change
     applies on your next request; refresh the connector to see it.
     """
     user = await get_current_user(ctx)
