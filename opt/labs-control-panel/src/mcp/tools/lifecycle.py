@@ -30,7 +30,7 @@ async def lab_status(ctx: Context, instance_id: Annotated[str, Field(description
     """State of one deployed lab: deploying, deployed, stopped, paused, failed. Use this when the user asks if a lab is up, ready or done deploying. For a template's build state use template_status instead. To SHOW a lab ("show my X lab", its details, expiry, CPU) use lab_dashboard. A lab that is up reports `deployed`. There is no "running" state, so never wait for it. `deployed` does not mean the app inside answers yet: setup can run 30-60s more. Pass `readiness=true` for an `app_ready` verdict, or use lab_probe(retry_until_up=true). Also returns `lab` (the slug other tools take). `health_state` here is always "none"; use `readiness=true` or list_labs for the real verdict."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=instance_id)
+    instance_hash = ownership.resolve_lab(user, instance_hash=instance_id)
 
     from src.mcp.db import get_db
     db = get_db()
@@ -49,7 +49,7 @@ async def lab_status(ctx: Context, instance_id: Annotated[str, Field(description
             "id": instance_hash,
             "health_state": {"state": "none", "declared": False, "raw": ""},
         },
-        "lab": doc.get("lab_name") or instance_hash,
+        "lab": doc.get("lab_type") or doc.get("lab_name") or instance_hash,
         **({"app_ready": {
             "ready": None,
             "health": {"state": "none", "declared": False, "raw": ""},
