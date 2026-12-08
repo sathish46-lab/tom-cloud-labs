@@ -141,25 +141,27 @@ def _plan_steps() -> list:
     return plan
 
 
-async def plan_my_build(ctx: Context, idea: str = "", step: str = "") -> dict[str, Any]:
+async def plan_my_build(
+    ctx: Context,
+    idea: Annotated[str, Field(description="What the user wants to build, in their own words, e.g. 'a notes app' or 'a site for my bakery'. Vague or misspelt is fine.")] = "",
+    step: Annotated[str, Field(description="Optional. Only this step, to continue: an id (requirement, domain, services, where_it_runs, routing, survive_redeploy, deploy), a number, or words like 'database'. Empty = the whole plan.")] = "",
+) -> dict[str, Any]:
     """START HERE when a user wants to BUILD or HOST something, even if the request is vague. Call it before deploying anything.
 
     Use it when the user describes an app, site or idea instead of an
-    operation: 'build me a watch tower', 'I want to host my project', 'make a
+    operation: 'build me an app', 'I want to host my project', 'make a
     todo app with login'.
 
     It already knows what THIS account can use. Returns:
-    - your_access: tier, and which build features are allowed, with limits.
+    - your_access: plan, and which build features are allowed, with limits.
     - start_here: the first call to make now. then: the order after it.
-    - steps: each with tools, if blocked, and relevance to the idea (needed
-      / ask the user / probably not needed), and important platform facts.
+    - steps: each with available_tools (callable now), blocked (tool, why not, what fixes it), if_blocked (an alternative the USER may choose), relevance to the idea (needed / ask the user / probably not needed), and important platform facts.
 
     Never call a blocked tool. Walk the steps with the user, show the real
     options from the listed tools, and let the user choose. Do not rank or
     pick for them.
 
-    To continue with one step only, call again with step=\"services\" (or
-    any step id). The answer is small and names the next step.
+    To continue with one step only, call again with step="services" (or any step id). The answer is small and names the next step.
 
     Planning is not the end: once the user confirms a step, carry it out
     with that step's tools; point to the web dashboard only after a refusal.

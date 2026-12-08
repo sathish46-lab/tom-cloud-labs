@@ -104,7 +104,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("get_service_info",  "discovery", "read", title="What can I do here"),
     _t("get_type_info",     "discovery", "read", title="Describe an operation"),
     _t("execute_request",   "discovery", "destructive"),
-    _t("plan_my_build",     "plan", "read"),
+    _t("plan_my_build",     "plan", "read", title="Plan what I want to build"),
     _t("connect_guide",     "plan", "read", title="How two things connect"),
 
     # ── lifecycle ──
