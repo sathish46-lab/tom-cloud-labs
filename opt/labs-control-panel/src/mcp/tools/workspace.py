@@ -284,8 +284,12 @@ async def list_projects(ctx: Context, lab: Annotated[str, Field(description="The
     """Find git projects (folders with `.git`) in a lab. Use it to choose a `dir` for open_workspace. Searches the lab user's home, up to 4 levels deep. A repo inside another repo (for example in `node_modules`) is listed as its own result. Each result is `{dir, branch, dirty}`; `dirty` is the number of changed files (0 means clean). Shows at most 50; `truncated` is true and `total_found` gives the real count when there are more. Pass `lab` or `instance_id`, or neither to use the pinned lab."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    lab_spec = instance_id or lab or None
-    instance_hash = ownership.resolve_lab(user, lab_name=lab_spec)
+    if instance_id:
+        instance_hash = ownership.resolve_lab(user, instance_hash=instance_id)
+    elif lab:
+        instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    else:
+        instance_hash = ownership.resolve_lab(user, lab_name=None, instance_hash=None)
     home = f"/var/labsstorage/home/{user['username']}"
 
     script = (
