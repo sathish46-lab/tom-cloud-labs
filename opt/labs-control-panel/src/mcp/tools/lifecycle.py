@@ -2,14 +2,14 @@
 MCP Lifecycle Tools
 Deploy, stop, start, pause, resume, terminate, renew labs.
 """
-from mcp.server.fastmcp import Context
-from mcp.types import Tool, TextContent
+from typing import Any, Annotated, Dict
+from pydantic import Field
 
 import logging
-from typing import Any, Dict
-
 logger = logging.getLogger(__name__)
+
 from mcp.server.fastmcp import Context
+from mcp.types import Tool, TextContent
 
 from src.mcp.db import get_db
 from src.mcp.deps import (
@@ -26,11 +26,11 @@ from src.mcp.deps import (
 
 # Registry: src/mcp/registry.py (entry "lab_status") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def lab_status(lab: str, ctx: Context) -> dict[str, Any]:
-    """Check if a lab is running, stopped, etc."""
+async def lab_status(ctx: Context, instance_id: Annotated[str, Field(description="The 32-character hex instance id from list_labs. If you pass `lab` (the slug) instead, your standard instance of that lab is used.")] = "", readiness: Annotated[bool, Field(description="Also check if the app inside answers yet. Adds `app_ready` from the lab's docker healthcheck. With no healthcheck it returns ready:null and says what to use instead.")] = False) -> dict[str, Any]:
+    """State of one deployed lab: deploying, deployed, stopped, paused, failed. Use this when the user asks if a lab is up, ready or done deploying. For a template's build state use template_status instead. To SHOW a lab ("show my X lab", its details, expiry, CPU) use lab_dashboard. A lab that is up reports `deployed`. There is no "running" state, so never wait for it. `deployed` does not mean the app inside answers yet: setup can run 30-60s more. Pass `readiness=true` for an `app_ready` verdict, or use lab_probe(retry_until_up=true). Also returns `lab` (the slug other tools take). `health_state` here is always "none"; use `readiness=true` or list_labs for the real verdict."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    instance_hash = ownership.resolve_lab(user, lab_name=instance_id)
 
     from src.mcp.db import get_db
     db = get_db()
@@ -485,14 +485,11 @@ async def verify_restart(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "lab_dashboard") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def lab_dashboard(lab: str, ctx: Context) -> dict[str, Any]:
-    """One-screen dashboard for a lab: state, expiry, resources, domains, code-server health.
-
-    Credentials are not included — use lab_info for those.
-    """
+async def lab_dashboard(ctx: Context, instance_id: Annotated[str, Field(description="The 32-character hex instance id (from lookup or list_labs).")] = "") -> dict[str, Any]:
+    """One lab's dashboard page: state, expiry, how to connect, live CPU and memory. Use this when the user asks for a lab's state, status or details, or says "show my X lab". When the user names a lab, find it with lookup(name) first. A lab named after software ("docker", "node", "mysql", "n8n") is still that lab: show its dashboard, do not run commands looking for the software. Passwords are never included (`hidden: true` rows). The lab's owner gets them from lab_info. `unavailable` names any part that could not be read; it is not zero or empty."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    instance_hash = ownership.resolve_lab(user, lab_name=instance_id)
     db = get_db()
     doc = db.machine_labs.find_one({"instance_hash": instance_hash}) or {}
 
@@ -547,16 +544,16 @@ async def lab_dashboard(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "list_tasks") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def list_tasks(ctx: Context, limit: int = 20) -> dict[str, Any]:
-    """List your platform tasks: queued deploy jobs and labs currently deploying/failed."""
+async def list_tasks(ctx: Context, instance_id: Annotated[str, Field(description="The 32-character hex instance id of your lab, from list_labs. Not the slug ('my-lab') and not a container name. Omit it to use the lab pinned by open_workspace.")] = "", include_processes: Annotated[bool, Field(description="Also list start_lab_process processes. Needs instance_id or an open workspace; without one, processes are skipped.")] = True, user: Annotated[str, Field(description="'lab' (default) is the lab's own login user, who owns your project files. 'root' is root inside the container, for system paths. Files made as root are not writable by the lab user, so use 'lab' for project files.")] = "lab") -> dict[str, Any]:
+    """List work that is still running: deploys, template builds and lab processes. Use it to find what to wait for. - deploys (deploy_lab, deploy_template): wait with wait_for_deploy. - template builds (build_template): wait with wait_for_build. All your builds are listed; no lab is needed. - processes (start_lab_process): wait with wait_for_process. Only for one lab; see include_processes. Every entry has `wait_with`, the exact call to make next. A process that looks like a server has `check_with` instead: it never ends."""
     user = await get_current_user(ctx)
     db = get_db()
     uid = user["user_id"]
-    limit = max(1, min(int(limit or 20), 50))
+    _limit = 50
 
     queue = []
     try:
-        for job in db.deploy_queue.find({"user_id": uid}).sort("created_at", -1).limit(limit):
+        for job in db.deploy_queue.find({"user_id": uid}).sort("created_at", -1).limit(_limit):
             queue.append({
                 "id": str(job.get("_id")),
                 "lab": job.get("instance_hash") or job.get("lab"),
@@ -571,7 +568,7 @@ async def list_tasks(ctx: Context, limit: int = 20) -> dict[str, Any]:
     for lab in db.machine_labs.find(
         {"user_id": uid, "status": {"$in": ["deploying", "queued", "building", "error"]}},
         {"instance_hash": 1, "lab_name": 1, "status": 1, "created_at": 1, "last_error": 1},
-    ).sort("created_at", -1).limit(limit):
+    ).sort("created_at", -1).limit(_limit):
         deploys.append({
             "lab": lab.get("lab_name"),
             "instance_hash": lab.get("instance_hash"),

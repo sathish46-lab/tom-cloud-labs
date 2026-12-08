@@ -8,7 +8,8 @@ from real ledger/activity collections:
 """
 
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Annotated, Optional
+from pydantic import Field
 
 from mcp.server.fastmcp import Context
 
@@ -310,7 +311,7 @@ async def _guide(name: str, topic: Optional[str]) -> dict[str, Any]:
     return out
 
 
-async def currency_guide(ctx: Context, topic: Optional[str] = None) -> dict[str, Any]:
+async def currency_guide(ctx: Context, topic: Annotated[Optional[str], Field(description="A topic id from this guide's `topics` list. Omit it for the overview, which lists every topic. 'hints' (every cost) and 'credits' (every reward rule) are offered where the guide has them.")] = None) -> dict[str, Any]:
     """How Zeal and Jolt work: what each is for, the ways to earn (daily streaks included), what Jolt is spent on, and why a reward can be missing.
 
     Explanation only; it moves no currency. For the user's OWN recent
@@ -319,38 +320,26 @@ async def currency_guide(ctx: Context, topic: Optional[str] = None) -> dict[str,
     return await _guide("currency_guide", topic)
 
 
-async def evaluate_guide(ctx: Context, topic: Optional[str] = None) -> dict[str, Any]:
-    """How this platform's Quiz (Spot Quiz and game modes) and Code Arena work: modes, rules, hint costs and exactly when Zeal and Jolt are paid.
-
-    Use this for ANY question about the platform's Quiz and Code Arena
-    instead of making up a quiz or a coding problem yourself.
+async def evaluate_guide(ctx: Context, topic: Annotated[Optional[str], Field(description="A topic id from this guide's `topics` list. Omit it for the overview, which lists every topic. 'hints' (every cost) and 'credits' (every reward rule) are offered where the guide has them.")] = None) -> dict[str, Any]:
+    """How this platform's Quiz (Spot Quiz: 5 questions; game modes Tech Master, Time Trial, Rapid Fire, Blitz, Endurance) and Code Arena (timed programming problems judged on the server) work: modes, rules, hint costs and exactly when Zeal and Jolt are paid. Use this for ANY question about the platform's Quiz and Code Arena instead of making up a quiz or a coding problem yourself: they are played in the web dashboard (/quiz, /code), not in chat and not inside a lab. Explanation only: it cannot play, start, answer, submit or reveal anything. No topic returns the overview and the topic list.
     """
     return await _guide("evaluate_guide", topic)
 
 
-async def competitions_guide(ctx: Context, topic: Optional[str] = None) -> dict[str, Any]:
-    """How this platform's CTF missions (challenge labs you deploy, flags to capture) work: steps, flags, hint costs, and what a capture pays in Zeal.
-
-    Use this for ANY question about the platform's CTF missions instead of
-    inventing a challenge yourself.
+async def competitions_guide(ctx: Context, topic: Annotated[Optional[str], Field(description="A topic id from this guide's `topics` list. Omit it for the overview, which lists every topic. 'hints' (every cost) and 'credits' (every reward rule) are offered where the guide has them.")] = None) -> dict[str, Any]:
+    """How this platform's CTF missions (challenge labs you deploy, flags to capture, hints that cost Jolt), Clans (team play) and Events (timed competitions) work: steps, flags, hint costs, and what a capture pays in Zeal. Use this for ANY question about the platform's CTF missions, Clans and Events instead of inventing a challenge yourself: they are played in the web dashboard (/labs/challenge, /clans, /events), not in chat. Explanation only: it cannot start, submit or reveal anything (no flags, no answers), and shows no rankings. No topic returns the overview and the topic list.
     """
     return await _guide("competitions_guide", topic)
 
 
-async def learning_paths_guide(ctx: Context, topic: Optional[str] = None) -> dict[str, Any]:
-    """How this platform's Learn AI (AI lessons), Roadmaps and generated study paths work, step by step, with what each costs in Jolt.
-
-    Explanation only: it creates, generates and spends nothing. Use it for
-    ANY question about the platform's learning features instead of writing
-    your own course.
+async def learning_paths_guide(ctx: Context, topic: Annotated[Optional[str], Field(description="A topic id from this guide's `topics` list. Omit it for the overview, which lists every topic. 'hints' (every cost) and 'credits' (every reward rule) are offered where the guide has them.")] = None) -> dict[str, Any]:
+    """How this platform's Learn AI (AI lessons), Roadmaps (generated learning paths) and Syllabus AI (study a university syllabus) work, step by step, with what each costs in Jolt. Use this for ANY question about the platform's Learn AI, Roadmaps and Syllabus AI instead of writing your own course: they are used in the web dashboard (/learn, /roadmaps, /syllabus). Explanation only: it creates, generates and spends nothing.
     """
     return await _guide("learning_paths_guide", topic)
 
 
-async def community_guide(ctx: Context, topic: Optional[str] = None) -> dict[str, Any]:
-    """How this platform's Discussions (questions and answers), Discussion AI and For You (a personalised feed) work.
-
-    Explanation only: it posts, votes and spends nothing.
+async def community_guide(ctx: Context, topic: Annotated[Optional[str], Field(description="A topic id from this guide's `topics` list. Omit it for the overview, which lists every topic. 'hints' (every cost) and 'credits' (every reward rule) are offered where the guide has them.")] = None) -> dict[str, Any]:
+    """How this platform's Discussions (questions and answers), Discussion AI (AI writing helpers) and For You (a personalised feed) work: asking and answering, the AI helpers and their Jolt costs, clubs, and which privileges unlock with Zeal. They are used in the web dashboard (/discussion/questions/recent/all). Explanation only: it posts, votes and spends nothing. No topic returns the overview and the topic list.
     """
     return await _guide("community_guide", topic)
 
@@ -360,10 +349,7 @@ def _default_prefs() -> dict[str, Any]:
 
 
 async def my_mcp_settings(ctx: Context) -> dict[str, Any]:
-    """Read your own MCP settings: what you chose, what is in force, and the platform defaults.
-
-    Settings are per-user; a changed key applies on your next request, and
-    your AI client may need a refresh to see a changed tool list.
+    """Show YOUR MCP settings: tool list (three tools or full), UI widgets, lab MCP gateway. `prefs` is what you chose (null = follow the platform's default); `effective` is what is in force for you, per key: `value`, `source` (user or platform), `allowed` and `reason` when the platform caps it; `platform` is the platform's defaults; `dashboard` is the same settings page on the web. Change one with set_my_mcp_setting. AI clients cache their tool list, so after a change refresh or reconnect the connector to see it.
     """
     user = await get_current_user(ctx)
     rec = _db()[MCP_SETTINGS_COLLECTION].find_one({"email": user.get("email")}) or {}

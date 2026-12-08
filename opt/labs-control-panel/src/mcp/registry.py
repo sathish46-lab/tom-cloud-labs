@@ -91,13 +91,13 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("lookup",            "account",  "read"),
 
     # ── guides ── (parity set)
-    _t("currency_guide",      "guides", "read"),
-    _t("evaluate_guide",      "guides", "read"),
-    _t("competitions_guide",  "guides", "read"),
-    _t("learning_paths_guide","guides", "read"),
-    _t("community_guide",     "guides", "read"),
+    _t("currency_guide",      "guides", "read", title="Zeal and Jolt guide"),
+    _t("evaluate_guide",      "guides", "read", title="Evaluate guide"),
+    _t("competitions_guide",  "guides", "read", title="Competitions guide"),
+    _t("learning_paths_guide","guides", "read", title="Learning guide"),
+    _t("community_guide",     "guides", "read", title="Community guide"),
     _t("explain_my_credits",  "guides", "read"),
-    _t("my_mcp_settings",     "guides", "read"),
+    _t("my_mcp_settings",     "guides", "read", title="Show my MCP settings"),
     _t("set_my_mcp_setting",  "guides", "write"),
 
     # ── discovery ── (parity set)
@@ -108,9 +108,9 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("connect_guide",     "plan", "read", title="How two things connect"),
 
     # ── lifecycle ──
-    _t("lab_status",        "lifecycle", "read"),
-    _t("lab_dashboard",     "lifecycle", "read"),
-    _t("list_tasks",        "lifecycle", "read"),
+    _t("lab_status",        "lifecycle", "read", title="Lab status"),
+    _t("lab_dashboard",     "lifecycle", "read", title="Lab dashboard"),
+    _t("list_tasks",        "lifecycle", "read", title="List running work across your labs"),
     _t("lab_info",          "lifecycle", "read"),
     _t("lab_logs",          "lifecycle", "read"),
     _t("deploy_progress", "lifecycle", "read", enabled=False),
@@ -151,7 +151,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("open_workspace",             "workspace", "write"),
     _t("workspace_info",             "workspace", "read"),
     _t("close_workspace",            "workspace", "write"),
-    _t("list_projects",              "workspace", "read"),
+    _t("list_projects",              "workspace", "read", title="Discover git projects in a lab"),
     _t("write_lab_files",            "workspace", "write"),
 
     # ── files ──

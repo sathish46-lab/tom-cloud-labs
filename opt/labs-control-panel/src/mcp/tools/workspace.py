@@ -2,10 +2,11 @@
 MCP Workspace Tools
 Code-server workspace management, preferences, startup scripts.
 """
+from typing import Any, Annotated, Dict
+from pydantic import Field
+
 from mcp.server.fastmcp import Context
 from mcp.types import Tool, TextContent
-
-from typing import Any, Dict
 
 import posixpath
 import shlex
@@ -279,11 +280,11 @@ async def lab_workspace(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "list_projects") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def list_projects(lab: str, ctx: Context) -> dict[str, Any]:
-    """List git projects in the lab home with their current branch (plus /etc/projects map)."""
+async def list_projects(ctx: Context, lab: Annotated[str, Field(description="The lab slug, e.g. 'my-lab'. Give this or instance_id, or neither to use the lab pinned by open_workspace.")] = "", instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs, for a specific copy. Omit it for your standard instance of this lab. It must belong to `lab`; an id of another lab, or one you do not own, is refused.")] = "") -> dict[str, Any]:
+    """Find git projects (folders with `.git`) in a lab. Use it to choose a `dir` for open_workspace. Searches the lab user's home, up to 4 levels deep. A repo inside another repo (for example in `node_modules`) is listed as its own result. Each result is `{dir, branch, dirty}`; `dirty` is the number of changed files (0 means clean). Shows at most 50; `truncated` is true and `total_found` gives the real count when there are more. Pass `lab` or `instance_id`, or neither to use the pinned lab."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    instance_hash = ownership.resolve_lab(user, lab_name=lab or instance_id or None)
     home = f"/var/labsstorage/home/{user['username']}"
 
     script = (
