@@ -358,7 +358,7 @@ async def my_mcp_settings(ctx: Context) -> dict[str, Any]:
     for key, default in PLATFORM_DEFAULTS.items():
         chosen = prefs.get(key)
         used = chosen if chosen in ("three", "full", "on", "off") else default
-        effective[key] = {"value": used, "source": "user" if used == chosen else "platform", "allowed": True}
+        effective[key] = {"value": used, "source": "user" if used == chosen else "platform", "allowed": True, "reason": None}
     return {
         "prefs": prefs,
         "effective": effective,
