@@ -8,9 +8,10 @@ answers how two of them connect, with each step's live status.
 
 import json
 import os
-from typing import Any, Optional
+from typing import Any, Annotated, Optional
 
 from mcp.server.fastmcp import Context
+from pydantic import Field
 
 from src.mcp.deps import get_current_user
 from src.mcp.ownership import get_ownership
@@ -273,21 +274,17 @@ def _database(user, db, term):
     return None
 
 
-async def connect_guide(ctx: Context, from_: str = "", to: str = "", pair: str = "") -> dict[str, Any]:
-    """How two of your things connect — a domain to a lab, a laptop to a lab over VPN, an SSH key to a lab, a database to a lab — with each step's live status and the next call.
-
-    Use it for 'how do I connect / attach / point / link / use X with Y',
-    'why can't my X reach Y', 'make my domain point to my lab', 'put my
-    laptop on the VPN', 'share my network with …'. Do not draw your own
-    diagram and do not send the user to the dashboard for these: this
-    reads the real state.
-
-    Pass what the user said: connect_guide(from_=\"shop.example.com\",
-    to=\"docker\"). Either side may be a name or just a kind ('lab',
-    'domain', 'my laptop'). A side you omit comes back as `candidates` to
-    choose from.
-
-    No arguments list every guide.
+async def connect_guide(
+    ctx: Context,
+    from_: Annotated[str, Field(description="One side, in the user's words: a name (a lab like 'docker', a domain like 'shop.example.com', a device like 'work laptop', a network 'wg3', a template, an SSH key title, an org slug, a store app, 'mysql'), or just a kind: 'lab', 'domain', 'my laptop', 'vpn', 'ssh key', 'database', 'internet'. Order does not matter.")] = "",
+    to: Annotated[str, Field(description="The other side, same rules. Omit it to list your candidates for the other side.")] = "",
+    pair: Annotated[str, Field(description="Optional guide id when the two sides fit several guides, e.g. 'domain_lab', 'device_lab', 'ssh_key_lab'. connect_guide() with no arguments lists them all.")] = "",
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+) -> dict[str, Any]:
+    """How two things connect
+READ-ONLY
+IDEMPOTENT
+How two of your things connect — a domain to a lab, a laptop to a lab over the VPN, an SSH key to a lab, a template to a lab — with each step's live status and the next call. Use it for "how do I connect / attach / point / link / use X with Y", "why can't my X reach Y", "make my domain point to my lab", "put my laptop on the VPN", "share my network with …". Do not draw your own diagram and do not send the user to the dashboard for these: this reads the real state. Pass what the user said: connect_guide(from_="shop.example.com", to="docker"). Either side may be a name or just a kind ("lab", "my laptop"); a side you omit comes back as `candidates` to choose from. No arguments lists every guide. Returns `from` / `to` (the resources, as their dashboard cards), `steps` in order — each `done`, `todo`, `blocked` (with whoami's reason) or `unknown` — `next_call`, `warnings` and `other_guides`. It changes nothing. A `next_call` with `writes: true` changes the account: confirm with the user before making it.
     """
     user = await get_current_user(ctx)
     db = _db()
@@ -296,18 +293,104 @@ async def connect_guide(ctx: Context, from_: str = "", to: str = "", pair: str =
         guides = [
             {"id": "domain_lab", "title": "Point a domain at a lab",
              "from": "domain", "to": "lab",
-             "steps_hint": "Register/verify the DNS record, attach it to the lab, deploy, HTTPS follows."},
-            {"id": "device_lab", "title": "Put a device on the lab VPN",
+             "summary": "A domain serves a lab once it is in your account, verified, attached to the lab's port and the lab has been deployed since.",
+             "call": {"tool": "connect_guide", "args": {"pair": "domain_lab"}, "writes": False}},
+            {"id": "lab_internet", "title": "Make a lab reachable from the internet",
+             "from": "lab", "to": "internet",
+             "summary": "Without a domain of your own, a lab is public through a route under this platform's own zones, saved with configure_lab_routing and made live by a deploy.",
+             "call": {"tool": "connect_guide", "args": {"pair": "lab_internet"}, "writes": False}},
+            {"id": "certificate_domain", "title": "HTTPS for a domain",
+             "from": "certificate", "to": "domain",
+             "summary": "A certificate is issued automatically once the domain is verified, attached to a lab and that lab has been deployed.",
+             "call": {"tool": "connect_guide", "args": {"pair": "certificate_domain"}, "writes": False}},
+            {"id": "device_lab", "title": "Reach a lab from your device over the VPN",
              "from": "device", "to": "lab",
-             "steps_hint": "Add the device, save its config into the device's client, join the network."},
-            {"id": "ssh_key_lab", "title": "Use an SSH key with a lab",
-             "from": "ssh key", "to": "lab",
-             "steps_hint": "Add the public key, deploy the lab (running labs need a redeploy to install it)."},
-            {"id": "database_lab", "title": "Connect a lab or an app to your database",
-             "from": "lab", "to": "database",
-             "steps_hint": "Service user + database exist, then use its connection string."},
+             "summary": "A device reaches a lab when it is connected to the VPN on a network the lab has joined, and the lab runs with an address on it.",
+             "call": {"tool": "connect_guide", "args": {"pair": "device_lab"}, "writes": False}},
+            {"id": "device_network", "title": "Put a device on a private network",
+             "from": "device", "to": "network",
+             "summary": "A device joins one network when it is added; to move it, add a new device on the other network.",
+             "call": {"tool": "connect_guide", "args": {"pair": "device_network"}, "writes": False}},
+            {"id": "network_lab", "title": "Attach a private network to a lab",
+             "from": "network", "to": "lab",
+             "summary": "A lab joins the networks saved in its runtime settings on its next deploy.",
+             "call": {"tool": "connect_guide", "args": {"pair": "network_lab"}, "writes": False}},
+            {"id": "network_member", "title": "Share a network with someone",
+             "from": "network", "to": "member",
+             "summary": "The owner of a private network grants 'use' to a user, team, organization or department; they then add their own devices on it.",
+             "call": {"tool": "connect_guide", "args": {"pair": "network_member"}, "writes": False}},
+            {"id": "network_organization", "title": "Make an organization's labs join a network by default",
+             "from": "network", "to": "organization",
+             "summary": "An organization or department sets default networks; its labs join them on their next deploy.",
+             "call": {"tool": "connect_guide", "args": {"pair": "network_organization"}, "writes": False}},
+            {"id": "lab_lab", "title": "Let two labs talk to each other",
+             "from": "lab", "to": "lab",
+             "summary": "Two labs reach each other over a VPN network they both joined, at the other lab's address on that network.",
+             "call": {"tool": "connect_guide", "args": {"pair": "lab_lab"}, "writes": False}},
+            {"id": "ssh_key_lab", "title": "SSH into a lab with your key",
+             "from": "ssh_key", "to": "lab",
+             "summary": "Enabled keys are installed into a lab's authorized_keys when it is deployed; a lab can narrow which keys it takes.",
+             "call": {"tool": "connect_guide", "args": {"pair": "ssh_key_lab"}, "writes": False}},
+            {"id": "template_lab", "title": "Run your template as a lab",
+             "from": "template", "to": "lab",
+             "summary": "A template is configured, built, then deployed; later builds reach a running lab only when it is redeployed.",
+             "call": {"tool": "connect_guide", "args": {"pair": "template_lab"}, "writes": False}},
+            {"id": "lab_template", "title": "Make your own editable template from a lab",
+             "from": "lab", "to": "template",
+             "summary": "Forking copies a lab's definition into a private draft template you own; it must build before it deploys.",
+             "call": {"tool": "connect_guide", "args": {"pair": "lab_template"}, "writes": False}},
+            {"id": "template_member", "title": "Share a template with someone",
+             "from": "template", "to": "member",
+             "summary": "A built, non-alpha template is shared with a user, team, organization or department with a role.",
+             "call": {"tool": "connect_guide", "args": {"pair": "template_member"}, "writes": False}},
+            {"id": "member_organization", "title": "Add someone to an organization or department",
+             "from": "member", "to": "organization",
+             "summary": "An organization admin adds members; members act for it with org=<slug>.",
+             "call": {"tool": "connect_guide", "args": {"pair": "member_organization"}, "writes": False}},
+            {"id": "member_lab", "title": "Give an organization member a lab",
+             "from": "member", "to": "lab",
+             "summary": "Labs owned by an organization are visible to its members; a lab is org-owned when it is deployed while acting as the organization.",
+             "call": {"tool": "connect_guide", "args": {"pair": "member_lab"}, "writes": False}},
+            {"id": "service_lab", "title": "Connect a database or service to a lab",
+             "from": "service", "to": "lab",
+             "summary": "Managed databases, caches and brokers answer from inside every lab; the service connection tool gives the endpoint and your service users.",
+             "call": {"tool": "connect_guide", "args": {"pair": "service_lab"}, "writes": False}},
+            {"id": "service_device", "title": "Reach a database from your own machine",
+             "from": "service", "to": "device",
+             "summary": "Only the services this install publishes answer from outside a lab; the service connection tool says which.",
+             "call": {"tool": "connect_guide", "args": {"pair": "service_device"}, "writes": False}},
+            {"id": "storage_lab", "title": "Where a lab keeps its data",
+             "from": "storage", "to": "lab",
+             "summary": "Only the home directory (and the template's declared mount) survives a redeploy; everything else is rebuilt.",
+             "call": {"tool": "connect_guide", "args": {"pair": "storage_lab"}, "writes": False}},
+            {"id": "workspace_lab", "title": "Work on a project inside a lab from this chat",
+             "from": "workspace", "to": "lab",
+             "summary": "A workspace pins a lab and a directory for the conversation.",
+             "call": {"tool": "connect_guide", "args": {"pair": "workspace_lab"}, "writes": False}},
+            {"id": "mcp_client_account", "title": "Connect an AI assistant to your labs",
+             "from": "mcp_client", "to": "lab",
+             "summary": "Add this platform's connector URL in the assistant and sign in; it then acts for your account.",
+             "call": {"tool": "connect_guide", "args": {"pair": "mcp_client_account"}, "writes": False}},
+            {"id": "code_editor_lab", "title": "Open a lab's browser code editor",
+             "from": "code_editor", "to": "lab",
+             "summary": "Labs whose template ships the editor serve it at a generated address, or at a domain of yours.",
+             "call": {"tool": "connect_guide", "args": {"pair": "code_editor_lab"}, "writes": False}},
+            {"id": "scale_group_domain", "title": "Serve a domain from several replicas",
+             "from": "scale_group", "to": "domain",
+             "summary": "Replicas of a lab in one scale group share one route; a domain on the group's HTTP proxy reaches every replica.",
+             "call": {"tool": "connect_guide", "args": {"pair": "scale_group_domain"}, "writes": False}},
+            {"id": "port_lab", "title": "Publish a raw TCP port from a lab",
+             "from": "port", "to": "lab",
+             "summary": "A TCP port (a database, SSH) is published on a random host port, or routed by TLS name on a domain.",
+             "call": {"tool": "connect_guide", "args": {"pair": "port_lab"}, "writes": False}},
+            {"id": "process_domain", "title": "Make the app you started answer on your domain",
+             "from": "process", "to": "domain",
+             "summary": "The process must listen on the port the domain is routed to.",
+             "call": {"tool": "connect_guide", "args": {"pair": "process_domain"}, "writes": False}},
         ]
-        return {"guides": guides}
+        return {"state": "menu", "guides": guides, "count": len(guides),
+                "next": "Name the two things: connect_guide(from_='<a name or kind>', to='<a name or kind>'), e.g. from_='example.com', to='docker'.",
+                "acting_as": email or "you"}
 
     def find(term):
         return (_find_lab(user, db, term) or _find_domain(user, db, term)
