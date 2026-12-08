@@ -150,12 +150,11 @@ async def get_service_info(ctx: Context, query: Annotated[Optional[str], Field(d
             else "No operation matched. Try different words, or name the resource (lab, domain, database, …)."}
 
 
-async def get_type_info(ctx: Context, operation: str) -> dict[str, Any]:
-    """Step 2 of discover -> plan -> execute: everything needed to run one operation.
-
-    Returns its input schema (the exact argument values), output schema,
-    class (read / write / destructive), whether execute_request needs
-    confirm=true, an example call, and what must be true first. Read-only.
+async def get_type_info(ctx: Context, operation: Annotated[str, Field(description="An operation name from get_service_info, e.g. 'deploy_lab'.")]) -> dict[str, Any]:
+    """Describe an operation
+READ-ONLY
+IDEMPOTENT
+Step 2 of discover -> plan -> execute: everything needed to run one operation. Returns its input schema (the exact arguments), output schema, class (read / write / destructive), whether execute_request needs confirm=true, an example, a summary of its guide, what usually comes next, and what must be true first. An operation you cannot use answers exactly like one that does not exist. Read-only.
     """
     user = await get_current_user(ctx)
     spec = _visible_tools(user).get(operation)
