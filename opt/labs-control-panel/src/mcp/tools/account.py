@@ -6,6 +6,8 @@ from mcp.server.fastmcp import Context
 from mcp.types import Tool, TextContent
 
 from typing import Any, Dict, List, Literal, TypedDict
+from pydantic import Field
+from typing_extensions import Annotated
 from mcp.server.fastmcp import Context
 
 from src.mcp import help_content
@@ -292,14 +294,14 @@ async def help(ctx: Context, topic: str = "", mode: str = "") -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "lookup") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def lookup(ctx: Context, name: str = "", kind: str = "", limit: int = 20) -> dict[str, Any]:
-    """Find your resources by name across labs, domains and devices (partial match).
-
-    Args:
-        name: substring to search for (empty lists everything you own, capped).
-        kind: "lab" | "domain" | "device" (empty = all kinds).
-        limit: max results per kind (1-100).
-    """
+async def lookup(
+    ctx: Context,
+    name: Annotated[str, Field(description="What the user called it: a lab or copy name, an instance id, a domain or hostname, a device name or VPN address, a network, a template name or id, an SSH key title, an organization. Free text; case, spaces and underscores do not matter.")] = "",
+    kind: Annotated[str, Field(description="Kind to search: lab, domain or device (empty = all kinds).")] = "",
+    limit: Annotated[int, Field(description="Max results per kind (1-100).")] = 20,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+) -> dict[str, Any]:
+    """Find anything in your account by name — a lab, domain, device, network, database, template, org or key — and see its status. Use this before dig, ping, curl or guessing. Call it FIRST whenever the user names something. One call searches every kind this account can see and returns ranked matches, each with kind, id, name, a short status and next — the exact call for the details."""
     user = await get_current_user(ctx)
     db = get_db()
     uid = user["user_id"]
