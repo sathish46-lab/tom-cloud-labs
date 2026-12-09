@@ -226,7 +226,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     # ── domains ──
     _t("available_domains", "domains", "read", enabled=False),
     _t("list_domains",       "domains", "read", title="List domains"),
-    _t("domain_status",      "domains", "read"),
+    _t("domain_status",      "domains", "read", idempotent=True, title="Check one domain"),
     _t("connect_info",       "domains", "read", title="How to point a domain here"),
     _t("domain_ssl", "domains", "read", enabled=False),
     _t("domain_error_pages", "domains", "read", enabled=False),

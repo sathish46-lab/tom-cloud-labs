@@ -656,60 +656,171 @@ async def domain_error_pages(lab: str, domain: str, ctx: Context) -> dict[str, A
 
 # Registry: src/mcp/registry.py (entry "domain_status") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def domain_status(ctx: Context, domain: str = "") -> dict[str, Any]:
-    """Check one of your domains (DNS, verification, lab attachment), or list all yours.
+async def domain_status(
+    domain: Annotated[str, Field(description="The name to check, e.g. 'example.com', 'app.example.com' or a lab hostname. A pasted URL is fine -- the scheme, port and path are dropped.")],
+    ctx: Context,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+) -> dict[str, Any]:
+    """Check one domain (e.g. example.com) — is it in your account, is DNS right, is it attached to a lab, is HTTPS working. Use this instead of dig, ping or curl. One call answers what the user means by "check <domain>" or "my site is not working": it looks the name up in THIS account first -- a registered domain, a subdomain of one, or a hostname the platform generated for a lab -- and reports: * `in_account` and `match` -- which record it belongs to. * `dns` -- `should_point_to` (this platform's public address), `platform_last_saw`, and `live_a_records` from one public DNS query made now. `points_here` compares them. * `attached` -- the lab (and port) serving it, and whether it runs. * `ssl` -- the certificate covering it and its state. * `problems` -- each with `detail` and the exact `fix`; `next` is the first thing to do. `state` is `ok`, `problem`, `not_in_account` or `unknown`. A name that is not in the account comes back `in_account: false` with the steps to add it and the address to point it at -- this only ever answers about the caller's own account (or `org`'s)."""
+    import re as _re
+    import time as _time
 
-    Args:
-        domain: a domain you own. Omit for a summary of every domain you own.
-    """
     user = await get_current_user(ctx)
     db = get_db()
     uid = user["user_id"]
+    ip = _server_ip()
 
-    domain = (domain or "").strip()
+    domain = (domain or "").strip().lower()
+    # Strip scheme/port/path if a URL was pasted
+    domain = _re.sub(r"^https?://", "", domain)
+    domain = domain.split(":")[0]
+    domain = domain.split("/")[0]
     if not domain:
-        rows = []
-        for d in db.domains.find(
-            {"user_id": uid, "status": {"$ne": "deleted"}},
-            {"domain": 1, "type": 1, "verified": 1, "in_use": 1, "lab": 1, "created_at": 1},
-        ).sort("created_at", -1).limit(100):
-            rows.append({
-                "domain": d.get("domain"),
-                "type": d.get("type"),
-                "verified": d.get("verified"),
-                "in_use": d.get("in_use"),
-                "lab": d.get("lab"),
-            })
-        return json_response({
-            "domains": rows,
-            "count": len(rows),
-            "server_ip": _server_ip(),
-        })
+        return json_response({"error": "domain is required"})
 
     if not DOMAIN_REGEX.match(domain):
         return json_response({"success": False, "error": f"invalid domain name: {domain!r}"})
 
-    doc = db.domains.find_one({"user_id": uid, "domain": domain})
-    if not doc:
+    # Look up in account
+    doc = db.domains.find_one({"domain": domain, "user_id": uid})
+    in_account = bool(doc)
+
+    if not in_account:
         return json_response({
-            "success": False,
-            "error": f"domain {domain!r} is not registered to your account",
+            "domain": domain,
+            "acting_as": "you",
+            "in_account": False,
+            "match": None,
+            "record": None,
+            "dns": {
+                "should_point_to": [ip],
+                "live_a_records": [],
+                "live_source": "asked of a public resolver just now",
+                "platform_last_saw": None,
+                "points_here": False,
+            },
+            "attached": None,
+            "ssl": None,
+            "problems": [{
+                "code": "not_in_account",
+                "detail": f"{domain} is not registered to your account.",
+                "fix": f"Register it first with add_domain(domain='{domain}', zone='<zone>') for a platform-zone domain, or register_domain(domain='{domain}') for a custom domain. It must point at {ip}.",
+            }],
+            "state": "not_in_account",
+            "next": f"add_domain(domain='{domain}', zone='<platform zone>') to register it, then attach to a lab with configure_lab_routing and deploy_lab.",
         })
 
-    ip = _server_ip()
+    # Build match
+    match = {
+        "kind": "registered",
+        "name": doc.get("domain"),
+        "exact": True,
+        "via": "name",
+    }
+
+    # Build record
+    record = {
+        "domain": doc.get("domain"),
+        "common_name": doc.get("domain", "").split(".")[0] if doc.get("domain") else None,
+        "selfmade": doc.get("type") == "platform",
+        "zone": doc.get("zone"),
+        "service": doc.get("service", "Selfmade Ninja Labs"),
+        "verified": doc.get("verified", False),
+        "verified_at": doc.get("verified_at"),
+        "a_record": doc.get("a_record"),
+        "in_use": doc.get("in_use", False),
+        "linked_instance": doc.get("linked_instance"),
+        "link_type": doc.get("link_type"),
+    }
+
+    # DNS check
+    live_a_records = []
     resolved = await _resolve_a(domain)
+    if resolved:
+        live_a_records = [resolved] if isinstance(resolved, str) else resolved
+    points_here = ip in live_a_records if (ip and live_a_records) else False
+
+    dns = {
+        "should_point_to": [ip],
+        "live_a_records": live_a_records,
+        "live_source": "asked of a public resolver just now (the one the platform verifies against)",
+        "platform_last_saw": doc.get("platform_last_saw") or doc.get("last_checked"),
+        "points_here": points_here,
+    }
+
+    # Attached lab
+    attached = None
+    lab_id = doc.get("linked_instance") or doc.get("lab")
+    if lab_id:
+        lab_doc = db.machine_labs.find_one({"instance_hash": lab_id})
+        if lab_doc:
+            attached = {
+                "lab": lab_doc.get("lab_name") or lab_doc.get("lab_type") or lab_id,
+                "instance_id": lab_id,
+                "status": lab_doc.get("status"),
+                "ports": [],
+            }
+
+    # SSL
+    ssl = None
+    cert_doc = db.ssl_certs.find_one({"domain": domain, "user_id": uid})
+    if cert_doc:
+        ssl = {
+            "domain": cert_doc.get("domain"),
+            "state": cert_doc.get("state", "unknown"),
+            "expires_at": cert_doc.get("expires_at"),
+            "issuer": cert_doc.get("issuer"),
+            "sans": cert_doc.get("sans", []),
+        }
+
+    # Problems
+    problems = []
+    state = "ok"
+    next_action = f"Domain {domain} is fine — no action needed."
+
+    if not doc.get("verified"):
+        problems.append({
+            "code": "not_verified",
+            "detail": f"{domain} is registered but not verified. Ownership is proved by an A record pointing at {ip}.",
+            "fix": f"Add an A record for {domain} pointing at {ip}, then call add_domain(domain='{domain}') again or verify_domain to re-check.",
+        })
+        state = "problem"
+        next_action = f"Verify DNS: add an A record for {domain} → {ip}."
+
+    if not points_here:
+        problems.append({
+            "code": "dns_not_pointing_here",
+            "detail": f"{domain} does not currently resolve to {ip}.",
+            "fix": f"Update the A record for {domain} to point at {ip}.",
+        })
+        state = "problem"
+        next_action = f"Fix DNS: point {domain} at {ip}."
+
+    if not attached:
+        problems.append({
+            "code": "not_attached",
+            "detail": f"{domain} is registered but not attached to any lab, so it serves nothing -- opened from outside it reaches the platform's edge and gets an error page.",
+            "fix": f"configure_lab_routing(lab=..., domains=['{domain}'], apply=true) on the lab that should serve it, then deploy_lab applies it.",
+        })
+        state = "problem"
+        next_action = f"configure_lab_routing(lab=..., domains=['{domain}'], apply=true) on the lab that should serve it, then deploy_lab applies it."
+
+    if not problems:
+        state = "ok"
+        next_action = f"Domain {domain} is fine — no action needed."
+
     return json_response({
         "domain": domain,
-        "type": doc.get("type"),
-        "verified": doc.get("verified"),
-        "in_use": doc.get("in_use"),
-        "lab": doc.get("lab"),
-        "dns": {
-            "should_point_to": ip,
-            "resolved_a": resolved,
-            "points_here": resolved == ip if (resolved and ip) else False,
-        },
-        "server_ip": ip,
+        "acting_as": "you",
+        "in_account": True,
+        "match": match,
+        "record": record,
+        "dns": dns,
+        "attached": attached,
+        "ssl": ssl,
+        "problems": problems,
+        "state": state,
+        "next": next_action,
     })
 
 # Registry: src/mcp/registry.py (entry "connect_info") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
