@@ -160,17 +160,11 @@ async def deploy_lab(
     rebuild: Annotated[bool | None, Field(description="Build your template's image first, then deploy it. If the build fails, nothing is deployed. For a platform lab (no template of yours) it does nothing and says so in rebuild_note.")] = None,
     verify: Annotated[bool | None, Field(description="After the lab is deployed, test its auto-login and add login_ok, reason and health to the result. Implies wait=true. With no auto-login set up, login_ok is null (not an error).")] = None,
     timeout: Annotated[int | None, Field(description="Only with wait=true. Seconds to wait. If the deploy is still running when the call returns, continue with wait_for_deploy and the returned resume_cursor.")] = None,
-    preserve_routing: Annotated[bool | None, Field(description="Default true: keep the lab's HTTP proxies, domains and TCP ports on redeploy. Pass false only if the redeploy should drop routing. If routing cannot be read, the deploy still runs.")] = None,
+    preserve_routing: Annotated[bool | None, Field(description="Default true: keep the lab's HTTP proxies, domains and TCP ports on redeploy. Pass false only if the redeploy should drop routing. If routing cannot be read, the deploy still runs.")] = True,
     mcp_gateway: Annotated[bool | None, Field(description="Machine labs only: the deploy dialog's Connect this lab's MCP servers switch. true turns this lab's MCP gateway on, false off. Only the lab's MCP manager may change it, and on needs the template and the admin to offer it; otherwise the stored value is kept and the deploy goes on; the result's mcp_gateway.applied says which (null: the dashboard did not say). Omit to keep the stored value.")] = None,
     request_id: Annotated[str | None, Field(description="Optional. Reuse the same value when retrying after a timeout: if the first call worked in the last hour you get its result (idempotent_replay: true), not a second run. Failed calls are not saved. Reused with different arguments, the call is refused.")] = None,
 ) -> dict[str, Any]:
-    """Redeploy an existing lab (provision or re-provision it).
-
-    Requires an existing lab — pass `lab` as the instance_hash returned
-    by list_labs (or the exact lab name). Does NOT create new labs.
-    Returns deployment result with logs. For real-time progress tracking,
-    poll deploy_progress after calling this tool.
-    """
+    """Deploy a lab, or redeploy one you already have. Use it to start, rebuild or refresh a lab. Connecting something to a lab (domain, device, key, network)? connect_guide shows every step. Redeploying the same lab rebuilds it in place; it does not make a second one. Pass `copy=true` only for a separate copy. Deploying is free and resets the lab's expiry clock (better than `renew_lab`). Returns when the deploy is QUEUED (state `deploying`). Use `wait_for_deploy`, or pass `wait=true`. The lab is up when it reports `deployed`; there is no "running" state. Never tell the user the lab is ready from this response alone. A redeploy recreates the container: home directory files stay, other files are lost. Tell the user before redeploying a lab they are using. It applies changes saved by `set_lab_password` and `configure_lab_runtime`. Routing is kept; to change it use `configure_lab_routing(apply=true)`. Deploy one lab at a time."""
     import re as _re
     user = await get_current_user(ctx)
     ownership = get_ownership()
