@@ -117,7 +117,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("code_status", "lifecycle", "read", enabled=False),
     _t("wait_for_deploy",   "lifecycle", "read", title="Wait for a lab deploy to finish"),
     _t("test_auto_login",   "lifecycle", "write", title="Test a lab's auto-login flow"),
-    _t("login_recon",       "lifecycle", "write", title="Recon a lab's login endpoint"),
+    _t("login_recon",       "lifecycle", "read", title="Recon a lab's login endpoint"),
     _t("configure_lab_routing", "lifecycle", "write"),
     _t("configure_lab_runtime", "lifecycle", "write"),
     _t("set_lab_password",  "lifecycle", "write"),
