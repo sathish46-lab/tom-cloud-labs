@@ -5,7 +5,8 @@ Networks, devices, WireGuard configuration.
 from mcp.server.fastmcp import Context
 from mcp.types import Tool, TextContent
 
-from typing import Any, Dict
+from typing import Any, Annotated, Dict
+from pydantic import Field
 
 from src.mcp.db import get_db
 from src.mcp.deps import (
@@ -547,8 +548,12 @@ async def unshare_network(iface: str, subject_type: str, subject_id: str, ctx: C
     return json_response({"success": False, "error": _ORG_MSG, "iface": iface, "state": "not_shared", "acting_as": "you"})
 
 
-async def set_default_networks(networks: list, ctx: Context) -> dict[str, Any]:
-    """Set which networks an organization's labs join by default: org-feature refusal."""
+async def set_default_networks(
+    networks: Annotated[list, Field(description="Interface names in order; the first is primary. At most 4. An empty list clears the setting (back to the public network).")],
+    org: Annotated[str, Field(description="The organization or department slug. Required: a personal account has no default networks.")],
+    ctx: Context,
+) -> dict[str, Any]:
+    """Set which networks an organization's or department's labs join by default. The whole picture: connect_guide(from_=<iface>, to=<org>). Labs owned by that org with no network of their own join all of these. The first is primary. Only an org or department admin can set them. This replaces the whole list. Read the current list from list_networks(org=...) and include it, or the others are dropped. wg0 is allowed. Ranges must not overlap. Each network must be usable by the org; one shared only with you does not count. This is an org-feature refusal on this install."""
     return json_response({"success": False, "error": _ORG_MSG, "acting_as": "you"})
 
 
