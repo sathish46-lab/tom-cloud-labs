@@ -9,7 +9,7 @@ import base64
 import json
 import posixpath
 import shlex
-from typing import Any, Annotated, Dict, Optional, Tuple
+from typing import Any, Annotated, Dict, Literal, Optional, Tuple
 from pydantic import Field
 
 from src.mcp.db import get_db
@@ -391,7 +391,7 @@ async def delete_lab_path(
     ctx: Context,
     instance_id: Annotated[str | None, Field(description="The 32-character hex instance id of your lab, from list_labs. Not the slug ('my-lab') and not a container name. Omit it to use the lab pinned by open_workspace.")] = None,
     confirm: Annotated[bool, Field(description="must be true — this deletes data permanently.")] = False,
-    user: Annotated[str | None, Field(description="'lab' (default) is the lab's own login user, who owns your project files. 'root' is root inside the container, for system paths. Files made as root are not writable by the lab user, so use 'lab' for project files.")] = None,
+    user: Annotated[Literal['lab', 'root'], Field(description="'lab' (default) is the lab's own login user, who owns your project files. 'root' is root inside the container, for system paths. Files made as root are not writable by the lab user, so use 'lab' for project files.")] = 'lab',
     cwd: Annotated[str | None, Field(description="Directory for relative paths. Defaults to the open_workspace directory, or the lab user's home. Absolute paths ignore it.")] = None,
 ) -> dict[str, Any]:
     """Recursively delete a file or directory under your lab home (destructive).
