@@ -149,7 +149,21 @@ async def lab_logs(lab: str, ctx: Context, lines: int = 100) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "deploy_lab") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def deploy_lab(lab: str, ctx: Context) -> dict[str, Any]:
+async def deploy_lab(
+    lab: Annotated[str, Field(description="The lab slug to deploy, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
+    ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-hex instance id from list_labs, for a specific copy. Omit it for your standard instance of this lab. It must belong to lab; an id of another lab, or one you do not own, is refused.")] = None,
+    copy: Annotated[bool | None, Field(description="Create a new separate copy in the next free slot. Counts against the plan's copy limit. Leave false to deploy or redeploy the standard instance.")] = None,
+    slot: Annotated[str | None, Field(description="Redeploy the existing copy in this slot. Do not combine with copy=true.")] = None,
+    display_name: Annotated[str | None, Field(description="Name for a new copy. On a redeploy, the existing name is kept when this is omitted.")] = None,
+    wait: Annotated[bool | None, Field(description="Wait for the deploy to finish (up to timeout) and return the same result wait_for_deploy gives.")] = None,
+    rebuild: Annotated[bool | None, Field(description="Build your template's image first, then deploy it. If the build fails, nothing is deployed. For a platform lab (no template of yours) it does nothing and says so in rebuild_note.")] = None,
+    verify: Annotated[bool | None, Field(description="After the lab is deployed, test its auto-login and add login_ok, reason and health to the result. Implies wait=true. With no auto-login set up, login_ok is null (not an error).")] = None,
+    timeout: Annotated[int | None, Field(description="Only with wait=true. Seconds to wait. If the deploy is still running when the call returns, continue with wait_for_deploy and the returned resume_cursor.")] = None,
+    preserve_routing: Annotated[bool | None, Field(description="Default true: keep the lab's HTTP proxies, domains and TCP ports on redeploy. Pass false only if the redeploy should drop routing. If routing cannot be read, the deploy still runs.")] = None,
+    mcp_gateway: Annotated[bool | None, Field(description="Machine labs only: the deploy dialog's Connect this lab's MCP servers switch. true turns this lab's MCP gateway on, false off. Only the lab's MCP manager may change it, and on needs the template and the admin to offer it; otherwise the stored value is kept and the deploy goes on; the result's mcp_gateway.applied says which (null: the dashboard did not say). Omit to keep the stored value.")] = None,
+    request_id: Annotated[str | None, Field(description="Optional. Reuse the same value when retrying after a timeout: if the first call worked in the last hour you get its result (idempotent_replay: true), not a second run. Failed calls are not saved. Reused with different arguments, the call is refused.")] = None,
+) -> dict[str, Any]:
     """Redeploy an existing lab (provision or re-provision it).
 
     Requires an existing lab — pass `lab` as the instance_hash returned
@@ -157,9 +171,19 @@ async def deploy_lab(lab: str, ctx: Context) -> dict[str, Any]:
     Returns deployment result with logs. For real-time progress tracking,
     poll deploy_progress after calling this tool.
     """
+    import re as _re
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    if instance_id:
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": f"Pass the 32-hex instance id from list_labs; '{instance_id}' is not a valid instance id."})
+        resolved_hash = ownership.resolve_lab(user, instance_hash=instance_id)
+        lab_doc = get_db().machine_labs.find_one({"instance_hash": instance_id}, {"lab_name": 1})
+        if lab and lab_doc and lab_doc.get("lab_name") != lab:
+            return json_response({"error": f"lab='{lab}' and instance_id='{instance_id}' name different labs (that instance belongs to '{lab_doc.get('lab_name')}'). Pass the instance_id from list_labs alone, or the matching lab."})
+        instance_hash = resolved_hash
+    else:
+        instance_hash = ownership.resolve_lab(user, lab_name=lab)
 
     result = await run_labsctl("lab", "deploy", f"--hash={instance_hash}", f"--user={user['username']}", timeout=300)
     
