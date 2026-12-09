@@ -164,7 +164,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("move_lab_file",        "files", "destructive", title="Move or rename a file in a lab"),
     _t("create_lab_directory", "files", "write", idempotent=True, title="Create a directory in a lab"),
     _t("delete_lab_path",      "files", "destructive"),
-    _t("delete_lab_file", "files", "destructive", enabled=False),
+    _t("delete_lab_file", "files", "destructive", idempotent=True, title="Delete a file or directory in a lab"),
 
     # ── processes ──
     _t("list_lab_processes", "processes", "read"),

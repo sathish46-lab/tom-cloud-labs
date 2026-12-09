@@ -314,11 +314,17 @@ async def move_lab_file(
 # Registry: src/mcp/registry.py (entry "delete_lab_file") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def delete_lab_file(
-    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
-    path: Annotated[str, Field(description="Path of the file to delete. A relative path starts from cwd.")],
+    lab: Annotated[str, Field(description="The lab slug to configure, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
+    path: Annotated[str, Field(description="Path to the file. A relative path starts from cwd.")],
     ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-character hex instance id of your lab, from list_labs. Not the slug ('my-lab') and not a container name. Omit it to use the lab pinned by open_workspace.")] = None,
+    recursive: Annotated[bool | None, Field(description="Needed to delete a directory that is not empty, with everything in it.")] = None,
+    user: Annotated[str | None, Field(description="'lab' (default) is the lab's own login user, who owns your project files. 'root' is root inside the container, for system paths. Files made as root are not writable by the lab user, so use 'lab' for project files.")] = None,
+    cwd: Annotated[str | None, Field(description="Directory for relative paths. Defaults to the open_workspace directory, or the lab user's home. Absolute paths ignore it.")] = None,
 ) -> dict[str, Any]:
-    """Delete a file or directory in the lab filesystem."""
+    """Delete a file or directory in a lab.
+
+    **This cannot be undone.** Lab files have no history; if the work is not committed to git, it is gone. A non-empty directory needs `recursive=true`. System folders and the home directory itself are always refused, even through a symlink."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)
