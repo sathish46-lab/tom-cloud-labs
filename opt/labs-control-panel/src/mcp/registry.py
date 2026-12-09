@@ -262,7 +262,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
 
     # ── ssl ──
     _t("list_ssl_certificates", "ssl", "read", title="List SSL certificates"),
-    _t("ssl_troubleshoot",      "ssl", "read"),
+    _t("ssl_troubleshoot",      "ssl", "read", idempotent=True),
     _t("request_ssl_reissue",   "ssl", "write"),
     _t("cancel_ssl_request",    "ssl", "write"),
 ]}

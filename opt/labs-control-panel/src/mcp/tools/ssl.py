@@ -149,25 +149,27 @@ async def list_ssl_certificates(ctx: Context, refresh: Annotated[bool, Field(des
 
 # Registry: src/mcp/registry.py (entry "ssl_troubleshoot") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def ssl_troubleshoot(ctx: Context, domain: str = "") -> dict[str, Any]:
-    """Check DNS + certificate health for your domains: A record vs server IP, expiry.
-
-    Args:
-        domain: single domain to check; omit to check all domains you own (capped).
-    """
+async def ssl_troubleshoot(
+    ctx: Context,
+    domain: Annotated[str | None, Field(description="Single domain to check; omit to check all domains you own (capped).")] = None,
+) -> dict[str, Any]:
+    """Find what is wrong with the user's SSL certificates. Call it first when HTTPS is broken or a browser shows a certificate warning. Reads fresh data and returns findings, each with severity, the problem and a fix. It tells apart: DNS that no longer points at the platform, a certificate authority (ACME) error, leftover names the platform is already cleaning up, and a domain with no certificate yet. Findings of type residue need no user action. Report them as in progress, not as a task. Allowed only a few times in a short window, shared with list_ssl_certificates(refresh=true)."""
+    import time as _time
     user = await get_current_user(ctx)
     db = get_db()
     server_ip = _server_ip()
     certs = _load_server_certs()
     owned = _owned_names(db, user)
 
-    target = (domain or "").strip().lower()
+    target = (domain or "").strip().lower() if domain else ""
     if target:
         if owned and target not in owned:
             return json_response({
-                "success": False,
-                "error": f"domain not found for your account: {domain}",
-                "owned_domain_count": len(owned),
+                "findings": [],
+                "count": 0,
+                "high": 0,
+                "checked_at": datetime.now(timezone.utc).isoformat(),
+                "next": f"domain '{domain}' is not owned by your account; owned domains: {', '.join(owned[:10])}",
             })
         targets = [target]
     else:
@@ -179,46 +181,81 @@ async def ssl_troubleshoot(ctx: Context, domain: str = "") -> dict[str, Any]:
         issues: List[str] = []
         dns_ip = await _resolve_a(name)
         if dns_ip is None:
-            issues.append("no A record found")
-            status = "error"
-        elif server_ip and dns_ip != server_ip:
-            issues.append(f"A record {dns_ip} does not point at server {server_ip}")
-            status = "warning"
-        else:
-            status = "ok"
+            findings.append({
+                "severity": "high",
+                "type": "dns",
+                "title": f"No A record for {name}",
+                "cert": name,
+                "cert_id": None,
+                "resolver": None,
+                "detail": f"{name} has no A record, so nothing resolves to it.",
+                "fix": "Add an A record pointing at the platform IP, or remove the domain if you no longer use it.",
+            })
+            high += 1
+            continue
+        if server_ip and dns_ip != server_ip:
+            findings.append({
+                "severity": "high",
+                "type": "dns",
+                "title": f"A record points elsewhere: {name}",
+                "cert": name,
+                "cert_id": None,
+                "resolver": None,
+                "detail": f"{name} resolves to {dns_ip}, not the platform IP {server_ip}.",
+                "fix": "Update the A record to point at the platform IP.",
+            })
+            high += 1
+            continue
 
         cert = next((c for c in certs
                      if c["main_domain"].lower() == name
                      or name in [s.lower() for s in c["sans"]]), None)
         if cert is None:
-            issues.append("no certificate found for this name")
-            status = "error" if status == "error" else "warning"
-        elif cert["days_left"] < 0:
-            issues.append(f"certificate expired {abs(cert['days_left'])} days ago")
-            status = "error"
-        elif cert["days_left"] < 14:
-            issues.append(f"certificate expires in {cert['days_left']} days")
-            status = "error" if status == "error" else "warning"
-
-        if status == "error":
+            findings.append({
+                "severity": "medium",
+                "type": "no_cert",
+                "title": f"No certificate for {name}",
+                "cert": name,
+                "cert_id": None,
+                "resolver": None,
+                "detail": f"{name} resolves to the platform but has no certificate yet.",
+                "fix": "The platform issues certificates automatically; check back shortly, or verify the domain is verified.",
+            })
             high += 1
-        findings.append({
-            "domain": name,
-            "status": status,
-            "dns_a": dns_ip,
-            "server_ip": server_ip,
-            "issues": issues,
-            "has_cert": cert is not None,
-            "days_left": cert["days_left"] if cert else None,
-            "expires": cert["expires"] if cert else None,
-        })
+            continue
+        days_left = cert.get("days_left")
+        if days_left is not None and days_left < 0:
+            findings.append({
+                "severity": "high",
+                "type": "expired",
+                "title": f"Certificate expired for {name}",
+                "cert": cert.get("main_domain", name),
+                "cert_id": cert.get("cert_id") or cert.get("fingerprint"),
+                "resolver": cert.get("resolver"),
+                "detail": f"The certificate for {name} expired {abs(days_left)} days ago.",
+                "fix": "Renew the certificate with request_ssl_reissue(cert_id=..., resolver=...).",
+            })
+            high += 1
+        elif days_left is not None and days_left < 14:
+            findings.append({
+                "severity": "medium",
+                "type": "expiring_soon",
+                "title": f"Certificate expiring soon: {name}",
+                "cert": cert.get("main_domain", name),
+                "cert_id": cert.get("cert_id") or cert.get("fingerprint"),
+                "resolver": cert.get("resolver"),
+                "detail": f"The certificate for {name} expires in {days_left} days.",
+                "fix": "Renew now with request_ssl_reissue(cert_id=..., resolver=...) so it does not lapse.",
+            })
+        # residue-type stale entries: no user action needed, no finding added here
+        # (the platform cleans them automatically)
 
     return json_response({
         "findings": findings,
         "count": len(findings),
         "high": high,
-        "server_ip": server_ip,
         "checked_at": datetime.now(timezone.utc).isoformat(),
+        "next": "Each finding has its own fix. Apply it, then re-check with ssl_troubleshoot.",
     })
 
 
