@@ -136,8 +136,13 @@ async def apply_workspace_preferences(lab: str, preferences: Dict[str, Any], ctx
 
 # Registry: src/mcp/registry.py (entry "read_lab_file") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def read_lab_file(lab: str, path: str, ctx: Context) -> dict[str, Any]:
-    """Read a file from the lab filesystem."""
+async def read_lab_file(
+    lab: str,
+    path: str,
+    ctx: Context,
+    readiness: Annotated[bool, Field(description="Also check if the app inside answers yet. Adds `app_ready` from the lab's docker healthcheck. With no healthcheck it returns ready:null and says what to use instead.")] = False,
+) -> dict[str, Any]:
+    """Read a text file in one of your running labs. Use it to inspect lab files before editing. `content` is raw text without line numbers, so you can copy from it into edit_lab_file. Line positions are in `start_line`, `end_line` and `total_lines`. A file that is not UTF-8 comes back with `encoding: "base64"`. `truncated: true` means there is more (past `limit` lines or 128 KB). Page with `offset`. For a whole binary file use download_lab_file. With a workspace open, a read lets a later write_lab_file overwrite this file. The lab must be running."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)
