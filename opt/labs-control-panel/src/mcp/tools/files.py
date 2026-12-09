@@ -251,7 +251,7 @@ async def upload_lab_file(lab: str, path: str, content_base64: str, ctx: Context
 # Registry: src/mcp/registry.py (entry "move_lab_file") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def move_lab_file(lab: str, source: str, destination: str, ctx: Context) -> dict[str, Any]:
-    """Move/rename a file in the lab filesystem."""
+    """Move or rename a file or directory in one of your labs. If the destination already exists, the move is refused unless overwrite is true."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)
