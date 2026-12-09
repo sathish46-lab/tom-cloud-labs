@@ -173,14 +173,33 @@ async def deploy_lab(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "stop_lab") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def stop_lab(lab: str, ctx: Context) -> dict[str, Any]:
-    """Stop a running lab."""
+async def stop_lab(
+    lab: Annotated[str, Field(description="The lab slug to stop, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
+    ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-hex instance id from list_labs, for a specific copy. Omit it for your standard instance of this lab. It must belong to lab; an id of another lab, or one you do not own, is refused.")] = None,
+) -> dict[str, Any]:
+    """Stop a running lab. Its home directory and settings are kept; deploy_lab starts it again. Returns when the stop is queued; check lab_status. Pass instance_id for a copy. To remove a copy for good, use terminate_lab instead."""
+    import re as _re
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    if instance_id:
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": f"Pass the 32-hex instance id from list_labs; '{instance_id}' is not a valid instance id."})
+        resolved_hash = ownership.resolve_lab(user, instance_hash=instance_id)
+        lab_doc = get_db().machine_labs.find_one({"instance_hash": instance_id}, {"lab_name": 1})
+        if lab and lab_doc and lab_doc.get("lab_name") != lab:
+            return json_response({
+                "error": f"lab='{lab}' and instance_id='{instance_id}' name different labs (that instance belongs to '{lab_doc.get('lab_name')}'). Pass the instance_id from list_labs alone, or the matching lab.",
+            })
+        instance_hash = resolved_hash
+    else:
+        instance_hash = ownership.resolve_lab(user, lab_name=lab)
 
     result = await run_labsctl("lab", "stop", f"--hash={instance_hash}", timeout=60)
-    return json_response(result)
+    out = dict(result)
+    out["state"] = "stopping"
+    out["next"] = "Stop queued. Poll lab_status to confirm it stopped."
+    return json_response(out)
 
 # Registry: src/mcp/registry.py (entry "start_lab") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 

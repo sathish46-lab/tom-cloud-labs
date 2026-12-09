@@ -126,7 +126,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("scale_lab",         "lifecycle", "write"),
     _t("scale_policy",      "lifecycle", "write"),
     _t("deploy_lab",        "lifecycle", "write"),
-    _t("stop_lab",          "lifecycle", "destructive"),
+    _t("stop_lab",          "lifecycle", "destructive", idempotent=True),
     _t("start_lab", "lifecycle", "write", enabled=False),
     _t("pause_lab",         "lifecycle", "write"),
     _t("resume_lab",        "lifecycle", "write"),
