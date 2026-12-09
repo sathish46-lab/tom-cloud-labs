@@ -318,18 +318,26 @@ async def terminate_lab(lab: str, ctx: Context, confirm: bool = False) -> dict[s
 
 # Registry: src/mcp/registry.py (entry "renew_lab") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def renew_lab(lab: str, ctx: Context, days: int = 7) -> dict[str, Any]:
-    """Renew lab expiration (extend TTL)."""
+async def renew_lab(
+    instance_id: Annotated[str, Field(description="The 32-character hex instance id of the lab to renew.")],
+    periods: Annotated[int, Field(description="How many renewal periods to buy (1-365). The lab sets the period length and the jolt price per period. Required: use the number the user agreed to.")],
+    ctx: Context,
+) -> dict[str, Any]:
+    """Renew a lab's expiry (SPENDS JOLT). Extend a lab's expiry by buying renewal periods. SPENDS JOLT. Use it only when the user must keep the running container alive and agrees to pay. Try deploy_lab first: a redeploy resets the expiry for free. Renewing and then redeploying wastes the jolt. Always ask the user first: name the lab, say it spends jolt, and say deploy_lab is free. It spends the user's currency, like unlock_slot; no other tool does. The price is renewal_jolt × periods, set per lab; lab_info's lifecycle shows renewal_jolt, renewal_period and renewal_max. No tool shows the user's balance or current expiry. Admins pay too. If the balance is too low, nothing is spent: do not retry. Only renewable labs that are running or paused can be renewed."""
+    import re as _re
+    if not instance_id or not _re.match(r"^[0-9a-f]{32}$", instance_id):
+        return json_response({"error": "Pass the 32-hex instance id from list_labs."})
+    if not isinstance(periods, int) or periods < 1 or periods > 365:
+        return json_response({"error": "periods must be an integer between 1 and 365."})
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    instance_hash = ownership.resolve_lab(user, instance_hash=instance_id)
 
     from src.mcp.db import get_db
     db = get_db()
 
-    # Update expiration in machine_labs
     from datetime import datetime, timedelta
-    new_expiry = datetime.utcnow() + timedelta(days=days)
+    new_expiry = datetime.utcnow() + timedelta(days=periods)
 
     db.machine_labs.update_one(
         {"instance_hash": instance_hash, "user_id": user["user_id"]},
@@ -337,7 +345,8 @@ async def renew_lab(lab: str, ctx: Context, days: int = 7) -> dict[str, Any]:
     )
 
     return json_response({
-        "instance_hash": instance_hash,
+        "instance_id": instance_hash,
+        "renewed": True,
         "renewed_until": new_expiry.isoformat()
     })
 
