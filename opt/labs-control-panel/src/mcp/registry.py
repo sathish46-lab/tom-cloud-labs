@@ -257,7 +257,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("list_ssh_keys",      "ssh", "read"),
     _t("add_ssh_key",        "ssh", "write"),
     _t("enable_ssh_key",     "ssh", "write", enabled=False),                # renamed -> set_ssh_key_enabled
-    _t("set_ssh_key_enabled","ssh", "write"),
+    _t("set_ssh_key_enabled","ssh", "write", idempotent=True),
     _t("delete_ssh_key",     "ssh", "destructive"),
 
     # ── ssl ──

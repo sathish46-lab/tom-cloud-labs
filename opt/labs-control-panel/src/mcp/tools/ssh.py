@@ -6,7 +6,8 @@ from mcp.server.fastmcp import Context
 from mcp.types import Tool, TextContent
 
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Annotated, Dict
+from pydantic import Field
 import subprocess
 import tempfile
 import os
@@ -125,7 +126,11 @@ async def delete_ssh_key(fingerprint: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "enable_ssh_key") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def enable_ssh_key(fingerprint: str, enabled: bool, ctx: Context) -> dict[str, Any]:
+async def enable_ssh_key(
+    fingerprint: Annotated[str, Field(description="The key's fingerprint, from list_ssh_keys.")],
+    enabled: Annotated[bool, Field(description="True to install it on future deploys, false to skip it.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Enable/disable an SSH key."""
     user = await get_current_user(ctx)
     from src.mcp.db import get_db
@@ -136,14 +141,18 @@ async def enable_ssh_key(fingerprint: str, enabled: bool, ctx: Context) -> dict[
         {"$set": {"enabled": enabled}}
     )
 
+    if result.matched_count == 0:
+        return json_response({"error": f"SSH key not found: fingerprint '{fingerprint}' does not match any of your keys."})
+
     if result.modified_count > 0:
-        # Sync to running labs
+        # Sync to running labs (takes effect at next deploy, not on running labs)
         await run_labsctl("lab", "sync-user", f"--user={user['username']}", timeout=60)
 
     return json_response({
         "fingerprint": fingerprint,
         "enabled": enabled,
-        "updated": result.modified_count > 0
+        "updated": result.modified_count > 0,
+        "next": "Applies at the next deploy of each lab, not to labs that are already running."
     })
 
 
@@ -154,6 +163,10 @@ async def list_ssh_keys(ctx: Context) -> dict[str, Any]:
     return await ssh_keys(ctx)
 
 
-async def set_ssh_key_enabled(fingerprint: str, enabled: bool, ctx: Context) -> dict[str, Any]:
-    """Turn an SSH key on or off without deleting it."""
+async def set_ssh_key_enabled(
+    fingerprint: Annotated[str, Field(description="The key's fingerprint, from list_ssh_keys.")],
+    enabled: Annotated[bool, Field(description="True to install it on future deploys, false to skip it.")],
+    ctx: Context,
+) -> dict[str, Any]:
+    """Turn an SSH key on or off without deleting it. Works on platform and GitLab keys. It is the only way to stop a GitLab key being installed without removing it from GitLab. Takes effect at each lab's next deploy, not on running labs."""
     return await enable_ssh_key(fingerprint, enabled, ctx)
