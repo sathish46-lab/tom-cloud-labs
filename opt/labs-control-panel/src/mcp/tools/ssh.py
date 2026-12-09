@@ -107,8 +107,11 @@ async def add_ssh_key(
 
 # Registry: src/mcp/registry.py (entry "delete_ssh_key") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def delete_ssh_key(fingerprint: str, ctx: Context) -> dict[str, Any]:
-    """Delete an SSH key by fingerprint."""
+async def delete_ssh_key(
+    fingerprint: Annotated[str, Field(description="The key's fingerprint, e.g. 'SHA256:...', from list_ssh_keys.")],
+    ctx: Context,
+) -> dict[str, Any]:
+    """Delete an SSH key. Deletes one of your platform SSH keys. GitLab keys cannot be deleted here ("not found"); delete them in GitLab, or disable them with set_ssh_key_enabled. Running labs keep the key until they are redeployed. For a lost or leaked key, redeploy every lab. A lab that pinned this key can lose SSH access. If it was the only key chosen with configure_lab_runtime(ssh_keys=[...]), the next deploy installs no keys and nobody can SSH in. Reset such a lab with configure_lab_runtime(ssh_keys=[]) before redeploying it."""
     user = await get_current_user(ctx)
     from src.mcp.db import get_db
     db = get_db()
