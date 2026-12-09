@@ -2,13 +2,16 @@
 MCP Workspace Tools
 Code-server workspace management, preferences, startup scripts.
 """
-from typing import Any, Annotated, Dict
+from typing import Any, Annotated, Dict, Literal
 from pydantic import Field
 
 from mcp.server.fastmcp import Context
 from mcp.types import Tool, TextContent
 
+import base64
+import json
 import posixpath
+import re
 import shlex
 
 from src.mcp.db import get_db
@@ -225,21 +228,32 @@ async def write_lab_file(
 # Registry: src/mcp/registry.py (entry "edit_lab_file") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def edit_lab_file(
-    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
-    path: Annotated[str, Field(description="The file path to edit.")],
-    old_text: Annotated[str, Field(description="The text to replace.")],
-    new_text: Annotated[str, Field(description="The replacement text.")],
-    ctx: Context,
+    lab: Annotated[str, Field(description="The lab slug to edit, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
+    path: Annotated[str, Field(description="Path to the file. A relative path starts from `cwd`.")],
+    old_text: Annotated[str, Field(description="The exact text to replace, with its indentation. It must appear exactly once unless `replace_all` is set; add nearby lines to make it unique. Binary files cannot be edited.")],
+    new_text: Annotated[str, Field(description="What to replace it with. An empty string deletes the matched text.")],
+    instance_id: Annotated[str | None, Field(description="The 32-character hex instance id of your lab, from list_labs. Not the slug ('my-lab') and not a container name. Omit it to use the lab pinned by open_workspace.")] = None,
+    replace_all: Annotated[bool | None, Field(description="Replace every occurrence instead of requiring exactly one.")] = False,
+    user: Annotated[Literal['lab', 'root'], Field(description="'lab' (default) is the lab's own login user, who owns your project files. 'root' is root inside the container, for system paths. Files made as root are not writable by the lab user, so use 'lab' for project files.")] = 'lab',
+    cwd: Annotated[str | None, Field(description="Directory for relative paths. Defaults to the open_workspace directory, or the lab user's home. Absolute paths ignore it.")] = None,
 ) -> dict[str, Any]:
-    """Edit a file in the lab filesystem (replace old_text with new_text)."""
-    user = await get_current_user(ctx)
-    ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    """Edit a file in a lab.
 
-    if not path.startswith('/'):
-        path = '/' + path
-    user_home = f"/var/labsstorage/home/{user['username']}"
-    full_path = user_home + path
+    **This cannot be undone.** Lab files have no history; if the work is not committed to git, it is gone. A non-empty directory needs `recursive=true`. System folders and the home directory itself are always refused, even through a symlink."""
+    current_user = await get_current_user(ctx)
+    ownership = get_ownership()
+    if instance_id:
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": f"Pass the 32-hex instance id from list_labs; '{instance_id}' is not a valid instance id."})
+        resolved_hash = ownership.resolve_lab(current_user, instance_hash=instance_id)
+    else:
+        resolved_hash = ownership.resolve_lab(current_user, lab_name=lab)
+    if cwd:
+        full_path, err = safe_user_path(current_user, path, allow_home=False)
+    else:
+        full_path, err = safe_user_path(current_user, path, allow_home=False)
+    if err:
+        return json_response({"success": False, "error": err, "path": path})
 
     import base64
     old_encoded = base64.b64encode(old_text.encode()).decode()
@@ -247,13 +261,13 @@ async def edit_lab_file(
 
     result = await run_docker_exec(
         instance_hash,
-        user["username"],
+        current_user["username"],
         f"python3 -c \"import base64; "
         f"content = open('{full_path}').read() if __import__('os').path.exists('{full_path}') else ''; "
         f"old = base64.b64decode('{old_encoded}').decode(); "
         f"new = base64.b64decode('{new_encoded}').decode(); "
         f"if old in content: "
-        f"  content = content.replace(old, new, 1); "
+        f"  content = content.replace(old, new, {'1' if not replace_all else '-1'}); "
         f"  open('{full_path}', 'w').write(content); "
         f"  print('REPLACED') "
         f"else: "
