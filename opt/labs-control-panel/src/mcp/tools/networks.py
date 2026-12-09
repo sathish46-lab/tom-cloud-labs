@@ -474,8 +474,13 @@ async def add_device(
 
 # Registry: src/mcp/registry.py (entry "device_config") — enabled/tier/cls controlled there.
 
-async def device_config(device_id: str, ctx: Context, internal: bool = False) -> dict[str, Any]:
-    """Get a device's WireGuard config (.conf file) so the user can connect to the VPN."""
+async def device_config(
+    device_id: Annotated[str, Field(description="The device's id, from add_device or list_devices.")],
+    ctx: Context,
+    internal: Annotated[bool, Field(description="Use the platform's internal address instead of the public one. Only for a device already inside the platform network.")] = False,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+) -> dict[str, Any]:
+    """Get a device's WireGuard config (.conf file) so the user can connect to the VPN. If the platform made the keypair, the config contains a live private key. Treat it like a password. Give it to the user for their WireGuard client. Never put it in a log, issue or repository. If the user gave their own public key, the PrivateKey line reads {private_key}. They must replace it with their own key. A device that is not yours is refused. Only the owner, or a member of the organization that owns it, can read the config. Administrators are refused too. Still check belongs_to first: if it is not you, the key belongs to someone else, so never pass it on. The config is a complete tunnel file. Save it as a .conf or import it in the WireGuard app."""
     user = await get_current_user(ctx)
     db = get_db()
     from bson import ObjectId as _OID

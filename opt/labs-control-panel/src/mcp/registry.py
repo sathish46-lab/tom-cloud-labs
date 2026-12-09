@@ -209,7 +209,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("wireguard_config",      "networks", "read", enabled=False),          # folded into device_config
     _t("list_networks",       "networks", "read", title="List networks"),
     _t("list_devices",          "networks", "read"),
-    _t("device_config",         "networks", "read", title="Get a device's WireGuard config"),
+    _t("device_config",         "networks", "read", idempotent=True, title="Get a device's WireGuard config"),
     _t("lab_wg_exposure",       "networks", "read"),
     _t("add_device",            "networks", "write", title="Add a device"),
     _t("delete_device",         "networks", "destructive"),
