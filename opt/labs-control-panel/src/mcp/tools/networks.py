@@ -612,7 +612,7 @@ async def delete_device(
     ctx: Context,
     org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
 ) -> dict[str, Any]:
-    """Delete a device and its WireGuard peer."""
+    """Delete a device and its WireGuard peer. Ask the user first. The device stops connecting at once. A key the platform generated cannot be recovered. The platform can answer HTTP 200 with `result: false` when removal failed. So the tool checks the device list afterwards and only reports success if the device is really gone."""
     user = await get_current_user(ctx)
     db = get_db()
     from bson import ObjectId as _OID
