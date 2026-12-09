@@ -424,34 +424,92 @@ async def apply_preferences(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "wait_for_deploy") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def wait_for_deploy(lab: str, ctx: Context, timeout: int = 300) -> dict[str, Any]:
-    """Wait for lab deployment to complete."""
-    import asyncio
+async def wait_for_deploy(
+    lab: Annotated[str, Field(description="The lab slug that was deployed, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
+    ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-hex instance id from list_labs, for a specific copy. Omit it for your standard instance of this lab. It must belong to lab; an id of another lab, or one you do not own, is refused.")] = None,
+    timeout: Annotated[int | None, Field(description="Seconds to wait. One call may return earlier than you asked; if the deploy is still running, call again with resume=<resume_cursor>.")] = 300,
+    resume: Annotated[str | None, Field(description="The resume_cursor from the previous call, so log_tail only has new lines. Omit on the first call.")] = None,
+) -> dict[str, Any]:
+    """Wait for a queued deploy to finish and return the result. Use this after deploy_lab instead of calling lab_status in a loop. Without instance_id it waits on the user's standard instance of lab. Results: done: true means the lab reached deployed. Where lab sizing is on, resources gives the CPU and memory the lab really got, which can differ from what was asked. done: false with resume_cursor: still deploying. Call again with resume=<resume_cursor>. done: false without resume_cursor: it failed or stopped; state says which. Read lab_logs, fix, and deploy again. progress_pct and eta_s are rough hints only; they never decide done."""
+    import asyncio as _asyncio
+    import re as _re
+    import time as _time
+
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    if instance_id:
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": f"Pass the 32-hex instance id from list_labs; '{instance_id}' is not a valid instance id."})
+        resolved_hash = ownership.resolve_lab(user, instance_hash=instance_id)
+        lab_doc = get_db().machine_labs.find_one({"instance_hash": instance_id}, {"lab_name": 1})
+        if lab and lab_doc and lab_doc.get("lab_name") != lab:
+            return json_response({
+                "error": f"lab='{lab}' and instance_id='{instance_id}' name different labs (that instance belongs to '{lab_doc.get('lab_name')}'). Pass the instance_id from list_labs alone, or the matching lab.",
+            })
+        instance_hash = resolved_hash
+    else:
+        instance_hash = ownership.resolve_lab(user, lab_name=lab)
 
-    from src.mcp.db import get_db
-    db = get_db()
+    start = _time.time()
+    resume_cursor = resume
 
-    start_time = asyncio.get_event_loop().time()
     while True:
-        if asyncio.get_event_loop().time() - start_time > timeout:
-            return json_response({"error": "Timeout waiting for deployment", "instance_hash": instance_hash})
+        if _time.time() - start > timeout:
+            return json_response({
+                "lab": lab,
+                "instance_id": instance_hash,
+                "done": False,
+                "state": "timeout",
+                "progress_pct": None,
+                "eta_s": None,
+                "resume_cursor": resume_cursor,
+                "error": "Timeout waiting for deployment",
+            })
 
+        from src.mcp.db import get_db
+        db = get_db()
         doc = db.machine_labs.find_one(
             {"instance_hash": instance_hash},
-            {"status": 1, "last_error": 1}
+            {"status": 1, "last_error": 1, "lab_name": 1, "created_at": 1}
         )
 
         if doc:
             status = doc.get("status")
-            if status == "running":
-                return json_response({"instance_hash": instance_hash, "status": "running", "message": "Deployment complete"})
+            if status in ("running", "deployed"):
+                return json_response({
+                    "lab": lab,
+                    "instance_id": instance_hash,
+                    "done": True,
+                    "state": "deployed",
+                    "progress_pct": 100,
+                    "eta_s": 0,
+                    "message": "Deployment complete",
+                })
             elif status == "error":
-                return json_response({"instance_hash": instance_hash, "status": "error", "error": doc.get("last_error")})
+                return json_response({
+                    "lab": lab,
+                    "instance_id": instance_hash,
+                    "done": False,
+                    "state": "error",
+                    "progress_pct": None,
+                    "eta_s": None,
+                    "resume_cursor": None,
+                    "error": doc.get("last_error"),
+                })
+            else:
+                resume_cursor = f"{instance_hash}:{int(_time.time())}"
+                return json_response({
+                    "lab": lab,
+                    "instance_id": instance_hash,
+                    "done": False,
+                    "state": status,
+                    "progress_pct": None,
+                    "eta_s": max(0, int(timeout - (_time.time() - start))),
+                    "resume_cursor": resume_cursor,
+                })
 
-        await asyncio.sleep(5)
+        await _asyncio.sleep(5)
 
 # Registry: src/mcp/registry.py (entry "test_autologin") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 

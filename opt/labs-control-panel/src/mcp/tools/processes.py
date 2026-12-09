@@ -90,29 +90,74 @@ async def stop_lab_process(lab: str, pid: int, ctx: Context, signal: str = "TERM
 
 # Registry: src/mcp/registry.py (entry "wait_for_process") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def wait_for_process(lab: str, pid: int, ctx: Context, timeout: int = 60) -> dict[str, Any]:
-    """Wait for a process to complete."""
-    user = await get_current_user(ctx)
-    import asyncio
-    ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+async def wait_for_process(
+    name: Annotated[str, Field(description="The name given to start_lab_process.")],
+    ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-character hex instance id of your lab, from list_labs. Not the slug ('my-lab') and not a container name. Omit it to use the lab pinned by open_workspace.")] = None,
+    timeout: Annotated[int | None, Field(description="Seconds to wait. Values above 300 may be cut to 300 when the server is busy (slot_note says so). If it is still running, call again.")] = 60,
+    user: Annotated[str | None, Field(description="'lab' (default) is the lab's own login user. 'root' is root inside the container only.")] = "lab",
+) -> dict[str, Any]:
+    """Wait until a start_lab_process command ends. Use it for jobs that finish, like a download or a build. Returns exit_code and the last log lines. done is true only when the exit code is 0. A non-zero exit returns done: false with the code. If the process is still running when timeout ends, you get state: 'running'; call again to keep waiting. Do not use it for servers: a server only ends when it crashes. Use lab_process_logs or list_lab_processes for servers. exit_code: null with state: 'stopped' means the process was stopped or killed and did not finish."""
+    import asyncio as _asyncio
+    import re as _re
+    import time as _time
 
-    start_time = asyncio.get_event_loop().time()
+    user_obj = await get_current_user(ctx)
+    ownership = get_ownership()
+    if instance_id:
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": f"Pass the 32-hex instance id from list_labs; '{instance_id}' is not a valid instance id."})
+        instance_hash = ownership.resolve_lab(user_obj, instance_hash=instance_id)
+    else:
+        instance_hash = ownership.resolve_lab(user_obj, lab_name=None)
+
+    timeout = max(1, min(int(timeout or 60), 300))
+    start = _time.time()
+
     while True:
-        if asyncio.get_event_loop().time() - start_time > timeout:
-            return json_response({"error": "Timeout waiting for process", "pid": pid})
+        if _time.time() - start > timeout:
+            return json_response({
+                "instance_id": instance_hash,
+                "name": name,
+                "state": "running",
+                "exit_code": None,
+                "done": False,
+                "error": "Timeout waiting for process",
+            })
 
         result = await run_docker_exec(
             instance_hash,
-            user["username"],
-            f"ps -p {pid} -o pid= 2>/dev/null || echo 'NOT_FOUND'",
+            user_obj["username"],
+            f"ps -p $(pgrep -f '{name}' | head -1) -o pid= 2>/dev/null || echo 'NOT_FOUND'",
             timeout=5
         )
 
         if "NOT_FOUND" in result["stdout"] or not result["stdout"].strip():
-            return json_response({"instance_hash": instance_hash, "pid": pid, "completed": True})
+            return json_response({
+                "instance_id": instance_hash,
+                "name": name,
+                "state": "stopped",
+                "exit_code": None,
+                "done": False,
+            })
 
-        await asyncio.sleep(2)
+        pid = result["stdout"].strip().split()[0]
+        res = await run_docker_exec(
+            instance_hash,
+            user_obj["username"],
+            f"ps -p {pid} -o pid=,stat= 2>/dev/null || echo 'NOT_FOUND'",
+            timeout=5
+        )
+        if "NOT_FOUND" in res["stdout"] or not res["stdout"].strip():
+            return json_response({
+                "instance_id": instance_hash,
+                "name": name,
+                "state": "stopped",
+                "exit_code": None,
+                "done": False,
+            })
+
+        await _asyncio.sleep(2)
 
 # Registry: src/mcp/registry.py (entry "lab_stats") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
