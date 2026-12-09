@@ -80,7 +80,9 @@ async def create_database(
     org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
     request_id: Annotated[str | None, Field(description="Optional. Reuse the same value when retrying after a timeout: if the first call worked in the last hour you get its result (idempotent_replay: true), not a second run. Failed calls are not saved. Reused with different arguments, the call is refused.")] = None,
 ) -> dict[str, Any]:
-    """Create a database."""
+    """Create a database
+
+    Create a database for one of the user's service users (mysql, mariadb, postgresql, mongodb). Pass the name without the prefix. The platform names it `<username>_<name>`. On MongoDB this also gives the user read/write access to it. The database appears in clients only after something is written to it. Pass `request_id` so a retry after a timeout does not create twice."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)
