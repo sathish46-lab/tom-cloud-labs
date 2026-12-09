@@ -348,10 +348,12 @@ async def delete_lab_file(
 
 async def create_lab_directory(
     lab: Annotated[str, Field(description="The lab slug or instance hash.")],
-    path: Annotated[str, Field(description="Directory path. A relative path starts from cwd.")],
+    path: Annotated[str, Field(description="Path to the file. A relative path starts from cwd.")],
     ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-character hex instance id of your lab, from list_labs. Not the slug ('my-lab') and not a container name. Omit it to use the lab pinned by open_workspace.")] = None,
+    cwd: Annotated[str | None, Field(description="Directory for relative paths. Defaults to the open_workspace directory, or the lab user's home. Absolute paths ignore it.")] = None,
 ) -> dict[str, Any]:
-    """Create a directory in the lab filesystem."""
+    """Create a directory in one of your running labs, like `mkdir -p`. Missing parent directories are created too. If the directory already exists, the call succeeds with `created: false`. If the path is an existing file, it is refused."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)

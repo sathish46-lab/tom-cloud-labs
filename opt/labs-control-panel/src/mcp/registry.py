@@ -162,7 +162,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("download_lab_file",    "files", "read"),
     _t("upload_lab_file", "files", "write", enabled=False),
     _t("move_lab_file",        "files", "destructive", title="Move or rename a file in a lab"),
-    _t("create_lab_directory", "files", "write"),
+    _t("create_lab_directory", "files", "write", idempotent=True, title="Create a directory in a lab"),
     _t("delete_lab_path",      "files", "destructive"),
     _t("delete_lab_file", "files", "destructive", enabled=False),
 
