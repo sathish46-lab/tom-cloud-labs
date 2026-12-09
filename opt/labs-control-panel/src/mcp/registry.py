@@ -214,7 +214,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("add_device",            "networks", "write"),
     _t("delete_device",         "networks", "destructive"),
     _t("share_network",         "networks", "write"),
-    _t("unshare_network",       "networks", "destructive"),
+    _t("unshare_network",       "networks", "destructive", idempotent=True),
     _t("set_default_networks",  "networks", "write"),
     _t("set_lab_wg_exposure",       "networks", "write"),
     _t("set_lab_wg_exposure_members", "networks", "write"),
