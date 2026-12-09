@@ -150,7 +150,7 @@ async def enable_ssh_key(fingerprint: str, enabled: bool, ctx: Context) -> dict[
 # ── Tom Labs-parity names (aliases of the implementations above) ──────────────
 
 async def list_ssh_keys(ctx: Context) -> dict[str, Any]:
-    """List your SSH public keys."""
+    """List your SSH public keys, from the platform and from GitLab."""
     return await ssh_keys(ctx)
 
 
