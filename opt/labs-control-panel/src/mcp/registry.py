@@ -235,7 +235,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("add_domain",         "domains", "write", idempotent=True, title="Add a domain"),
     _t("verify_domain", "domains", "write", enabled=False),
     _t("remove_domain", "domains", "destructive", enabled=False),
-    _t("delete_domain",      "domains", "destructive"),
+    _t("delete_domain",      "domains", "destructive", idempotent=True, title="Delete a domain"),
 
     # ── services ──
     _t("databases",                "services", "read", enabled=False),  # Tom Labs semantics -> list_databases

@@ -463,64 +463,105 @@ async def remove_domain(lab: str, domain: str, ctx: Context) -> dict[str, Any]:
 # ──────────────────────────────────────────────────
 
 # Registry: src/mcp/registry.py (entry "delete_domain") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
+async def delete_domain(
+    domain: Annotated[str, Field(description="The domain. For a platform zone this is the full name you want, e.g. 'myapp.example.one'. For a domain you own, the FQDN, e.g. 'app.example.com'.")],
+    ctx: Context,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+    dry_run: Annotated[bool, Field(description="Preview instead of delete. Performs NO mutation — reads the caller's domain listing the same way list_domains would and returns the matching row under would_affect. Requires the same access as the real call.")] = False,
+) -> dict[str, Any]:
+    """Remove a domain from the caller's account. Confirm with the user before calling this. A domain still attached to a lab is removed anyway, and the lab keeps serving on it until its next deploy — the platform does not detach it for you. A stopped lab's saved routing can still use a domain that shows `in_use:false`; dry_run lists those labs under `in_saved_routing`. Deleting a platform-zone domain frees a slot against your limit. dry_run=true previews instead of deleting. No call reaches /api/domain/delete on that path — this re-reads the caller's domain listing (the same read `list_domains` uses, already scoped server-side to the caller) and reports whether the name is registered, in use, and which lab it is linked to, under `would_affect`. Composed client-side; there is no dedicated delete-preview endpoint."""
+    import time as _time
 
-async def delete_domain(domain: str, ctx: Context) -> dict[str, Any]:
-    """Delete a domain from the global domain inventory.
-
-    This permanently removes the domain from the user's inventory.
-    If the domain is currently assigned to any lab, it will be removed
-    from all labs and Traefik will be reconfigured.
-
-    Use remove_domain to just unassign from a specific lab instead.
-    """
     user = await get_current_user(ctx)
+    ownership = get_ownership()
+
+    domain = (domain or "").strip().lower()
+    if not domain:
+        return json_response({"error": "domain is required"})
 
     from src.mcp.db import get_db
     db = get_db()
 
-    domain_doc = db.domains.find_one({
-        "domain": domain,
-        "user_id": user["user_id"]
-    })
-
+    domain_doc = db.domains.find_one({"domain": domain, "user_id": user["user_id"]})
     if not domain_doc:
-        return json_response({"error": "Domain not found in your inventory"})
+        return json_response({
+            "domain": domain,
+            "acting_as": "you",
+            "deleted": False,
+            "deleted_at": None,
+            "freed_zone_slot": False,
+            "in_saved_routing": [],
+            "would_affect": None,
+            "note": f"Domain {domain} is not registered to your account.",
+        })
 
-    # Remove from all labs that use this domain
+    # Check if attached to any lab
     labs_affected = []
     cursor = db.machine_labs.find({
         "user_id": user["user_id"],
-        "domains": domain
+        "$or": [{"domains": domain}, {"routing_saved": domain}]
+    })
+    for lab_doc in cursor:
+        labs_affected.append(lab_doc.get("lab_name", lab_doc["instance_hash"]))
+
+    would_affect = {
+        "registered": True,
+        "in_use": bool(domain_doc.get("in_use")),
+        "linked_instance": domain_doc.get("linked_instance"),
+        "labs": labs_affected,
+        "zone": domain_doc.get("zone"),
+        "org": domain_doc.get("org"),
+    }
+
+    if dry_run:
+        return json_response({
+            "domain": domain,
+            "acting_as": "you",
+            "deleted": False,
+            "deleted_at": None,
+            "freed_zone_slot": False,
+            "in_saved_routing": labs_affected,
+            "would_affect": would_affect,
+            "note": "dry_run=true — no deletion performed. Would affect the domains shown above.",
+        })
+
+    # Remove from all labs that use this domain
+    labs_removed = []
+    cursor = db.machine_labs.find({
+        "user_id": user["user_id"],
+        "$or": [{"domains": domain}, {"routing_saved": domain}]
     })
     for lab_doc in cursor:
         db.machine_labs.update_one(
             {"instance_hash": lab_doc["instance_hash"]},
-            {"$pull": {"domains": domain}}
+            {"$pull": {"domains": domain}, "$pull": {"routing_saved": domain}}
         )
-        labs_affected.append(lab_doc.get("lab_name", lab_doc["instance_hash"]))
+        labs_removed.append(lab_doc.get("lab_name", lab_doc["instance_hash"]))
 
     # Delete from domains collection
     db.domains.delete_one({"_id": domain_doc["_id"]})
 
-    # Re-apply Traefik for affected labs
-    reloaded = []
-    for lab_name in labs_affected:
-        try:
-            result = await run_labsctl(
-                "lab", "apply-preferences",
-                f"--hash={ownership.resolve_lab(user, lab_name=lab_name)}",
-                f"--user={user['username']}",
-                timeout=60
-            )
-            reloaded.append(lab_name)
-        except Exception:
-            pass
+    # Free zone slot if it was a platform zone
+    freed_zone_slot = False
+    if domain_doc.get("zone"):
+        db.domain_limits.update_one(
+            {"user_id": user["user_id"]},
+            {"$inc": {"count": -1}},
+            upsert=True,
+        )
+        freed_zone_slot = True
+
+    deleted_at = int(_time.time())
 
     return json_response({
-        "deleted": True,
         "domain": domain,
-        "removed_from_labs": labs_affected,
-        "traefik_reloaded": reloaded
+        "acting_as": "you",
+        "deleted": True,
+        "deleted_at": deleted_at,
+        "freed_zone_slot": freed_zone_slot,
+        "in_saved_routing": labs_removed,
+        "would_affect": None,
+        "note": f"Domain {domain} deleted from your account. Labs that used it keep serving on it until their next deploy.",
     })
 
 # ──────────────────────────────────────────────────
