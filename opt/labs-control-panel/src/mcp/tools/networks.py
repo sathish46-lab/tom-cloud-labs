@@ -393,15 +393,32 @@ async def list_devices(ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "add_device") — enabled/tier/cls controlled there.
 
-async def add_device(name: str, ctx: Context, type: str = "Laptop", public_key: str = None,
-                     network: str = None, request_id: str = None) -> dict[str, Any]:
-    """Add a WireGuard device so it can connect to the VPN."""
+async def add_device(
+    name: Annotated[str, Field(description="What to call the device, e.g. 'work laptop'. Shown in listings.")],
+    ctx: Context,
+    type: Annotated[str | None, Field(description="One of Mobile, Laptop, Desktop, Tablet, Server, IoT, Embedded.")] = "Laptop",
+    public_key: Annotated[str | None, Field(description="The device's WireGuard PUBLIC key, if the user has one (`wg genkey | wg pubkey`). Omit it and the platform makes the keypair, including the private key.")] = None,
+    network: Annotated[str | None, Field(description="The network to join, e.g. 'wg3', from list_networks. Omit for the shared public network.")] = None,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+    request_id: Annotated[str | None, Field(description="Optional. Reuse the same value when retrying after a timeout: if the first call worked in the last hour you get its result (idempotent_replay: true), not a second run. Failed calls are not saved. Reused with different arguments, the call is refused.")] = None,
+    auto_generate: Annotated[bool, Field(description="When true, the platform auto-generates the WireGuard keypair so you do not need to provide a public_key. When false, you must provide public_key.")] = True,
+    instance_id: Annotated[str | None, Field(description="The 32-hex instance id of the lab this device should reach, from list_labs. Omit for a standalone device not tied to a lab.")] = None,
+) -> dict[str, Any]:
+    """Add a device (laptop, phone, server) so it can connect to the VPN over WireGuard. How a device reaches a lab, with live status: connect_guide(from_=<device>, to=<lab>). With `public_key`: the private key stays with the user. Prefer this when the user can run `wg genkey | wg pubkey`. Without `public_key` (or with auto_generate=true): the platform makes the keypair, and `device_config` returns a complete config. Easier, but the live private key passes through this chat. A network you cannot use is not an error: the device goes on the public network instead. Check `network` in the result. Then call `device_config`. If you are unsure whether a call worked (timeout), retry with the same `request_id`."""
+    import re as _re
     user = await get_current_user(ctx)
+    ownership = get_ownership()
+    if instance_id:
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": f"Pass the 32-hex instance id from list_labs; '{instance_id}' is not a valid instance id."})
+        resolved_hash = ownership.resolve_lab(user, instance_hash=instance_id)
+    else:
+        resolved_hash = None
     if network and network not in (None, "", "wg0"):
         return json_response({"error": f"Unknown network '{network}'. This install offers the shared public VPN (wg0) only."})
     if not name or not str(name).strip():
         return json_response({"error": "A device name is required."})
-    platform_made = not public_key
+    platform_made = auto_generate or not public_key
     if platform_made:
         import subprocess as _sp
         r = _sp.run("wg genkey | wg pubkey", shell=True, capture_output=True, text=True)
@@ -429,6 +446,10 @@ async def add_device(name: str, ctx: Context, type: str = "Laptop", public_key: 
         "created_at": int(_time.time()),
         "is_reserved": True,
     }
+    if instance_id:
+        doc["instance_hash"] = resolved_hash
+    if org:
+        doc["org"] = org
     if _priv:
         doc["private_key"] = _priv
     res = db.devices.insert_one(doc)
@@ -443,6 +464,10 @@ async def add_device(name: str, ctx: Context, type: str = "Laptop", public_key: 
         "acting_as": "you",
         "next": "Call device_config(device_id=...) for the file to import into WireGuard. It contains the private key." if platform_made else "The config will not connect until you replace {private_key} with the private key you generated.",
     }
+    if instance_id:
+        out["instance_id"] = instance_hash
+    if org:
+        out["org"] = org
     if request_id:
         out["request_id"] = request_id
     return json_response(out)
