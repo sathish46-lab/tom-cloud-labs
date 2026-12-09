@@ -8,7 +8,8 @@ from mcp.types import Tool, TextContent
 import asyncio
 import re
 import shlex
-from typing import Any, Dict
+from typing import Any, Annotated, Dict
+from pydantic import Field
 
 from src.mcp.db import get_db
 from src.mcp.deps import (
@@ -260,28 +261,39 @@ async def probe_lab(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "run_command") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def run_command(lab: str, command: str, ctx: Context, timeout_s: int = 60) -> dict[str, Any]:
-    """Run a shell command inside your lab (runs as your user, cwd = your home).
-
-    Args:
-        command: the shell command to execute.
-        timeout_s: kill after this many seconds (1-300, default 60).
-    """
-    user = await get_current_user(ctx)
+async def run_command(
+    command: Annotated[str, Field(description="The command to run. Quoting works (echo \"hello world\" is one argument). Pipes, redirection, globs and $VAR need a shell; see shell.")],
+    instance_id: Annotated[str | None, Field(description="The 32-character hex instance id of your lab, from list_labs. Not the slug ('my-lab') and not a container name. Omit it to use the lab pinned by open_workspace.")] = None,
+    user: Annotated[str | None, Field(description="'lab' (default) runs as the lab's own login user. 'root' runs as root inside the container only.")] = "lab",
+    shell: Annotated[bool | None, Field(description="Default: automatic. A command with | & ; < > $ or a backtick runs in the shell; anything else runs as plain arguments. Pass true or false to force one mode.")] = None,
+    cwd: Annotated[str | None, Field(description="Absolute working directory in the container. Defaults to the open_workspace directory, or the lab user's home.")] = None,
+    timeout: Annotated[int | None, Field(description="Seconds before the command is killed. Default 60, max 900 unless the platform administrator changed them; a larger value is clamped to the max and noted in the result.")] = 60,
+    ctx: Context = None,
+) -> dict[str, Any]:
+    """Run a shell command in one of your running labs and return its output. Works on labs you own, labs of an org or department you belong to, and labs shared with you with code access. The lab must be running. If the user named a lab and asked for its state or status, do not run commands: call lab_dashboard. A lab named after software ("docker") is that lab, not a program to look for in another lab. Output is capped at 256 KB. A command that runs and fails is a normal result: read output and the non-zero exit_code. An error means the command did not run at all. timed_out: true means the command was killed inside the lab when the timeout passed. It may have changed things before it stopped. For slow commands, pass a larger timeout instead of retrying. For files, prefer read_lab_file, write_lab_file, edit_lab_file, glob_lab_files and grep_lab_files. For a server or anything that must keep running, use start_lab_process: a command put in the background here is killed when the call ends."""
+    if ctx is None:
+        raise TypeError("run_command: missing required argument 'ctx'")
+    user_obj = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    if instance_id:
+        import re as _re
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": "Pass the 32-hex instance id from list_labs."})
+        instance_hash = ownership.resolve_lab(user_obj, instance_hash=instance_id)
+    else:
+        instance_hash = ownership.resolve_lab(user_obj, lab_name=None)
 
     if not command or not command.strip():
         return json_response({"success": False, "error": "command must not be empty"})
 
-    timeout_s = max(1, min(int(timeout_s or 60), 300))
-    home = f"/var/labsstorage/home/{user['username']}"
-    wrapped = f"cd {home} 2>/dev/null && {command}"
+    timeout = max(1, min(int(timeout or 60), 900))
+    home = f"/var/labsstorage/home/{user_obj['username']}"
+    target_dir = cwd if cwd else home
+    wrapped = f"cd {target_dir} 2>/dev/null && {command}"
 
     try:
-        result = await run_docker_exec(instance_hash, user["username"], wrapped, timeout=timeout_s)
+        result = await run_docker_exec(instance_hash, user_obj["username"], wrapped, timeout=timeout)
     except ValueError as e:
-        # server-side blocklist refusal
         return json_response({"success": False, "error": str(e)})
 
     stdout = result.get("stdout") or ""
@@ -295,9 +307,10 @@ async def run_command(lab: str, command: str, ctx: Context, timeout_s: int = 60)
         truncated = True
 
     return json_response({
+        "instance_id": instance_hash,
         "command": command,
         "exit_code": result.get("exit_code"),
-        "stdout": stdout,
+        "output": stdout,
         "stderr": stderr,
         "success": result.get("success", False),
         "truncated": truncated,

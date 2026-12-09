@@ -276,7 +276,7 @@ async def pause_lab(lab: str, ctx: Context) -> dict[str, Any]:
 # Registry: src/mcp/registry.py (entry "resume_lab") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def resume_lab(lab: str, ctx: Context) -> dict[str, Any]:
-    """Resume a paused lab. Restores CPU, memory, network instantly."""
+    """Unfreeze a paused lab. It finishes before it returns. The lab is deployed again. A stopped lab cannot be resumed; use deploy_lab."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)
@@ -295,7 +295,7 @@ async def resume_lab(lab: str, ctx: Context) -> dict[str, Any]:
         db = get_db()
         db.machine_labs.update_one(
             {"instance_hash": instance_hash},
-            {"$set": {"status": "running"}}
+            {"$set": {"status": "deployed"}}
         )
     except Exception as e:
         logger.warning(f"Failed to update DB status: {e}")
