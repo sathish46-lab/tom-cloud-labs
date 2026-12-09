@@ -265,7 +265,11 @@ async def deploy_progress(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "pause_lab") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def pause_lab(lab: str, ctx: Context) -> dict[str, Any]:
+async def pause_lab(
+    lab: Annotated[str, Field(description="The lab slug to pause, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
+    ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-hex instance id from list_labs, for a specific copy. Omit it for your standard instance of this lab. It must belong to lab; an id of another lab, or one you do not own, is refused.")] = None,
+) -> dict[str, Any]:
     """Freeze a running lab, keeping its memory. Use it to pause work and continue later. Nothing is lost; resume_lab continues where it stopped. This finishes before it returns, so there is nothing to poll."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -1064,8 +1068,16 @@ async def scale_policy(
 
 # ── Tom Labs parity: login recon ──────────────────────────────────────────────
 
-async def login_recon(lab: str, ctx: Context, port: int, path: str = None, scheme: str = "http",
-                      verify: bool = False, timeout: int = 10, try_login: bool = False) -> dict[str, Any]:
+async def login_recon(
+    port: Annotated[int, Field(description="The port inside the lab that serves the login page.")],
+    ctx: Context,
+    path: Annotated[str | None, Field(description="The login page path. Defaults to '/'. Pass the real login path (e.g. '/login' or an API login URL) if '/' is not it.")] = None,
+    scheme: Annotated[str, Field(description="'http' or 'https'.")] = "http",
+    try_login: Annotated[bool, Field(description="Off by default. If true, try one real login with this lab's own login details to find the success signal and suggest a success_check_path. The password is never shown.")] = False,
+    verify: Annotated[bool, Field(description="Check the TLS certificate for https. Off by default, because self-signed certificates are normal inside a lab.")] = False,
+    timeout: Annotated[int, Field(description="Seconds to wait for a response, 1-30.")] = 10,
+    lab: Annotated[str | None, Field(description="The lab name, e.g. 'gitea'. Omit to use the lab pinned by open_workspace.")] = None,
+) -> dict[str, Any]:
     """Inspect a lab's login page and suggest an auto_login adapter. Use it before configure_template_auto_login. It loads the login page inside the lab, finds hidden fields, the likely CSRF field and the session cookie, and picks a mode: `basic`, `form` or `body_token`. Paste `suggested_adapter` into configure_template_auto_login, then check it with test_auto_login. Read-only by default. `try_login=true` tries one real login and suggests a `success_check_path`. For JSON or single-page-app logins (n8n, Grafana, Metabase) it suggests a `body_type: json` body_token adapter; with `try_login=true` it tries known login shapes and returns one that works. `suggested_adapter` is null when no login was found. Also returns `evidence`, `confidence` and `notes`. It never shows secret values, only names, with {username}/{cspassword} placeholders."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
