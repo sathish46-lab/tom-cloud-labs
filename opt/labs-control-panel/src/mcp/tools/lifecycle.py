@@ -247,7 +247,7 @@ async def deploy_progress(lab: str, ctx: Context) -> dict[str, Any]:
 # Registry: src/mcp/registry.py (entry "pause_lab") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def pause_lab(lab: str, ctx: Context) -> dict[str, Any]:
-    """Pause a lab (freeze container). Zero CPU, memory preserved, resume is instant."""
+    """Freeze a running lab, keeping its memory. Use it to pause work and continue later. Nothing is lost; resume_lab continues where it stopped. This finishes before it returns, so there is nothing to poll."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)
