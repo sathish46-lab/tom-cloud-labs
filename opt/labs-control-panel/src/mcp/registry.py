@@ -176,7 +176,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("lab_probe",         "processes", "write"),        # renamed from probe_lab
     _t("run_command",        "processes", "destructive"),
     _t("start_lab_process",  "processes", "write"),
-    _t("stop_lab_process",   "processes", "destructive"),
+    _t("stop_lab_process",   "processes", "destructive", idempotent=True),
 
     # ── networks ──
         # ── per-lab MCP servers (parity set: full family) ──

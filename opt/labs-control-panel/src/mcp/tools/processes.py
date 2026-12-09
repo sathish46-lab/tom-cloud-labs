@@ -67,25 +67,89 @@ async def list_lab_processes(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "stop_lab_process") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def stop_lab_process(lab: str, pid: int, ctx: Context, signal: str = "TERM") -> dict[str, Any]:
-    """Stop a process in the lab."""
-    user = await get_current_user(ctx)
-    ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+async def stop_lab_process(
+    name: Annotated[str, Field(description="The name given to start_lab_process.")],
+    ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-character hex instance id of your lab, from list_labs. Not the slug ('my-lab') and not a container name. Omit it to use the lab pinned by open_workspace.")] = None,
+    grace: Annotated[int | None, Field(description="Seconds to wait after SIGTERM before SIGKILL.")] = None,
+    user: Annotated[str | None, Field(description="'lab' (default) is the lab's own login user. 'root' is root inside the container only.")] = "lab",
+) -> dict[str, Any]:
+    """Stop a process started with start_lab_process. Sends SIGTERM to the process and its children, waits grace seconds, then sends SIGKILL. Stopping a process that already stopped returns already_stopped, not an error. The log is kept."""
+    import re as _re
+    import asyncio as _asyncio
+    import time as _time
 
-    result = await run_docker_exec(
+    user_obj = await get_current_user(ctx)
+    ownership = get_ownership()
+    if instance_id:
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": f"Pass the 32-hex instance id from list_labs; '{instance_id}' is not a valid instance id."})
+        instance_hash = ownership.resolve_lab(user_obj, instance_hash=instance_id)
+    else:
+        instance_hash = ownership.resolve_lab(user_obj, lab_name=None)
+
+    # Find the process by name
+    find_result = await run_docker_exec(
         instance_hash,
-        user["username"],
-        f"kill -{signal} {pid}",
+        user_obj["username"],
+        f"pgrep -f '{name}' || echo 'NOT_FOUND'",
+        timeout=10
+    )
+    if "NOT_FOUND" in find_result["stdout"] or not find_result["stdout"].strip():
+        return json_response({
+            "instance_id": instance_hash,
+            "name": name,
+            "state": "already_stopped",
+            "stopped": False,
+            "note": "Process not running.",
+        })
+
+    pid = find_result["stdout"].strip().splitlines()[0].strip()
+
+    # Send SIGTERM
+    term_result = await run_docker_exec(
+        instance_hash,
+        user_obj["username"],
+        f"kill -TERM {pid}",
+        timeout=10
+    )
+
+    grace_s = grace if grace is not None else 10
+    await _asyncio.sleep(grace_s)
+
+    # Check if still running
+    check_result = await run_docker_exec(
+        instance_hash,
+        user_obj["username"],
+        f"pgrep -f '{name}' || echo 'NOT_FOUND'",
+        timeout=10
+    )
+
+    if "NOT_FOUND" in check_result["stdout"] or not check_result["stdout"].strip():
+        return json_response({
+            "instance_id": instance_hash,
+            "name": name,
+            "pid": pid,
+            "state": "stopped",
+            "stopped": True,
+            "grace": grace_s,
+        })
+
+    # Still running: send SIGKILL
+    kill_result = await run_docker_exec(
+        instance_hash,
+        user_obj["username"],
+        f"kill -KILL {pid}",
         timeout=10
     )
 
     return json_response({
-        "instance_hash": instance_hash,
+        "instance_id": instance_hash,
+        "name": name,
         "pid": pid,
-        "signal": signal,
-        "stopped": result["success"],
-        "result": result
+        "state": "killed",
+        "stopped": kill_result.get("success", False),
+        "grace": grace_s,
     })
 
 # Registry: src/mcp/registry.py (entry "wait_for_process") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).

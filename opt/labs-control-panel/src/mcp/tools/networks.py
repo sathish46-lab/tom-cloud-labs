@@ -568,8 +568,14 @@ async def share_network(iface: str, subject_type: str, subject_id: str, ctx: Con
     return json_response({"success": False, "error": _ORG_MSG, "iface": iface, "acting_as": "you"})
 
 
-async def unshare_network(iface: str, subject_type: str, subject_id: str, ctx: Context) -> dict[str, Any]:
-    """Revoke nothing on this install: reports the organization-feature refusal."""
+async def unshare_network(
+    iface: Annotated[str, Field(description="The interface name, e.g. 'wg3', from list_networks. The platform assigns it; you cannot choose it.")],
+    ctx: Context,
+    subject_type: Annotated[str, Field(description="Who to revoke: 'user', 'team', 'org' or 'department'.")],
+    subject_id: Annotated[str, Field(description="The exact value the grant was created with. Copy it from list_networks; do not retype it.")],
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+) -> dict[str, Any]:
+    """Stop sharing your network with someone (revoke a grant). It stops them adding new devices to the network. Devices they already have on it are not removed or disconnected. state is "revoked" when a grant was removed and "not_shared" when there was none to remove (not an error; nothing changed). Copy the subject from the grants in list_networks. This is an org-feature refusal on this install."""
     return json_response({"success": False, "error": _ORG_MSG, "iface": iface, "state": "not_shared", "acting_as": "you"})
 
 
