@@ -865,9 +865,12 @@ async def lab_error_page(lab: str, ctx: Context, instance_id: str = None, conten
 async def scale_lab(lab: str, group: str, ctx: Context, count: int = None, port: int = None,
                     domains: list = None, mode: str = "fixed", min_replicas: int = None,
                     max_replicas: int = None, cpu_target: float = None, mem_target: float = None,
-                    healthcheck: str = None, sticky: bool = None, dry_run: bool = False,
+                    healthcheck: str = None, sticky: bool = None, compress: bool = None,
+                    ip_allow: str = None, basic_auth_user: str = None,
+                    basic_auth_password: str = None, isolate_storage: bool = None,
+                    isolate_seed: str = None, dry_run: bool = False,
                     request_id: str = None, member_instance_id: str = None) -> dict[str, Any]:
-    """Replica scale groups are not enabled on this install: refusal."""
+    """Scale a lab: create a group or add replicas. Run several replicas of a lab behind one URL: create a scale group, or add replicas to one. Use it when the user wants more copies of their app to share traffic. Ask the user first. Each replica is a full copy: it counts against the plan's copy limit and compute budget. Show them dry_run=true. New group (unused group name): port and at least one verified, free domain of theirs are required. mode='fixed' holds count; mode='auto' starts min_replicas and autoscales. Existing group: pass only count. Its settings are copied from a replica, because all replicas must match. Change the policy with scale_policy. The lab's template must support HTTP proxies, or it is refused. Returns when replicas are QUEUED: call wait_for_deploy for each. Remove one with terminate_lab. Replica scale groups are not enabled on this install: refusal."""
     return json_response({
         "success": False,
         "lab": lab, "group": group,
