@@ -374,14 +374,42 @@ async def code_status(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "run_startup_script") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def run_startup_script(lab: str, ctx: Context) -> dict[str, Any]:
-    """Run the lab's init.sh startup script."""
+async def run_startup_script(
+    lab: Annotated[str, Field(description="The lab slug to run the startup script on.")],
+    ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-hex instance id of your lab, from list_labs. Omit it for your standard instance of this lab. It must belong to lab; an id of another lab, or one you do not own, is refused.")] = None,
+) -> dict[str, Any]:
+    """Run the lab's init.sh startup script. Returns the script output line by line. The lab must be running."""
+    import re as _re
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    if instance_id:
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": f"run_startup_script: pass the 32-hex instance id from list_labs; '{instance_id}' is not a valid instance id."})
+        resolved_hash = ownership.resolve_lab(user, instance_hash=instance_id)
+        lab_doc = get_db().machine_labs.find_one({"instance_hash": instance_id}, {"lab_name": 1})
+        if lab and lab_doc and lab_doc.get("lab_name") != lab:
+            return json_response({
+                "error": f"run_startup_script: lab='{lab}' and instance_id='{instance_id}' name different labs (that instance belongs to '{lab_doc.get('lab_name')}'). Pass the instance_id from list_labs alone, or the matching lab.",
+            })
+        instance_hash = resolved_hash
+    else:
+        instance_hash = ownership.resolve_lab(user, lab_name=lab)
 
     result = await run_labsctl("lab", "run-script", f"--hash={instance_hash}", f"--user={user['username']}", timeout=120)
-    return json_response(result)
+
+    output = result.get("stdout", "")
+    lines = output.splitlines() if output else []
+    truncated = False
+    if len(lines) > 200:
+        lines = lines[:200]
+        truncated = True
+
+    return json_response({
+        "lines": lines,
+        "truncated": truncated,
+        "done": f"{{\"exit_code\":{result.get('exit_code', 0)}}}"
+    })
 
 # Registry: src/mcp/registry.py (entry "apply_preferences") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
