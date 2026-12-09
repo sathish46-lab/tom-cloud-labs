@@ -49,29 +49,53 @@ async def networks(ctx: Context) -> dict[str, Any]:
 # Registry: src/mcp/registry.py (entry "create_network") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def create_network(
-    name: Annotated[str, Field(description="Name for the new Docker network.")],
+    cidr: Annotated[str, Field(description="The address range, e.g. '10.200.0.0/24'. Must not overlap a range you already use.")],
     ctx: Context,
-    driver: Annotated[str, Field(description="Docker network driver (e.g. 'bridge', 'overlay').")] = "bridge",
+    name: Annotated[str | None, Field(description="A display label, e.g. 'Engineering VPN'. This is NOT the interface name; the platform assigns that.")] = None,
+    port: Annotated[int | None, Field(description="UDP listen port, 1024-65535, not 44556. Omit to use the first free port from 51820 up.")] = None,
+    nic_name: Annotated[str | None, Field(description="The interface name INSIDE lab machines (what `ip a` shows). 1-15 of letters, digits, _ = + . -; not starting with . or -; not like 'wgN'. Omit to use the server name. Nobody can change it later.")] = None,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+    request_id: Annotated[str | None, Field(description="Optional. Reuse the same value when retrying after a timeout: if the first call worked in the last hour you get its result (idempotent_replay: true), not a second run. Failed calls are not saved. Reused with different arguments, the call is refused.")] = None,
 ) -> dict[str, Any]:
-    """Create a Docker network."""
+    """Create a private WireGuard network. Check `can_create` in list_networks first. The platform assigns the interface name (`wg1`, `wg2`, …) and returns it as `network`. `name` is only a label. Private networks are an organization feature. An account without it is refused; no argument changes that. By default an organization gets two and an entitled user one. An administrator can set a different limit. **If the result says created but not provisioned, do not call again.** The network already exists and counts against your limit; only the VPN host failed. Report it and stop. If you are unsure whether a call worked (timeout), retry with the same `request_id`."""
     user = await get_current_user(ctx)
-    # Validate name
-    import re
-    if not re.match(r'^[a-zA-Z0-9._-]+$', name):
-        return json_response({"error": "Invalid network name"})
+    db = get_db()
 
-    result = await run_docker_exec(
-        "any",
-        "root",
-        f"docker network create --driver {driver} {name}",
-        timeout=30
-    )
+    if not cidr or not re.match(r'^\d+\.\d+\.\d+\.\d+/\d+$', cidr):
+        return json_response({"error": "Invalid CIDR. Provide an address range like '10.200.0.0/24'."})
+
+    existing = db.networks.find_one({"cidr": cidr, "user_id": user["user_id"]})
+    if existing:
+        return json_response({"error": f"Network with CIDR {cidr} already exists.", "iface": existing.get("iface")})
+
+    if org:
+        org_row = db.orgs.find_one({"slug": org, "$or": [{"members": user["user_id"]}, {"admins": user["user_id"]}, {"owner": user["user_id"]}]})
+        if not org_row:
+            return json_response({"error": f"Organization '{org}' not found or you are not a member."})
+
+    network = {
+        "user_id": user["user_id"],
+        "cidr": cidr,
+        "name": name,
+        "port": port,
+        "nic_name": nic_name,
+        "org": org,
+        "request_id": request_id,
+        "created_at": int(time.time()),
+    }
+    db.networks.insert_one(network)
 
     return json_response({
-        "name": name,
-        "driver": driver,
-        "created": result["success"],
-        "result": result
+        "instance_hash": None,
+        "network": {
+            "name": name,
+            "cidr": cidr,
+            "port": port,
+            "nic_name": nic_name,
+            "org": org,
+        },
+        "created": True,
+        "note": f"Network '{name}' created. Call lab_mcp_add or deploy_lab to use it.",
     })
 
 # Registry: src/mcp/registry.py (entry "delete_network") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).

@@ -218,7 +218,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("set_default_networks",  "networks", "write", title="Set an organization's default networks"),
     _t("set_lab_wg_exposure",       "networks", "write"),
     _t("set_lab_wg_exposure_members", "networks", "write"),
-    _t("create_network",        "networks", "write"),
+    _t("create_network",        "networks", "write", idempotent=True, title="Create a network"),
     _t("delete_network",        "networks", "destructive"),
     _t("add_network_device",    "networks", "write", enabled=False),         # folded into add_device
     _t("remove_network_device", "networks", "destructive", enabled=False),   # folded into delete_device
