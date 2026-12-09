@@ -83,7 +83,7 @@ def _t(name: str, module: str, cls: str, **kw) -> ToolSpec:
 
 TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     # ── account ──
-    _t("whoami",            "account",  "read", title="Who am I?"),
+    _t("whoami",            "account",  "read", title="Who am I?", ui_resource="ui://tom-labs/services"),
     _t("list_labs",         "account",  "read", title="List labs"),
     _t("my_mcp_clients",    "account",  "read"),
     _t("my_history",        "account",  "read", title="What has been done on my account"),
@@ -241,7 +241,6 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("databases",                "services", "read", enabled=False),  # Tom Labs semantics -> list_databases
     _t("list_databases",           "services", "read", title="List databases", ui_resource="ui://tom-labs/databases"),
     _t("list_services",            "services", "read", title="List services"),
-    _t("who_am_i",                 "account", "read", title="Who am I?", ui_resource="ui://tom-labs/services"),
     _t("service_connect_info",     "services", "read", title="connect to a service"),
     _t("service_credentials",       "services", "read", title="Service credentials"),
     _t("service_users", "services", "read", enabled=False),
