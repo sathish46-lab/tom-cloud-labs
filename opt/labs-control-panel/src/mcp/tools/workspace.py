@@ -409,8 +409,13 @@ async def _set_setting(user, key, value):
     )
 
 
-async def open_workspace(lab: str, ctx: Context, dir: str = None) -> dict[str, Any]:
-    """Pin a lab and a working directory for this conversation's tools."""
+async def open_workspace(
+    lab: str,
+    ctx: Context,
+    dir: str = None,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+) -> dict[str, Any]:
+    """Pin a lab and a working directory for this conversation. Call it once, before working inside a lab. Not for checking a lab: for its state, status or show my X lab, call lab_dashboard instead. Pin the lab the user named. After this, run_command and the file and process tools can omit instance_id. An explicit instance_id on a call wins for that call only and does not close the pin. If the directory has a .git, the result's git field gives branch, dirty count, ahead/behind, remote and last commit. Otherwise git is {is_git: false}. Use run_command git for git work. Credentials in a remote URL are removed from the result. The lab must be running. dir must exist; the result shows the real resolved path. The pin lasts 24 hours and is renewed by every call that uses it."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)
