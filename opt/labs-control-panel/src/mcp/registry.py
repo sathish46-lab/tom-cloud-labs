@@ -125,7 +125,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("lab_error_page",    "lifecycle", "write"),
     _t("scale_lab",         "lifecycle", "write", title="Scale a lab: create a group or add replicas"),
     _t("scale_policy",      "lifecycle", "write", idempotent=True, title="Read or change a scale group's autoscaling policy"),
-    _t("deploy_lab",        "lifecycle", "write", title="Deploy or redeploy a lab"),
+    _t("deploy_lab",        "lifecycle", "write", idempotent=True, title="Deploy or redeploy a lab"),
     _t("stop_lab",          "lifecycle", "destructive", idempotent=True, title="Stop a lab"),
     _t("start_lab", "lifecycle", "write", enabled=False),
     _t("pause_lab",         "lifecycle", "read", idempotent=True, title="Pause a lab"),
@@ -163,7 +163,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("upload_lab_file", "files", "write", enabled=False),
     _t("move_lab_file",        "files", "destructive", title="Move or rename a file in a lab"),
     _t("create_lab_directory", "files", "write", idempotent=True, title="Create a directory in a lab"),
-    _t("delete_lab_path",      "files", "destructive"),
+    _t("delete_lab_path",      "files", "destructive", idempotent=True, title="Delete a file or directory in a lab"),
     _t("delete_lab_file", "files", "destructive", idempotent=True, title="Delete a file or directory in a lab"),
 
     # ── processes ──
