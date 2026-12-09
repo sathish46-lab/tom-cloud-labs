@@ -229,25 +229,23 @@ _REJECT_FORM = {
 }
 
 
-async def request_ssl_reissue(cert_id: str, ctx: Context, resolver: str = None) -> dict[str, Any]:
-    """File a re-issue request for a broken (expired/failing) certificate."""
+async def request_ssl_reissue(
+    cert_id: Annotated[str, Field(description="The certificate's 64-character fingerprint (cert_id from list_ssl_certificates). Not a domain name.")],
+    resolver: Annotated[str, Field(description="custom_resolver or wildcard_resolver. Copy it from the same row as cert_id; do not choose it.")],
+    ctx: Context,
+) -> dict[str, Any]:
+    """Request an SSL re-issue. Ask an administrator to replace a broken certificate. Use it only for an expired or renewal_failing certificate. This only files a request. An administrator must approve and apply it; no tool here can. Other statuses are refused with certificate_not_failing. That is final; do not retry. A refusal means nothing was filed. domain_not_pointing_to_labs is the cause the user can usually fix. After filing, tell the user it waits for an administrator. Do not poll; see requests in list_ssl_certificates."""
     user = await get_current_user(ctx)
     db = get_db()
     all_certs = _load_server_certs()
     cert = None
     for c in all_certs:
         fp = c.get("fingerprint")
-        if fp and cert_id and fp.startswith(cert_id):
+        if fp and fp == cert_id:
             cert = c
             break
     if cert is None:
-        days_left = None
-        for c in all_certs:
-            if cert_id and (c["main_domain"].lower() in cert_id or cert_id in str(c.get("fingerprint", ""))):
-                cert = c
-        if cert is None:
-            return json_response({"error": f"Unknown cert_id '{cert_id}'. Copy it from list_ssl_certificates."})
-    failed = cert.get("is_expired") or (cert.get("days_left") is not None and cert["days_left"] < 30 and False)
+        return json_response({"error": f"Unknown cert_id '{cert_id}'. Copy it from list_ssl_certificates."})
     expired = bool(cert.get("is_expired"))
     if not expired:
         return json_response({
@@ -255,14 +253,13 @@ async def request_ssl_reissue(cert_id: str, ctx: Context, resolver: str = None) 
             "detail": "Only an expired certificate (or one whose renewal is failing) can be re-issued; yours is still valid.",
             "cert": {"main_domain": cert["main_domain"], "days_left": cert.get("days_left")},
         })
-    from datetime import datetime, timezone
     rid = f"req-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{cert['main_domain'].replace('.', '-')}"
     doc = {
         "request_id": rid,
         "user_id": user.get("user_id"),
         "email": user.get("email"),
         "cert_main_domain": cert["main_domain"],
-        "resolver": cert.get("resolver") or resolver or "",
+        "resolver": resolver,
         "state": "pending",
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
