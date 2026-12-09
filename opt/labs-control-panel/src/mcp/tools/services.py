@@ -360,8 +360,11 @@ CONNECTION_NOTE = ("Every service accepts connections from inside a lab on this 
                    "resolve publicly, but not always to this install. So a timeout or refused connection from outside means the service is not published "
                    "(or not on that port). It is not a bad password, and no tool argument changes it.")
 
-async def list_services(ctx: Context) -> dict[str, Any]:
-    """List the user's service users and database counts per service."""
+async def list_services(
+    ctx: Context,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+) -> dict[str, Any]:
+    """List the user's service users (usernames) and database counts on each service (MySQL, MariaDB, PostgreSQL, MongoDB, Redis, RabbitMQ). Returns per service users/databases counts, usernames (the caller's own service users, no passwords), the in-lab endpoints, and which services this install publishes (externally_reachable). To tell someone how to connect a lab or app to a database, call service_connect_info instead: it gives host, port, username, database and a ready connection string per user."""
     user = await get_current_user(ctx)
     db = get_db()
     services = {}
