@@ -141,7 +141,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
 
     # ── workspace ──
     _t("workspace_preferences", "workspace", "read", enabled=False),
-    _t("read_lab_file",              "workspace", "read"),
+    _t("read_lab_file",              "workspace", "read", title="Read a file in a lab"),
     _t("workspace_pin", "workspace", "write", enabled=False),
     _t("workspace_unpin", "workspace", "write", enabled=False),
     _t("apply_workspace_preferences", "workspace", "write", enabled=False),
