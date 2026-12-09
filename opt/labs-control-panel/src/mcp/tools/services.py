@@ -72,7 +72,14 @@ async def databases(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "create_database") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def create_database(lab: str, db_type: str, name: str, ctx: Context) -> dict[str, Any]:
+async def create_database(
+    ctx: Context,
+    lab: Annotated[str, Field(description="The lab slug to configure, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
+    db_type: Annotated[str, Field(description="Which service: mysql, mariadb, postgresql, mongodb, redis or rabbitmq.")],
+    name: Annotated[str, Field(description="The database name WITHOUT the username prefix. The platform adds '<username>_' itself: pass 'orders', not 'appsvc_orders'.")],
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+    request_id: Annotated[str | None, Field(description="Optional. Reuse the same value when retrying after a timeout: if the first call worked in the last hour you get its result (idempotent_replay: true), not a second run. Failed calls are not saved. Reused with different arguments, the call is refused.")] = None,
+) -> dict[str, Any]:
     """Create a database."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -114,8 +121,15 @@ async def create_database(lab: str, db_type: str, name: str, ctx: Context) -> di
 
 # Registry: src/mcp/registry.py (entry "delete_database") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def delete_database(lab: str, db_type: str, name: str, ctx: Context) -> dict[str, Any]:
-    """Delete a database."""
+async def delete_database(
+    ctx: Context,
+    service: Annotated[str, Field(description="Which service: mysql, mariadb, postgresql, mongodb, redis or rabbitmq.")],
+    username: Annotated[str, Field(description="The service username: 5-16 letters, digits or underscores, not only digits, and not a reserved name such as 'root' or 'admin'.")],
+    database: Annotated[str, Field(description="The FULL database name with the '<username>_' prefix, exactly as list_databases shows it. No prefix is added for you.")],
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+    dry_run: Annotated[bool, Field(description="Preview only; deletes nothing. Reports under would_affect whether this database is in the user's list. Needs the same access as the real call.")] = False,
+) -> dict[str, Any]:
+    """Delete a database and all its data. Ask the user first; it cannot be undone. A username that is not yours is refused server-side, so a wrong guess fails rather than touching another account. Still, take both arguments from list_databases in this conversation or from the user. Never guess. Pass the FULL name with the <username>_ prefix (unlike create_database, which takes the bare name). dry_run=true only checks that the database is in the user's list and deletes nothing. The list only includes your own service users, so found: true means the database is under a user you own."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)

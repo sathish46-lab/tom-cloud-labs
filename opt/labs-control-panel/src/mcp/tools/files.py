@@ -309,7 +309,11 @@ async def delete_lab_file(lab: str, path: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "create_lab_directory") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def create_lab_directory(lab: str, path: str, ctx: Context) -> dict[str, Any]:
+async def create_lab_directory(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    path: Annotated[str, Field(description="Directory path. A relative path starts from cwd.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Create a directory in the lab filesystem."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
