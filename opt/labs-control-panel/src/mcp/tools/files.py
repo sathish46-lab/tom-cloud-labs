@@ -386,18 +386,17 @@ async def create_lab_directory(
 # Registry: src/mcp/registry.py (entry "delete_lab_path") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def delete_lab_path(
-    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    lab: Annotated[str, Field(description="The lab slug to configure, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
     path: Annotated[str, Field(description="Path to delete. A relative path starts from cwd.")],
     ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-character hex instance id of your lab, from list_labs. Not the slug ('my-lab') and not a container name. Omit it to use the lab pinned by open_workspace.")] = None,
     confirm: Annotated[bool, Field(description="must be true — this deletes data permanently.")] = False,
+    user: Annotated[str | None, Field(description="'lab' (default) is the lab's own login user, who owns your project files. 'root' is root inside the container, for system paths. Files made as root are not writable by the lab user, so use 'lab' for project files.")] = None,
+    cwd: Annotated[str | None, Field(description="Directory for relative paths. Defaults to the open_workspace directory, or the lab user's home. Absolute paths ignore it.")] = None,
 ) -> dict[str, Any]:
     """Recursively delete a file or directory under your lab home (destructive).
 
-    Args:
-        path: target inside your home directory (absolute or relative). The
-              home directory itself and any path escaping it are refused.
-        confirm: must be true — this deletes data permanently.
-    """
+    **This cannot be undone.** Lab files have no history; if the work is not committed to git, it is gone. A non-empty directory needs `recursive=true`. System folders and the home directory itself are always refused, even through a symlink."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)
