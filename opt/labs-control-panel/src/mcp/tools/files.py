@@ -347,11 +347,12 @@ async def delete_lab_file(
 # Registry: src/mcp/registry.py (entry "create_lab_directory") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def create_lab_directory(
-    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    lab: Annotated[str, Field(description="The lab slug to configure, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
     path: Annotated[str, Field(description="Path to the file. A relative path starts from cwd.")],
     ctx: Context,
     instance_id: Annotated[str | None, Field(description="The 32-character hex instance id of your lab, from list_labs. Not the slug ('my-lab') and not a container name. Omit it to use the lab pinned by open_workspace.")] = None,
     cwd: Annotated[str | None, Field(description="Directory for relative paths. Defaults to the open_workspace directory, or the lab user's home. Absolute paths ignore it.")] = None,
+    user: Annotated[str | None, Field(description="'lab' (default) is the lab's own login user, who owns your project files. 'root' is root inside the container, for system paths. Files made as root are not writable by the lab user, so use 'lab' for project files.")] = None,
 ) -> dict[str, Any]:
     """Create a directory in one of your running labs, like `mkdir -p`. Missing parent directories are created too. If the directory already exists, the call succeeds with `created: false`. If the path is an existing file, it is refused."""
     user = await get_current_user(ctx)
