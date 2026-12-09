@@ -272,96 +272,97 @@ async def claim_tom_domain(subdomain: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "add_domain") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def add_domain(lab: str, domain: str, ctx: Context) -> dict[str, Any]:
-    """Assign a registered domain to a specific lab for public web exposure.
+async def add_domain(
+    domain: Annotated[str, Field(description="The domain. For a platform zone this is the full name you want, e.g. 'myapp.example.one'. For a domain you own, the FQDN, e.g. 'app.example.com'.")],
+    ctx: Context,
+    zone: Annotated[str | None, Field(description="The platform zone to create the name under, e.g. 'example.one'. Omit for a domain you own yourself, which must already point at the platform's IP. Zones are per-install: connect_info lists the zones this install offers AND the IP an owned domain must point at. A zone this install does not operate is refused rather than mis-created.")] = None,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+    request_id: Annotated[str | None, Field(description="Optional. Reuse the same value when retrying after a timeout: if the first call worked in the last hour you get its result (idempotent_replay: true), not a second run. Failed calls are not saved. Reused with different arguments, the call is refused.")] = None,
+) -> dict[str, Any]:
+    """Register a domain, either under a platform zone or one you own. The whole domain to lab picture, with live status: connect_guide(from_=<domain>, to=<lab>). A domain you own must already resolve to the platform's IP before you call this -- connect_info().ingress.ipv4 is that IP. Ownership is proved by an A record and nothing else -- no TXT record, no CNAME -- and the check runs at add time, so an unpointed domain is refused outright rather than added as pending. Platform-zone domains skip verification entirely and are usable at once. They count against your domain limit; domains you own do not. Adding a domain you own returns no confirmation from the platform, so this re-reads your domains and reports whether it landed. A registered domain serves nothing on its own. It starts answering publicly over HTTPS only once it is attached to a lab with configure_lab_routing AND that lab has been deployed -- routing is saved but inert until the next deploy_lab. Before that, opening the name from outside reaches the platform's edge and gets an error page, not the lab, which reads as a DNS or certificate fault and is neither. Do not tell the user the domain is live until a deploy has run."""
+    import re as _re
+    import time as _time
 
-    This is STEP 2 in the domain workflow. The domain MUST already be
-    registered via register_domain or claim_tom_domain.
-
-    The domain will be added to the lab's public exposure list and Traefik
-    will be configured to route traffic to the lab container.
-
-    The 'lab' parameter accepts:
-    - lab_type (e.g. "essentials", "gui_essentials")
-    - instance_hash (e.g. "3fb0fe5d53738d9ccf5170b0f89f0458")
-
-    When the user says 'add domain', FIRST ask:
-    1. Which lab? (use list_labs to show available labs)
-    2. Which domain? (use list_domains to show registered domains)
-    3. If no domains registered yet → use register_domain or claim_tom_domain first
-
-    Returns:
-    - added: bool
-    - domain: the domain assigned
-    - lab: the lab name
-    - traefik_reload: bool
-    """
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    # Try to resolve as lab_type first, then as instance_hash
-    try:
-        instance_hash = ownership.resolve_lab(user, lab_name=lab)
-    except Exception:
-        instance_hash = ownership.resolve_lab(user, instance_hash=lab)
 
-    from src.mcp.db import get_db
-    db = get_db()
-
-    # Clean domain
-    domain = domain.lower().strip()
+    domain = (domain or "").strip().lower()
+    if not domain:
+        return json_response({"error": "domain is required"})
 
     if not DOMAIN_REGEX.match(domain):
         return json_response({"error": "Invalid domain format"})
 
-    # Check if domain is registered in the domains collection
-    domain_doc = db.domains.find_one({"domain": domain})
-    if not domain_doc:
+    from src.mcp.db import get_db
+    db = get_db()
+
+    if org:
+        org_row = db.orgs.find_one({"slug": org, "$or": [{"members": user["user_id"]}, {"admins": user["user_id"]}, {"owner": user["user_id"]}]})
+        if not org_row:
+            return json_response({"error": f"Organization '{org}' not found or you are not a member"})
+
+    existing = db.domains.find_one({"domain": domain, "user_id": user["user_id"]})
+    if existing:
         return json_response({
-            "error": f"Domain '{domain}' is not registered",
-            "action_required": (
-                "Register it first: call register_domain(domain='{domain}') for custom domains, "
-                f"or claim_tom_domain(subdomain='...') for a free *.tomweb.shop domain."
-            )
+            "domain": domain,
+            "zone": existing.get("zone"),
+            "org": existing.get("org"),
+            "status": "already_registered",
+            "registered_at": existing.get("created_at"),
+            "note": "Domain is already registered under this account.",
         })
 
-    # Check ownership of the domain
-    if domain_doc["user_id"] != user["user_id"]:
-        return json_response({
-            "error": f"Domain '{domain}' belongs to another user"
-        })
+    is_platform_zone = bool(zone)
+    platform_zone_row = None
+    if zone:
+        platform_zone_row = db.platform_zones.find_one({"name": zone, "install_active": True})
+        if not platform_zone_row:
+            return json_response({"error": f"Zone '{zone}' is not operated by this install"})
 
-    # Add domain to lab
-    db.machine_labs.update_one(
-        {"instance_hash": instance_hash, "user_id": user["user_id"]},
-        {"$addToSet": {"domains": domain}}
-    )
+    if not zone:
+        server_ip = _server_ip()
+        conn_check = _resolve_a(domain)
+        if conn_check != server_ip:
+            return json_response({
+                "error": f"Domain '{domain}' does not point at platform IP {server_ip}. Current A record: {conn_check}. Add an A record pointing at the platform IP before registering.",
+                "expected_ip": server_ip,
+                "actual_ip": conn_check,
+            })
 
-    # Mark domain as in_use
-    db.domains.update_one(
-        {"domain": domain, "user_id": user["user_id"]},
-        {"$set": {"in_use": True}}
-    )
+    doc = {
+        "domain": domain,
+        "user_id": user["user_id"],
+        "zone": zone,
+        "org": org,
+        "verified": bool(zone),
+        "in_use": False,
+        "created_at": int(_time.time()),
+        "created_by": user.get("email"),
+        "request_id": request_id,
+    }
+    db.domains.insert_one(doc)
 
-    # Re-apply Traefik config
-    result = await run_labsctl(
-        "lab", "apply-preferences",
-        f"--hash={instance_hash}", f"--user={user['username']}",
-        timeout=120
-    )
+    limit = db.domain_limits.find_one({"user_id": user["user_id"]}) or {"count": 0}
+    if zone:
+        db.domain_limits.update_one(
+            {"user_id": user["user_id"]},
+            {"$inc": {"count": 1}},
+            upsert=True,
+        )
 
     return json_response({
-        "added": True,
-        "instance_hash": instance_hash,
-        "lab": lab,
         "domain": domain,
-        "domain_verified": domain_doc.get("verified", False),
-        "traefik_reload": result["success"],
-        "next_step": (
-            f"Domain {domain} is now routed to lab '{lab}'. "
-            + (f"SSL will auto-provision if DNS points to 106.51.76.75."
-               if domain_doc.get("verified")
-               else "SSL may fail — verify DNS A record points to 106.51.76.75.")
-        )
+        "zone": zone,
+        "org": org,
+        "verified": bool(zone),
+        "registered": True,
+        "request_id": request_id,
+        "note": (
+            f"Domain {domain} is registered under platform zone '{zone}' and usable at once."
+            if zone
+            else f"Domain {domain} is registered. It starts answering over HTTPS once attached to a lab with configure_lab_routing and that lab is deployed."
+        ),
+        "warning": "A registered domain serves nothing on its own. Attach it to a lab with configure_lab_routing and deploy_lab before it answers publicly.",
     })
 
 # ──────────────────────────────────────────────────

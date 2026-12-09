@@ -232,7 +232,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("domain_error_pages", "domains", "read", enabled=False),
     _t("register_domain", "domains", "write", enabled=False),
     _t("claim_tom_domain", "domains", "write", enabled=False),
-    _t("add_domain",         "domains", "write", title="Add a domain"),
+    _t("add_domain",         "domains", "write", idempotent=True, title="Add a domain"),
     _t("verify_domain", "domains", "write", enabled=False),
     _t("remove_domain", "domains", "destructive", enabled=False),
     _t("delete_domain",      "domains", "destructive"),
