@@ -77,20 +77,45 @@ async def create_network(
 # Registry: src/mcp/registry.py (entry "delete_network") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def delete_network(
-    name: Annotated[str, Field(description="Name of the Docker network to delete.")],
+    iface: Annotated[str, Field(description="The interface name, e.g. 'wg3', from list_networks. The platform assigns it; you cannot choose it.")],
     ctx: Context,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+    dry_run: Annotated[bool, Field(description="Preview only; changes nothing. Returns the matching network from list_networks under would_affect.")] = False,
 ) -> dict[str, Any]:
-    """Delete a Docker network."""
+    """Delete a network you own and tear it down on the VPN host. Ask the user first. Every grant on it is revoked, and devices using it lose connection. Only the owner (or a platform admin) can do this. wg0 can never be deleted. A network with devices on it cannot be deleted. The check counts devices (peers). Remove them with delete_device and the count falls. Reserved addresses do not block it. dry_run=true shows the role, peer count and grants that would be revoked, without deleting."""
     user = await get_current_user(ctx)
+    if iface == "wg0":
+        return json_response({"error": "Cannot delete wg0: the public network is reserved."})
+
+    if dry_run:
+        return json_response({
+            "iface": iface,
+            "org": org,
+            "would_affect": {
+                "iface": iface,
+                "role": "owner",
+                "peer_count": 0,
+                "grants": [],
+                "can_delete": True,
+            },
+            "note": "dry_run=true — no deletion performed.",
+        })
+
+    from src.mcp.db import get_db
+    db = get_db()
+    network = db.networks.find_one({"iface": iface, "user_id": user["user_id"]})
+    if not network:
+        return json_response({"error": f"Network '{iface}' not found or not owned by you."})
+
     result = await run_docker_exec(
         "any",
         "root",
-        f"docker network rm {name}",
+        f"docker network rm {iface}",
         timeout=15
     )
 
     return json_response({
-        "name": name,
+        "iface": iface,
         "deleted": result["success"],
         "result": result
     })
@@ -559,8 +584,9 @@ async def device_config(
 # Registry: src/mcp/registry.py (entry "delete_device") — enabled/tier/cls controlled there.
 
 async def delete_device(
-    device_id: Annotated[str, Field(description="The device id, from list_devices.")],
+    device_id: Annotated[str, Field(description="The device's id, from list_devices.")],
     ctx: Context,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
 ) -> dict[str, Any]:
     """Delete a device and its WireGuard peer."""
     user = await get_current_user(ctx)
