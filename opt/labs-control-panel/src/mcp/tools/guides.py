@@ -369,7 +369,11 @@ async def my_mcp_settings(ctx: Context) -> dict[str, Any]:
     }
 
 
-async def set_my_mcp_setting(ctx: Context, key: str, value: str) -> dict[str, Any]:
+async def set_my_mcp_setting(
+    ctx: Context,
+    key: Annotated[str, Field(description="The setting key (tool_surface, ui_widgets, lab_gateway).")],
+    value: Annotated[str, Field(description="The setting value. Use 'default' to reset.")],
+) -> dict[str, Any]:
     """Change one of YOUR MCP settings (only your account; the platform's limits still apply).
 
     Keys: tool_surface (three|full), ui_widgets (true|false), lab_gateway
@@ -405,7 +409,11 @@ def _ts(v):
         return None
 
 
-async def explain_my_credits(ctx: Context, window_days: int = 30, limit: int = 10) -> dict[str, Any]:
+async def explain_my_credits(
+    ctx: Context,
+    window_days: Annotated[int, Field(description="Number of days to look back for credit activity.")] = 30,
+    limit: Annotated[int, Field(description="Maximum number of results to return.")] = 10,
+) -> dict[str, Any]:
     """Why the signed-in user did or did not get Zeal / Jolt for their recent activity.
 
     Use it for 'why didn't I get credits / points / Zeal', 'credits not

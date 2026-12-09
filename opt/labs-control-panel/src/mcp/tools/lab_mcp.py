@@ -275,11 +275,17 @@ def _path_of(url):
     return (m.group(1) or "/") if m else "/"
 
 
-async def lab_mcp_add(ctx: Context, instance_id: str,
-                      catalog_key: str = None, container: str = None,
-                      mcp_servers_json: str = None, values: Any = None,
-                      name: str = None, mcp_server_rows: Any = None,
-                      move_secrets: bool = False) -> dict[str, Any]:
+async def lab_mcp_add(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    catalog_key: Annotated[str | None, Field(description="Lab Store catalog key (not enabled on this install).")] = None,
+    container: Annotated[str | None, Field(description="Container name (not supported on this install).")] = None,
+    mcp_servers_json: Annotated[str | None, Field(description="Standard mcpServers JSON snippet.")] = None,
+    values: Annotated[Any | None, Field(description="Pre-secret values to substitute into {secret:NAME} placeholders.")] = None,
+    name: Annotated[str | None, Field(description="Server name when pasting a single snippet row.")] = None,
+    mcp_server_rows: Annotated[Any | None, Field(description="List of server rows.")] = None,
+    move_secrets: Annotated[bool, Field(description="Move secrets along with the server.")] = False,
+) -> dict[str, Any]:
     """Attach an MCP server to a lab (a Lab Store server, a container, or a pasted snippet)."""
     user = await get_current_user(ctx)
     lab_doc, ih = _find_lab(user, instance_id=instance_id)
@@ -365,15 +371,25 @@ async def lab_mcp_add(ctx: Context, instance_id: str,
     return json_response(resp)
 
 
-async def register_lab_mcp(ctx: Context, instance_id: str, mcp_servers_json: str, move_secrets: bool = False) -> dict[str, Any]:
+async def register_lab_mcp(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    mcp_servers_json: Annotated[str, Field(description="Standard mcpServers JSON snippet.")],
+    move_secrets: Annotated[bool, Field(description="Move secrets along with the server.")] = False,
+) -> dict[str, Any]:
     """Register your own MCP servers on a lab by pasting a standard mcpServers snippet."""
     return await lab_mcp_add(ctx, instance_id, mcp_servers_json=mcp_servers_json, move_secrets=move_secrets)
 
 
 # ── 2) list ──────────────────────────────────────────────────────────────
 
-async def lab_mcp_servers(ctx: Context, instance_id: str = None, refresh: bool = False,
-                          include_disabled: bool = False, limit: int = 20) -> dict[str, Any]:
+async def lab_mcp_servers(
+    ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-hex instance id from list_labs. Omit to list servers for all your labs.")] = None,
+    refresh: Annotated[bool, Field(description="Refresh health status before listing.")] = False,
+    include_disabled: Annotated[bool, Field(description="Include disabled servers.")] = False,
+    limit: Annotated[int, Field(description="Maximum number of servers to return.")] = 20,
+) -> dict[str, Any]:
     """List the MCP servers running inside your labs, with their health and tool counts."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -405,7 +421,11 @@ async def lab_mcp_servers(ctx: Context, instance_id: str = None, refresh: bool =
 
 # ── 3) tools list ────────────────────────────────────────────────────────
 
-async def lab_mcp_tools(ctx: Context, instance_id: str, server: str) -> dict[str, Any]:
+async def lab_mcp_tools(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+) -> dict[str, Any]:
     """List the tools one MCP server in your lab offers, with their input schemas."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -437,7 +457,13 @@ async def lab_mcp_tools(ctx: Context, instance_id: str, server: str) -> dict[str
 _BLOCKED_PREFIX = ("sh", "sudo", "rm -rf /", "curl | sh")
 
 
-async def lab_mcp_call(ctx: Context, instance_id: str, server: str, tool: str, arguments: Optional[dict] = None) -> dict[str, Any]:
+async def lab_mcp_call(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+    tool: Annotated[str, Field(description="The tool name to call on the server.")],
+    arguments: Annotated[Optional[dict], Field(description="The tool's input arguments.")] = None,
+) -> dict[str, Any]:
     """Call one tool of an MCP server running inside your lab."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -473,7 +499,11 @@ def _url_otherhost(url):
 
 # ── 5) status / test ─────────────────────────────────────────────────────
 
-async def lab_mcp_status(ctx: Context, instance_id: str, server: str) -> dict[str, Any]:
+async def lab_mcp_status(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+) -> dict[str, Any]:
     """Check whether one MCP server in your lab is answering."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -520,7 +550,11 @@ async def lab_mcp_status(ctx: Context, instance_id: str, server: str) -> dict[st
     return json_response(out)
 
 
-async def lab_mcp_test(ctx: Context, instance_id: str, server: str) -> dict[str, Any]:
+async def lab_mcp_test(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+) -> dict[str, Any]:
     """Check that a lab MCP server works with its stored secrets (the Test button)."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -554,7 +588,13 @@ async def lab_mcp_test(ctx: Context, instance_id: str, server: str) -> dict[str,
 
 # ── 6) config / secrets ──────────────────────────────────────────────────
 
-async def lab_mcp_config_set(ctx: Context, instance_id: str, server: str, name: str, value: str) -> dict[str, Any]:
+async def lab_mcp_config_set(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+    name: Annotated[str, Field(description="The secret or setting name.")],
+    value: Annotated[str, Field(description="The secret or setting value (1 byte to 16 KB).")],
+) -> dict[str, Any]:
     """Set a secret or setting one of your lab's MCP servers needs."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -587,7 +627,12 @@ async def lab_mcp_config_set(ctx: Context, instance_id: str, server: str, name: 
     })
 
 
-async def lab_mcp_config_remove(ctx: Context, instance_id: str, server: str, name: str) -> dict[str, Any]:
+async def lab_mcp_config_remove(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+    name: Annotated[str, Field(description="The secret or setting name to remove.")],
+) -> dict[str, Any]:
     """Remove a secret or a setting of a lab's MCP servers."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -609,7 +654,11 @@ async def lab_mcp_config_remove(ctx: Context, instance_id: str, server: str, nam
     return json_response({"server": row.get("name"), "name": name, "removed": True, "note": "The servers that use it need setup again."})
 
 
-async def lab_mcp_secrets(ctx: Context, instance_id: str, server: str = None) -> dict[str, Any]:
+async def lab_mcp_secrets(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str | None, Field(description="The MCP server name. Omit to list secrets for all servers.")] = None,
+) -> dict[str, Any]:
     """List the secrets and settings a lab's MCP servers declare."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -648,7 +697,12 @@ async def lab_mcp_secrets(ctx: Context, instance_id: str, server: str = None) ->
 
 # ── 7) lifecycle flags ───────────────────────────────────────────────────
 
-async def set_lab_mcp_enabled(ctx: Context, instance_id: str, server: str, enabled: bool) -> dict[str, Any]:
+async def set_lab_mcp_enabled(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+    enabled: Annotated[bool, Field(description="True to enable the server, false to disable it.")],
+) -> dict[str, Any]:
     """Switch one MCP server of a lab off, or back on."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -660,7 +714,12 @@ async def set_lab_mcp_enabled(ctx: Context, instance_id: str, server: str, enabl
                           "note": "The lab and the server keep running; only access through MCP stops." if not enabled else "Back on."})
 
 
-async def set_lab_mcp_network(ctx: Context, instance_id: str, server: str, on: bool) -> dict[str, Any]:
+async def set_lab_mcp_network(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+    on: Annotated[bool, Field(description="True to grant network access, false to revoke.")],
+) -> dict[str, Any]:
     """Give one MCP server of a lab network access, or take it away."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -677,7 +736,11 @@ async def set_lab_mcp_network(ctx: Context, instance_id: str, server: str, on: b
     })
 
 
-async def lab_mcp_restart(ctx: Context, instance_id: str, server: str) -> dict[str, Any]:
+async def lab_mcp_restart(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+) -> dict[str, Any]:
     """Restart one HTTP MCP server of a Tools-only lab."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -696,7 +759,11 @@ async def lab_mcp_restart(ctx: Context, instance_id: str, server: str) -> dict[s
 
 # ── 8) remove / import ───────────────────────────────────────────────────
 
-async def lab_mcp_remove(ctx: Context, instance_id: str, server: str) -> dict[str, Any]:
+async def lab_mcp_remove(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+) -> dict[str, Any]:
     """Remove an MCP server you added to a lab."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -707,7 +774,12 @@ async def lab_mcp_remove(ctx: Context, instance_id: str, server: str) -> dict[st
     return json_response({"server": row.get("name"), "removed": True})
 
 
-async def lab_mcp_import(ctx: Context, instance_id: str, servers: Any = None, confirm: bool = False) -> dict[str, Any]:
+async def lab_mcp_import(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    servers: Annotated[Any | None, Field(description="Optional list of server names to import.")] = None,
+    confirm: Annotated[bool, Field(description="Must be true to actually import the servers.")] = False,
+) -> dict[str, Any]:
     """Copy servers you declared in ~/.labs/mcp.json into this lab's own servers."""
     user = await get_current_user(ctx)
     lab_doc, ih = _find_lab(user, instance_id=instance_id)
@@ -771,8 +843,15 @@ def _extract_port(url):
 
 # ── 9) expose (client tool surface) ──────────────────────────────────────
 
-async def lab_mcp_expose(ctx: Context, instance_id: str, on: bool, servers: Any = None,
-                         exclude: Any = None, approve: bool = False, confirm: bool = False) -> dict[str, Any]:
+async def lab_mcp_expose(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    on: Annotated[bool, Field(description="True to expose the lab's MCP tools directly to your AI client.")],
+    servers: Annotated[Any | None, Field(description="Optional list of server names to expose.")] = None,
+    exclude: Annotated[Any | None, Field(description="Optional list of server names to exclude.")] = None,
+    approve: Annotated[bool, Field(description="Approve the exposure.")] = False,
+    confirm: Annotated[bool, Field(description="Must be true to confirm.")] = False,
+) -> dict[str, Any]:
     """List a lab's MCP tools directly in the AI client (not available on this install)."""
     user = await get_current_user(ctx)
     return json_response({
@@ -782,6 +861,10 @@ async def lab_mcp_expose(ctx: Context, instance_id: str, on: bool, servers: Any 
     })
 
 
-async def remove_lab_mcp(ctx: Context, instance_id: str, server: str) -> dict[str, Any]:
+async def remove_lab_mcp(
+    ctx: Context,
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    server: Annotated[str, Field(description="The MCP server name.")],
+) -> dict[str, Any]:
     """Remove an MCP server you registered or added on a lab (same as lab_mcp_remove)."""
     return await lab_mcp_remove(ctx=ctx, instance_id=instance_id, server=server)

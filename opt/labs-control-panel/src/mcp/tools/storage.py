@@ -13,7 +13,10 @@ from src.mcp.deps import get_current_user, get_ownership, json_response
 
 # Registry: src/mcp/registry.py (entry "storage_space")
 
-async def storage_space(ctx: Context, refresh: bool = False) -> dict[str, Any]:
+async def storage_space(
+    ctx: Context,
+    refresh: Annotated[bool, Field(description="Measure now instead of reading the stored daily figure. Allowed only a few times in a short window.")] = False,
+) -> dict[str, Any]:
     """Show the account's storage limit and how much is used."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -66,22 +69,36 @@ _NO_STORAGE = (
 )
 
 
-async def prepare_upload(name: str, size: int, ctx: Context, content_type: str = None) -> dict[str, Any]:
+async def prepare_upload(
+    name: Annotated[str, Field(description="The name of the file to upload.")],
+    size: Annotated[int, Field(description="The size of the file in bytes.")],
+    ctx: Context,
+    content_type: Annotated[str | None, Field(description="The MIME type of the file.")] = None,
+) -> dict[str, Any]:
     """Object-storage uploads are not published on this install: refusal."""
     return json_response({"success": False, "error": _NO_STORAGE, "name": name, "size": size})
 
 
-async def upload_status(ref: str, ctx: Context) -> dict[str, Any]:
+async def upload_status(
+    ref: Annotated[str, Field(description="The upload reference returned by prepare_upload.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Object-storage uploads are not published on this install: refusal."""
     return json_response({"success": False, "error": _NO_STORAGE, "ref": ref, "state": "none"})
 
 
-async def cancel_upload(ref: str, ctx: Context) -> dict[str, Any]:
+async def cancel_upload(
+    ref: Annotated[str, Field(description="The upload reference returned by prepare_upload.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Object-storage uploads are not published on this install: refusal."""
     return json_response({"success": False, "error": _NO_STORAGE, "ref": ref, "cancelled": False})
 
 
-async def prepare_download(path: str, ctx: Context) -> dict[str, Any]:
+async def prepare_download(
+    path: Annotated[str, Field(description="Path to the file. A relative path starts from cwd.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Download a whole file from a lab as base64. Use it for binary files such as images, archives or PDFs. Returns content (always base64, decode it for the exact bytes), size and sha256. If the file changes during the download, the call fails instead of returning mixed bytes. The limit is 16 MB. For a bigger file, upload it to object storage from inside the lab and share the URL. The lab must be running."""
     return json_response({"success": False, "error": _NO_STORAGE, "path": path})
 

@@ -48,7 +48,11 @@ async def networks(ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "create_network") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def create_network(name: str, ctx: Context, driver: str = "bridge") -> dict[str, Any]:
+async def create_network(
+    name: Annotated[str, Field(description="Name for the new Docker network.")],
+    ctx: Context,
+    driver: Annotated[str, Field(description="Docker network driver (e.g. 'bridge', 'overlay').")] = "bridge",
+) -> dict[str, Any]:
     """Create a Docker network."""
     user = await get_current_user(ctx)
     # Validate name
@@ -72,7 +76,10 @@ async def create_network(name: str, ctx: Context, driver: str = "bridge") -> dic
 
 # Registry: src/mcp/registry.py (entry "delete_network") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def delete_network(name: str, ctx: Context) -> dict[str, Any]:
+async def delete_network(
+    name: Annotated[str, Field(description="Name of the Docker network to delete.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Delete a Docker network."""
     user = await get_current_user(ctx)
     result = await run_docker_exec(
@@ -90,7 +97,11 @@ async def delete_network(name: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "network_devices") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def network_devices(lab: str, ctx: Context, network: str = None) -> dict[str, Any]:
+async def network_devices(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+    network: Annotated[str | None, Field(description="Specific network name to filter devices on.")] = None,
+) -> dict[str, Any]:
     """List devices on a network."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -127,7 +138,11 @@ async def network_devices(lab: str, ctx: Context, network: str = None) -> dict[s
 
 # Registry: src/mcp/registry.py (entry "add_network_device") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def add_network_device(lab: str, device_ip: str, ctx: Context) -> dict[str, Any]:
+async def add_network_device(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    device_ip: Annotated[str, Field(description="IP address of the device to add to the network.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Add a device to a network (WireGuard peer)."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -162,7 +177,11 @@ async def add_network_device(lab: str, device_ip: str, ctx: Context) -> dict[str
 
 # Registry: src/mcp/registry.py (entry "remove_network_device") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def remove_network_device(lab: str, device_ip: str, ctx: Context) -> dict[str, Any]:
+async def remove_network_device(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    device_ip: Annotated[str, Field(description="IP address of the device to remove from the network.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Remove a device from a network."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -176,7 +195,10 @@ async def remove_network_device(lab: str, device_ip: str, ctx: Context) -> dict[
 
 # Registry: src/mcp/registry.py (entry "wireguard_config") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def wireguard_config(lab: str, ctx: Context) -> dict[str, Any]:
+async def wireguard_config(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Get WireGuard config for a lab."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -297,7 +319,10 @@ def _is_mine(user, doc) -> bool:
     return (doc.get("email") == user.get("email")) or (str(doc.get("user_id")) in [str(x) for x in get_ownership()._user_identifiers(user)])
 
 
-async def list_networks(ctx: Context, org: str | None = None) -> dict[str, Any]:
+async def list_networks(
+    ctx: Context,
+    org: Annotated[str | None, Field(description="Filter networks by organization slug.")] = None,
+) -> dict[str, Any]:
     """List the WireGuard networks (VPN interfaces, wgN) you can use, and whether you can create more. Roles: `wg0` is the shared public network; `owner` means you created it; `shared` means someone shared it with you. You can only share or delete networks you own. `can_create` says if you may create another network, and why not. Private networks are an organization feature. `peers` counts the devices on the network. A network cannot be deleted while this is above zero."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -533,7 +558,10 @@ async def device_config(
 
 # Registry: src/mcp/registry.py (entry "delete_device") — enabled/tier/cls controlled there.
 
-async def delete_device(device_id: str, ctx: Context) -> dict[str, Any]:
+async def delete_device(
+    device_id: Annotated[str, Field(description="The device id, from list_devices.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Delete a device and its WireGuard peer."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -568,7 +596,12 @@ async def delete_device(device_id: str, ctx: Context) -> dict[str, Any]:
 _ORG_MSG = "Private VPN networks (and sharing them) are an organization feature; this install offers the shared public VPN (wg0) only."
 
 
-async def share_network(iface: str, subject_type: str, subject_id: str, ctx: Context) -> dict[str, Any]:
+async def share_network(
+    iface: Annotated[str, Field(description="The interface name, e.g. 'wg3', from list_networks. The platform assigns it; you cannot choose it.")],
+    subject_type: Annotated[str, Field(description="Who to share with: 'user', 'team', 'org' or 'department'.")],
+    subject_id: Annotated[str, Field(description="The exact value the grant was created with. Copy it from list_networks; do not retype it.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Share nothing on this install: reports the organization-feature refusal."""
     return json_response({"success": False, "error": _ORG_MSG, "iface": iface, "acting_as": "you"})
 
@@ -619,7 +652,10 @@ def _declared_ports(db, doc):
     return sorted(ports)
 
 
-async def lab_wg_exposure(instance_id: str, ctx: Context) -> dict[str, Any]:
+async def lab_wg_exposure(
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Whether this lab exposes its template's declared ports on a WireGuard address (no shell), to whom, and whether the platform enforces it."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -645,8 +681,12 @@ async def lab_wg_exposure(instance_id: str, ctx: Context) -> dict[str, Any]:
     })
 
 
-async def set_lab_wg_exposure(instance_id: str, on: bool, ctx: Context,
-                              confirm: bool = False) -> dict[str, Any]:
+async def set_lab_wg_exposure(
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    on: Annotated[bool, Field(description="True to enable WireGuard exposure, false to disable.")],
+    ctx: Context,
+    confirm: Annotated[bool, Field(description="Must be true to confirm the change.")] = False,
+) -> dict[str, Any]:
     """Turn a lab's WireGuard exposure on or off; owner only, paid plans only."""
     user = await get_current_user(ctx)
     return json_response({
@@ -657,7 +697,11 @@ async def set_lab_wg_exposure(instance_id: str, on: bool, ctx: Context,
     })
 
 
-async def set_lab_wg_exposure_members(instance_id: str, members: list, ctx: Context) -> dict[str, Any]:
+async def set_lab_wg_exposure_members(
+    instance_id: Annotated[str, Field(description="The 32-hex instance id from list_labs.")],
+    members: Annotated[list, Field(description="List of member device ids that may reach the exposed ports.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Set which members' devices may reach an organisation lab's exposed ports."""
     user = await get_current_user(ctx)
     return json_response({

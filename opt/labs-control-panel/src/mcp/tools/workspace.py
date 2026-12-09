@@ -26,7 +26,11 @@ from src.mcp.deps import (
 
 # Registry: src/mcp/registry.py (entry "workspace_pin") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def workspace_pin(lab: str, tab_id: str, ctx: Context) -> dict[str, Any]:
+async def workspace_pin(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    tab_id: Annotated[str, Field(description="The workspace tab id to pin.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Pin a workspace tab in code-server."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -53,7 +57,11 @@ async def workspace_pin(lab: str, tab_id: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "workspace_unpin") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def workspace_unpin(lab: str, tab_id: str, ctx: Context) -> dict[str, Any]:
+async def workspace_unpin(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    tab_id: Annotated[str, Field(description="The workspace tab id to unpin.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Unpin a workspace tab in code-server."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -77,7 +85,10 @@ async def workspace_unpin(lab: str, tab_id: str, ctx: Context) -> dict[str, Any]
 
 # Registry: src/mcp/registry.py (entry "workspace_preferences") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def workspace_preferences(lab: str, ctx: Context) -> dict[str, Any]:
+async def workspace_preferences(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Get code-server preferences."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -104,7 +115,11 @@ async def workspace_preferences(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "apply_workspace_preferences") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def apply_workspace_preferences(lab: str, preferences: Dict[str, Any], ctx: Context) -> dict[str, Any]:
+async def apply_workspace_preferences(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    preferences: Annotated[Dict[str, Any], Field(description="The code-server preferences to apply.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Apply code-server preferences."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -172,7 +187,12 @@ async def read_lab_file(
 
 # Registry: src/mcp/registry.py (entry "write_lab_file") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def write_lab_file(lab: str, path: str, content: str, ctx: Context) -> dict[str, Any]:
+async def write_lab_file(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    path: Annotated[str, Field(description="The file path to write to.")],
+    content: Annotated[str, Field(description="The file content to write.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Write a file to the lab filesystem."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -204,7 +224,13 @@ async def write_lab_file(lab: str, path: str, content: str, ctx: Context) -> dic
 
 # Registry: src/mcp/registry.py (entry "edit_lab_file") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def edit_lab_file(lab: str, path: str, old_text: str, new_text: str, ctx: Context) -> dict[str, Any]:
+async def edit_lab_file(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    path: Annotated[str, Field(description="The file path to edit.")],
+    old_text: Annotated[str, Field(description="The text to replace.")],
+    new_text: Annotated[str, Field(description="The replacement text.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Edit a file in the lab filesystem (replace old_text with new_text)."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -244,7 +270,10 @@ async def edit_lab_file(lab: str, path: str, old_text: str, new_text: str, ctx: 
 
 # Registry: src/mcp/registry.py (entry "lab_workspace") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def lab_workspace(lab: str, ctx: Context) -> dict[str, Any]:
+async def lab_workspace(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Overview of a lab's workspace: home contents, project map, listening ports, code-server."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -338,7 +367,11 @@ async def list_projects(ctx: Context, lab: Annotated[str, Field(description="The
 
 # Registry: src/mcp/registry.py (entry "write_lab_files") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def write_lab_files(lab: str, files: list, ctx: Context) -> dict[str, Any]:
+async def write_lab_files(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    files: Annotated[list, Field(description="List of {'path': ..., 'content': ...} entries. Max 20 files, 100k chars each.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Write several files into a lab in one call (batch of {path, content}).
 
     Args:

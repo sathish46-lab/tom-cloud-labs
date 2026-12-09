@@ -164,7 +164,10 @@ class ListLabsResult(TypedDict, total=False):
     truncated: bool
 
 
-async def list_labs(ctx: Context, type: Literal["all", "machine", "mcp"] = "all") -> ListLabsResult:
+async def list_labs(
+    ctx: Context,
+    type: Annotated[Literal["all", "machine", "mcp"], Field(description="Which labs to return: 'all' (default) returns every lab. 'machine' returns labs you work in. 'mcp' returns MCP labs, which serve tools to your AI client.")] = "all",
+) -> ListLabsResult:
     """List the user's deployed labs and copies. Use it first: it is the only source of instance ids.
 
     Covers every lab of the account — running, stopped or failed — with the
@@ -249,7 +252,10 @@ async def my_mcp_clients(ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "my_history") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def my_history(ctx: Context, limit: int = 50) -> dict[str, Any]:
+async def my_history(
+    ctx: Context,
+    limit: Annotated[int, Field(description="Maximum number of activities to return (1-100).")] = 50,
+) -> dict[str, Any]:
     """Show what connected agents have done on this account, newest first. Use it for questions about the past. Each row says which agent, which tool, what it acted on, whether it was allowed, and what came back. dry_run marks a preview that changed nothing. Filters can only narrow it. Reading history is not itself recorded."""
     user = await get_current_user(ctx)
     from src.mcp.db import get_db
@@ -282,7 +288,11 @@ async def my_history(ctx: Context, limit: int = 50) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "help") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def help(ctx: Context, topic: str = "", mode: str = "") -> dict[str, Any]:
+async def help(
+    ctx: Context,
+    topic: Annotated[str, Field(description="Help topic id (e.g. 'getting-started', 'security'); implies mode='detail'.")] = "",
+    mode: Annotated[str, Field(description="'overview' (default) | 'detail' | 'index' (machine-readable tool catalog).")] = "",
+) -> dict[str, Any]:
     """Get help about this server: overview, a topic guide, or the full tool index.
 
     Args:

@@ -76,7 +76,10 @@ async def available_domains(ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "register_domain") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def register_domain(domain: str, ctx: Context) -> dict[str, Any]:
+async def register_domain(
+    domain: Annotated[str, Field(description="The domain to register. For a custom third-party domain (e.g. example.com, myapp.io). Must already resolve to the platform's IP via an A record before calling.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Register a custom domain in the domain inventory.
 
     This is STEP 1 for custom third-party domains (e.g. example.com, myapp.io).
@@ -193,7 +196,10 @@ async def register_domain(domain: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "claim_tom_domain") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def claim_tom_domain(subdomain: str, ctx: Context) -> dict[str, Any]:
+async def claim_tom_domain(
+    subdomain: Annotated[str, Field(description="The subdomain prefix to claim under a Tom wildcard domain (e.g. 'myproject' → myproject.tomweb.shop). Only lowercase letters, digits, and hyphens. Min 2 characters.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Claim a free Tom Lab wildcard domain (e.g. *.tomweb.shop).
 
     This is STEP 1 for Tom domains. It registers a subdomain under one of
@@ -371,7 +377,11 @@ async def add_domain(
 
 # Registry: src/mcp/registry.py (entry "list_domains") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def list_domains(ctx: Context, lab: str | None = None, org: str | None = None) -> dict[str, Any]:
+async def list_domains(
+    ctx: Context,
+    lab: Annotated[str | None, Field(description="Filter domains to only those attached to this lab (by lab slug).")] = None,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself.")] = None,
+) -> dict[str, Any]:
     """The caller's domains — every one of them, with SSL status and expiry. Use this whenever the user asks to see, list, read or check their domains or DNS, or which lab a domain points to. Both arguments are optional and the full list comes back without them. **A domain here is not necessarily serving anything.** Registering a name only reserves it; it answers publicly over HTTPS once it is attached to a lab and that lab has been deployed. `in_use` / `linked_instance` is what says a lab is actually behind it — a row with neither is a name nobody can reach yet, however verified it looks. `domains` is that list, the same set and the same fields the Domains page of the web dashboard shows: * `domain` — the FQDN. `common_name` is just its left label. * `selfmade` — minted under a platform `zone` (these count against `limits.selfmade_limit`), versus a domain the user owns themselves, which is unlimited and reports `service: "Custom"`. * `verified` — proved by an A record. An unverified domain is IGNORED at deploy time rather than refused, so a lab silently not serving on a name is usually this. * `in_use` / `linked_instance` — which lab, if any, is serving it. A domain linked to the lab you are about to deploy is still usable BY that lab; one linked elsewhere has to be freed first. * `a_record` — what it resolved to when the platform last checked. **`lab_domains` is the other half, and it is usually the bigger one.** Every lab serves on hostnames nobody registered, derived from its instance id, each carrying `instance_id` so it joins to `list_labs`: * `kind: "codeserver"` — `<instanceid>.<csdomain>`, the built-in proxy and code-server host every instance gets. * `kind: "service_proxy"` — one per service the lab TEMPLATE exposes, with the `port` and `scheme` it is served on, e.g. `minio-<instanceid>.<csdomain>:9090`. A template with three exposed services produces three of these. * `kind: "attached_orphan"` — a name the instance still claims whose registered row is gone."""
     user = await get_current_user(ctx)
 
@@ -404,7 +414,11 @@ async def list_domains(ctx: Context, lab: str | None = None, org: str | None = N
 
 # Registry: src/mcp/registry.py (entry "remove_domain") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def remove_domain(lab: str, domain: str, ctx: Context) -> dict[str, Any]:
+async def remove_domain(
+    lab: Annotated[str, Field(description="The lab to remove the domain from (lab slug or instance hash).")],
+    domain: Annotated[str, Field(description="The domain to unassign from the lab.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Remove a domain from a lab's public exposure.
 
     This unassigns the domain from the lab but does NOT delete it from
@@ -570,7 +584,10 @@ async def delete_domain(
 
 # Registry: src/mcp/registry.py (entry "verify_domain") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def verify_domain(domain: str, ctx: Context) -> dict[str, Any]:
+async def verify_domain(
+    domain: Annotated[str, Field(description="The domain to verify DNS for (e.g. example.com, app.example.com).")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Re-verify DNS A record for a registered domain.
 
     Checks if the domain's A record points to the server IP (106.51.76.75).
@@ -635,7 +652,11 @@ async def verify_domain(domain: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "domain_ssl") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def domain_ssl(lab: str, domain: str, ctx: Context) -> dict[str, Any]:
+async def domain_ssl(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    domain: Annotated[str, Field(description="The domain to check SSL certificate for.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Get SSL certificate info for a domain on a lab.
     The 'lab' parameter accepts lab_type or instance_hash.
     """
@@ -661,7 +682,11 @@ async def domain_ssl(lab: str, domain: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "domain_error_pages") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def domain_error_pages(lab: str, domain: str, ctx: Context) -> dict[str, Any]:
+async def domain_error_pages(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    domain: Annotated[str, Field(description="The domain to get error pages for.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Get custom error pages for a domain.
     The 'lab' parameter accepts lab_type or instance_hash.
     """

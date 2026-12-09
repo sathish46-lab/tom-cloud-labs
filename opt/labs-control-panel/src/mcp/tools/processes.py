@@ -27,7 +27,10 @@ from src.mcp.deps import (
 
 # Registry: src/mcp/registry.py (entry "list_lab_processes") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def list_lab_processes(lab: str, ctx: Context) -> dict[str, Any]:
+async def list_lab_processes(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """List running processes in the lab."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -225,7 +228,10 @@ async def wait_for_process(
 
 # Registry: src/mcp/registry.py (entry "lab_stats") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def lab_stats(lab: str, ctx: Context) -> dict[str, Any]:
+async def lab_stats(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Get resource usage stats (CPU, memory, disk)."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -301,7 +307,10 @@ async def storage_usage(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "probe_lab") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def probe_lab(lab: str, ctx: Context) -> dict[str, Any]:
+async def probe_lab(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Probe lab connectivity and services."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -427,7 +436,12 @@ async def run_command(
 
 # Registry: src/mcp/registry.py (entry "start_lab_process") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def start_lab_process(lab: str, name: str, command: str, ctx: Context) -> dict[str, Any]:
+async def start_lab_process(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    name: Annotated[str, Field(description="Process id, letters/digits/dot/dash/underscore, max 64 chars.")],
+    command: Annotated[str, Field(description="Shell command to run in the background (cwd = your home).")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Start a long-running background process in your lab (survives this call).
 
     Args:
@@ -520,7 +534,12 @@ async def start_lab_process(lab: str, name: str, command: str, ctx: Context) -> 
 
 # Registry: src/mcp/registry.py (entry "lab_process_logs") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def lab_process_logs(lab: str, ctx: Context, name: str = "", lines: int = 200) -> dict[str, Any]:
+async def lab_process_logs(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+    name: Annotated[str | None, Field(description="Process name (from start_lab_process); omit to list all.")] = "",
+    lines: Annotated[int, Field(description="Tail size for the log (1-2000, default 200).")] = 200,
+) -> dict[str, Any]:
     """Show background-process log output, or list all started processes.
 
     Args:
@@ -599,7 +618,10 @@ async def lab_process_logs(lab: str, ctx: Context, name: str = "", lines: int = 
 
 # ── Tom Labs-parity names (aliases) ───────────────────────────────────────────
 
-async def storage_space(lab: str, ctx: Context) -> dict[str, Any]:
+async def storage_space(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Show a lab's storage usage."""
     return await storage_usage(lab, ctx)
 

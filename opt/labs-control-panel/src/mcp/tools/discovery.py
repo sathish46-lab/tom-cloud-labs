@@ -182,8 +182,13 @@ Step 2 of discover -> plan -> execute: everything needed to run one operation. R
     }
 
 
-async def execute_request(ctx: Context, operation: str, args: Optional[dict] = None,
-                          confirm: bool = False, request_id: Optional[str] = None) -> dict[str, Any]:
+async def execute_request(
+    ctx: Context,
+    operation: Annotated[str, Field(description="The operation name to run (from get_service_info).")],
+    args: Annotated[Optional[dict], Field(description="The operation's own arguments, inside this dict.")] = None,
+    confirm: Annotated[bool, Field(description="Set true to confirm a destructive operation after the user agreed.")] = False,
+    request_id: Annotated[Optional[str], Field(description="Optional idempotency key to pass through to the operation.")] = None,
+) -> dict[str, Any]:
     """Step 3 of discover -> plan -> execute: run one operation and return its result.
 
     Performs the operation exactly as calling it directly would: the same
