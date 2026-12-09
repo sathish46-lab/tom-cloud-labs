@@ -250,7 +250,7 @@ async def my_mcp_clients(ctx: Context) -> dict[str, Any]:
 # Registry: src/mcp/registry.py (entry "my_history") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
 async def my_history(ctx: Context, limit: int = 50) -> dict[str, Any]:
-    """Get recent activity history for the current user."""
+    """Show what connected agents have done on this account, newest first. Use it for questions about the past. Each row says which agent, which tool, what it acted on, whether it was allowed, and what came back. dry_run marks a preview that changed nothing. Filters can only narrow it. Reading history is not itself recorded."""
     user = await get_current_user(ctx)
     from src.mcp.db import get_db
     db = get_db()
