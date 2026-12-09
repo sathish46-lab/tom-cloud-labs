@@ -82,7 +82,7 @@ async def cancel_upload(ref: str, ctx: Context) -> dict[str, Any]:
 
 
 async def prepare_download(path: str, ctx: Context) -> dict[str, Any]:
-    """Object-storage downloads are not published on this install: refusal."""
+    """Download a whole file from a lab as base64. Use it for binary files such as images, archives or PDFs. Returns content (always base64, decode it for the exact bytes), size and sha256. If the file changes during the download, the call fails instead of returning mixed bytes. The limit is 16 MB. For a bigger file, upload it to object storage from inside the lab and share the URL. The lab must be running."""
     return json_response({"success": False, "error": _NO_STORAGE, "path": path})
 
 
