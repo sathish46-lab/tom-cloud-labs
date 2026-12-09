@@ -260,11 +260,19 @@ async def service_users(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "add_service_user") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def add_service_user(lab: str, username: str, ctx: Context, password: str = None) -> dict[str, Any]:
+async def add_service_user(
+    ctx: Context,
+    service: Annotated[str, Field(description="Which service: mysql, mariadb, postgresql, mongodb, redis or rabbitmq.")],
+    username: Annotated[str, Field(description="The service username: 5-16 letters, digits or underscores, not only digits, and not a reserved name such as 'root' or 'admin'.")],
+    password: Annotated[str, Field(description="8-64 characters, no apostrophe. You must supply it. It is stored in plain text and can be read later, so never reuse an important password.")],
+    publish: Annotated[bool | None, Field(description="RabbitMQ only: allow publishing. Without it the user can only read and subscribe. Publish users have a much smaller limit.")] = None,
+    org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
+    request_id: Annotated[str | None, Field(description="Optional. Reuse the same value when retrying after a timeout: if the first call worked in the last hour you get its result (idempotent_replay: true), not a second run. Failed calls are not saved. Reused with different arguments, the call is refused.")] = None,
+) -> dict[str, Any]:
     """Add a service user."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    instance_hash = ownership.resolve_lab(user, lab_name=service)
 
     import re
     if not re.match(r'^[a-zA-Z0-9_-]+$', username):

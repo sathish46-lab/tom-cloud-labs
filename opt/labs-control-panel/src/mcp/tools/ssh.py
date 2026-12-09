@@ -56,8 +56,13 @@ async def ssh_keys(ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "add_ssh_key") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def add_ssh_key(title: str, public_key: str, ctx: Context, expiration_date: str = None) -> dict[str, Any]:
-    """Add an SSH key."""
+async def add_ssh_key(
+    public_key: Annotated[str, Field(description="The PUBLIC key text: the one line from a .pub file, e.g. 'ssh-ed25519 AAAA... you@host'. Not a file path: read the file yourself and pass its contents.")],
+    ctx: Context,
+    title: Annotated[str | None, Field(description="A label, e.g. 'work laptop'. Defaults to 'Untitled key'.")] = None,
+    request_id: Annotated[str | None, Field(description="Optional. Reuse the same value when retrying after a timeout: if the first call worked in the last hour you get its result (idempotent_replay: true), not a second run. Failed calls are not saved. Reused with different arguments, the call is refused.")] = None,
+) -> dict[str, Any]:
+    """Add an SSH public key to your account so you can SSH into your labs. How a key reaches a lab, with live status: connect_guide(from_=<key>, to=<lab>). Running labs do not get the key. Keys are installed only when a lab is deployed. Afterwards, offer to run deploy_lab for each lab the user wants to reach; it is free and resets the expiry clock. If the user gives a file path like ~/.ssh/id_ed25519.pub, read the file yourself and pass its contents. This server cannot see the user's machine. Never send a private key. If the user pastes a block starting -----BEGIN ... PRIVATE KEY-----, stop and tell them. If you are unsure whether a call worked (timeout), retry with the same request_id."""
     user = await get_current_user(ctx)
     from src.mcp.db import get_db
     db = get_db()
@@ -80,15 +85,12 @@ async def add_ssh_key(title: str, public_key: str, ctx: Context, expiration_date
     doc = {
         "username": user["username"],
         "user_id": user["user_id"],
-        "title": title,
+        "title": title or "Untitled key",
         "public_key": public_key.strip(),
         "fingerprint": fingerprint,
         "enabled": True,
         "created_at": datetime.utcnow(),
     }
-
-    if expiration_date:
-        doc["expiration_date"] = expiration_date
 
     result = db.ssh_keys.insert_one(doc)
 
@@ -97,9 +99,10 @@ async def add_ssh_key(title: str, public_key: str, ctx: Context, expiration_date
 
     return json_response({
         "key_id": str(result.inserted_id),
-        "title": title,
+        "title": doc["title"],
         "fingerprint": fingerprint,
-        "added": True
+        "added": True,
+        "request_id": request_id,
     })
 
 # Registry: src/mcp/registry.py (entry "delete_ssh_key") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
