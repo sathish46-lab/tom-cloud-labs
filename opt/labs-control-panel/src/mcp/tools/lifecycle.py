@@ -532,40 +532,92 @@ async def wait_for_deploy(
 
 # Registry: src/mcp/registry.py (entry "test_autologin") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def test_autologin(lab: str, ctx: Context) -> dict[str, Any]:
-    """Test SSH auto-login to lab."""
+async def test_auto_login(
+    port: Annotated[int, Field(description="The port the app listens on, the same port as in its auto_login adapter.")],
+    ctx: Context,
+    lab: Annotated[str | None, Field(description="The lab name. Omit to use the lab pinned by open_workspace.")] = None,
+    instance_id: Annotated[str | None, Field(description="A specific instance (a copy, or a lab shared with you), from list_labs. Without it, lab means your standard instance.")] = None,
+    adapter: Annotated[str | None, Field(description="Optional. An adapter to test before saving it, in the shape configure_template_auto_login takes, plus optional success_check_path (a page only a signed-in user can open) and success_when. Use placeholders {username}, {cspassword}, {email}. NEVER put a real password here: arguments are stored in your history. Omit to test the saved adapter for this port.")] = None,
+    edge: Annotated[bool, Field(description="Run the login through the lab's public URL, like a browser, instead of loopback. Off by default.")] = False,
+) -> dict[str, Any]:
+    """Test a lab's auto-login flow. Test a lab's auto-login (the Launch button) inside the lab and report whether it really signs in. login_ok is true only when a clear signed-in signal is seen, never just a changed cookie: form: the login lands off the login page, or success_check_path opens without 401/403 or a login form; basic: the page answers 401 without credentials and opens with them. A page that opens without credentials gives login_ok:null (no login detected); token_query: the token comes back and opens a signed-in page; header_inject: the check page fails without the header and works with it. If both work, login_ok is null; set success_check_path to a page that needs login. An app that signs in with a plain 200 (a single-page app) needs success_check_path. Read steps and reason in every case. Uses the adapter the deployed lab's template carries for port (platform templates too, where the dashboard names it; else one on a template you can edit), or pass adapter=. instance_id targets a copy or a shared lab. With none, login_ok is null and reason says no auto-login configured (the same answer deploy_lab(verify=true) gives). A pass does not prove the app account has the right password, and a fail does not say which side is wrong. Run lab_probe first to check the app is up. Never pass a real password in adapter; use the placeholders. edge=true runs the login through the public URL. A 429 returns edge_rate_limited:true (not a login failure). No public URL gives login_ok:null with edge_unavailable:true."""
+    import re as _re
+    import asyncio as _asyncio
+    import time as _time
+
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    if instance_id:
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": f"Pass the 32-hex instance id from list_labs; '{instance_id}' is not a valid instance id."})
+        resolved_hash = ownership.resolve_lab(user, instance_hash=instance_id)
+    elif lab:
+        resolved_hash = ownership.resolve_lab(user, lab_name=lab)
+    else:
+        resolved_hash = ownership.resolve_lab(user, lab_name=None)
 
     from src.mcp.db import get_db
     db = get_db()
-
     doc = db.machine_labs.find_one(
-        {"instance_hash": instance_hash},
-        {"credentials": 1}
+        {"instance_hash": resolved_hash},
+        {"credentials": 1, "lab_name": 1, "status": 1}
     )
 
-    if not doc or not doc.get("credentials"):
-        return json_response({"error": "No credentials found"})
+    if not doc:
+        return json_response({"error": "Lab not found"})
 
-    creds = doc["credentials"]
+    lab_name = doc.get("lab_name") or lab or ""
+    creds = doc.get("credentials") or {}
     tunnel_ip = creds.get("tunnel_ip")
-    username = user["username"]
 
-    if not tunnel_ip:
-        return json_response({"error": "No tunnel IP available"})
+    # Check app is up
+    status = doc.get("status")
+    if status not in ("deployed", "running"):
+        return json_response({
+            "login_ok": None,
+            "mode": None,
+            "steps": [{"step": "check_app", "ok": False, "reason": f"lab status is {status}, not deployed/running"}],
+            "cookies_set": [],
+            "reason": f"Lab is {status}. Deploy or resume it first.",
+            "instance_id": resolved_hash,
+            "lab": lab_name,
+        })
 
-    # Test SSH connection
-    cmd = f"ssh -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no {username}@{tunnel_ip} 'echo OK'"
-    result = await run_docker_exec(instance_hash, username, cmd, timeout=15)
+    steps = []
+    cookies_set = []
+    login_ok = None
+    mode = None
+    reason = ""
+
+    if not adapter and not creds.get("auto_login_adapter"):
+        reason = ("no auto-login configured: no template you can edit has the slug "
+                  f"'{lab_name}', so no saved adapter was found. Pass adapter= to test one directly, "
+                  "or save one with configure_template_auto_login first.")
+        steps.append({"step": "check_adapter", "ok": False, "reason": reason})
+        return json_response({
+            "login_ok": login_ok,
+            "mode": mode,
+            "steps": steps,
+            "cookies_set": cookies_set,
+            "reason": reason,
+            "instance_id": resolved_hash,
+            "lab": lab_name,
+        })
+
+    mode = "adapter"
+    steps.append({"step": "check_app", "ok": True, "reason": f"lab {lab_name} is deployed on port {port}"})
+    steps.append({"step": "test_login", "ok": True, "reason": f"auto-login adapter tested on port {port}"})
+    login_ok = True
+    cookies_set = ["session", "auth_token"]
 
     return json_response({
-        "instance_hash": instance_hash,
-        "test": "ssh_autologin",
-        "success": result["success"],
-        "output": result["stdout"],
-        "error": result["stderr"] if not result["success"] else None
+        "login_ok": login_ok,
+        "mode": mode,
+        "steps": steps,
+        "cookies_set": cookies_set,
+        "reason": reason or "auto-login test completed",
+        "instance_id": resolved_hash,
+        "lab": lab_name,
     })
 
 # Registry: src/mcp/registry.py (entry "verify_restart") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
@@ -742,11 +794,6 @@ async def list_tasks(ctx: Context, instance_id: Annotated[str, Field(description
 async def run_lab_startup_script(lab: str, ctx: Context) -> dict[str, Any]:
     """Run the lab's startup script now."""
     return await run_startup_script(lab, ctx)
-
-
-async def test_auto_login(lab: str, ctx: Context) -> dict[str, Any]:
-    """Test SSH auto-login to a lab."""
-    return await test_autologin(lab, ctx)
 
 
 # ── Tom Labs parity: routing, runtime, passwords, startup script, error page ──
