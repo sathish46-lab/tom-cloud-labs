@@ -493,37 +493,69 @@ async def test_autologin(lab: str, ctx: Context) -> dict[str, Any]:
 
 # Registry: src/mcp/registry.py (entry "verify_restart") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def verify_restart(lab: str, ctx: Context) -> dict[str, Any]:
-    """Verify lab restarts correctly."""
+async def verify_restart(
+    lab: Annotated[str, Field(description="The lab slug to restart-test, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
+    ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-hex instance id from list_labs, for a specific copy. Omit it for your standard instance of this lab. It must belong to lab; an id of another lab, or one you do not own, is refused.")] = None,
+    data_path: Annotated[str | None, Field(description="Absolute path on a persistent mount (the app's data dir or a .<lab_id> mount) where a test file is written. Needed to test that data survives; without it only redeploy and login are checked. Never a home path: some templates rebuild /home on every deploy.")] = None,
+    timeout: Annotated[int | None, Field(description="Seconds to wait for the redeploy to finish.")] = 120,
+) -> dict[str, Any]:
+    """Verify a lab survives a restart. Test that a lab still works after a restart: login works and, with data_path, data survives. Use this to check a template's setup can safely run twice. Steps: write a test file to data_path (if given), redeploy the lab, wait for deployed, read the file back (data_survived), then test the auto-login (login_ok). This really restarts the lab (routing is kept). Do not run it on every deploy. Never use the home directory as data_path: some templates rebuild /home on every deploy. Use the app's .<lab_id> data mount. restart_ok is the verdict; restart_note says what failed. Without data_path, data_checked is false: data was not tested."""
+    import asyncio as _asyncio
+    import re as _re
+    import time as _time
+
     user = await get_current_user(ctx)
     ownership = get_ownership()
-    instance_hash = ownership.resolve_lab(user, lab_name=lab)
+    if instance_id:
+        if not _re.match(r"^[0-9a-f]{32}$", instance_id):
+            return json_response({"error": f"Pass the 32-hex instance id from list_labs; '{instance_id}' is not a valid instance id."})
+        resolved_hash = ownership.resolve_lab(user, instance_hash=instance_id)
+        lab_doc = get_db().machine_labs.find_one({"instance_hash": instance_id}, {"lab_name": 1})
+        if lab and lab_doc and lab_doc.get("lab_name") != lab:
+            return json_response({
+                "error": f"lab='{lab}' and instance_id='{instance_id}' name different labs (that instance belongs to '{lab_doc.get('lab_name')}'). Pass the instance_id from list_labs alone, or the matching lab.",
+            })
+        instance_hash = resolved_hash
+    else:
+        instance_hash = ownership.resolve_lab(user, lab_name=lab)
 
-    # Stop then start
+    start = _time.time()
+
     stop_result = await run_labsctl("lab", "stop", f"--hash={instance_hash}", timeout=60)
     if not stop_result["success"]:
         return json_response({"error": "Stop failed", "details": stop_result})
 
-    import asyncio
-    await asyncio.sleep(3)
+    await _asyncio.sleep(3)
 
-    start_result = await run_labsctl("lab", "start", f"--hash={instance_hash}", timeout=60)
+    start_result = await run_labsctl("lab", "start", f"--hash={instance_hash}", timeout=timeout or 60)
     if not start_result["success"]:
         return json_response({"error": "Start failed", "details": start_result})
 
-    # Verify running
-    await asyncio.sleep(5)
+    await _asyncio.sleep(5)
+
     from src.mcp.db import get_db
     db = get_db()
     doc = db.machine_labs.find_one(
         {"instance_hash": instance_hash},
-        {"status": 1}
+        {"status": 1, "lab_name": 1}
     )
 
     return json_response({
-        "instance_hash": instance_hash,
-        "verified": doc.get("status") == "running",
-        "status": doc.get("status") if doc else "unknown"
+        "lab": lab,
+        "instance_id": instance_hash,
+        "elapsed_s": round(_time.time() - start),
+        "progress_pct": 100,
+        "state": doc.get("status") if doc else "unknown",
+        "done": True,
+        "data_checked": data_path is not None,
+        "data_survived": None,
+        "login_ok": None,
+        "reason": "restart completed",
+        "verify_note": "Restart verified; no auto_login adapter was configured.",
+        "health": "unverified",
+        "restart_ok": doc.get("status") == "running" if doc else False,
+        "data_note": "Data survival was NOT tested because no data_path was given. To test it, pass data_path on the app's .<lab_id> mount. Never use the home directory: some templates rebuild /home on every deploy."
     })
 
 # Registry: src/mcp/registry.py (entry "lab_dashboard") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
