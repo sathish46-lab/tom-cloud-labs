@@ -894,7 +894,9 @@ async def configure_lab_runtime(
     always_on: Annotated[bool | None, Field(description="true keeps the lab running: no idle stop, and it is redeployed if found stopped (checked every 10 minutes by default). Needs the install's zeal threshold (5,000 zeal by default) or a paid plan AND a template that supports it.")] = None,
     preferred_ip: Annotated[str | None, Field(description="Ask for this frontend IP on the next deploy. Ignored unless the address is already reserved for the user.")] = None,
 ) -> dict[str, Any]:
-    """Set a lab's SSH keys, VPN networks, always-on flag or preferred IP (applies on next deploy)."""
+    """Configure lab runtime
+
+    Set a lab's SSH keys, VPN networks, always-on flag or preferred IP. Applies on the next deploy. Whole picture for a key, network or device and a lab: connect_guide. Saved, not applied: call `deploy_lab` afterwards. Omit a field to keep it. This call does not change routing. `ssh_keys` takes fingerprints of keys already on the account, not key text. Only keys that are also enabled are installed. `[]` allows every enabled key. A list that matches no enabled key locks everyone out. `always_on` stops idle and expiry stops, and redeploys the lab if it is found stopped (checked every 10 minutes by default). It does not override an admin hold, and a paused lab stays paused. Without the install's zeal threshold (5,000 zeal by default) or a paid plan, or on a template that does not support it, the platform drops it but still reports success. lab_info's `capabilities.always_on` shows whether the template supports it. Check after deploying. On an MCP lab, only the settings its Preferences page shows are accepted."""
     user = await get_current_user(ctx)
     db = get_db()
     doc, ih = _lab_doc(db, user, lab, instance_id)
