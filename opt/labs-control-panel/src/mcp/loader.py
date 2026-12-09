@@ -119,7 +119,7 @@ def load_tools(mcp: FastMCP) -> int:
         mcp.add_tool(
             _guard(fn, spec),
             name=spec.name,
-            title=spec.title,
+            title=spec.title or spec.name.replace("_", " ").title(),
             description=fn.__doc__,
             annotations=annotations_for(spec),
             meta=meta,

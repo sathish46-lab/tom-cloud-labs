@@ -83,12 +83,12 @@ def _t(name: str, module: str, cls: str, **kw) -> ToolSpec:
 
 TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     # ── account ──
-    _t("whoami",            "account",  "read"),
+    _t("whoami",            "account",  "read", title="Who am I?"),
     _t("list_labs",         "account",  "read", title="List labs"),
     _t("my_mcp_clients",    "account",  "read"),
-    _t("my_history",        "account",  "read"),
+    _t("my_history",        "account",  "read", title="What has been done on my account"),
     _t("help",              "account",  "read"),
-    _t("lookup",            "account",  "read"),
+    _t("lookup",            "account",  "read", title="Find anything by name"),
 
     # ── guides ── (parity set)
     _t("currency_guide",      "guides", "read", title="Zeal and Jolt guide"),
@@ -115,27 +115,27 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("lab_logs",          "lifecycle", "read"),
     _t("deploy_progress", "lifecycle", "read", enabled=False),
     _t("code_status", "lifecycle", "read", enabled=False),
-    _t("wait_for_deploy",   "lifecycle", "read"),
-    _t("test_auto_login",   "lifecycle", "write"),        # renamed from test_autologin
-    _t("login_recon",       "lifecycle", "write"),
+    _t("wait_for_deploy",   "lifecycle", "read", title="Wait for a lab deploy to finish"),
+    _t("test_auto_login",   "lifecycle", "write", title="Test a lab's auto-login flow"),
+    _t("login_recon",       "lifecycle", "write", title="Recon a lab's login endpoint"),
     _t("configure_lab_routing", "lifecycle", "write"),
     _t("configure_lab_runtime", "lifecycle", "write"),
     _t("set_lab_password",  "lifecycle", "write"),
     _t("lab_startup_script","lifecycle", "write"),
     _t("lab_error_page",    "lifecycle", "write"),
-    _t("scale_lab",         "lifecycle", "write"),
-    _t("scale_policy",      "lifecycle", "write", idempotent=True),
+    _t("scale_lab",         "lifecycle", "write", title="Scale a lab: create a group or add replicas"),
+    _t("scale_policy",      "lifecycle", "write", idempotent=True, title="Read or change a scale group's autoscaling policy"),
     _t("deploy_lab",        "lifecycle", "write"),
-    _t("stop_lab",          "lifecycle", "destructive", idempotent=True),
+    _t("stop_lab",          "lifecycle", "destructive", idempotent=True, title="Stop a lab"),
     _t("start_lab", "lifecycle", "write", enabled=False),
-    _t("pause_lab",         "lifecycle", "write"),
-    _t("resume_lab",        "lifecycle", "write"),
-    _t("renew_lab",         "lifecycle", "write"),
+    _t("pause_lab",         "lifecycle", "write", title="Pause a lab"),
+    _t("resume_lab",        "lifecycle", "write", title="Resume a lab"),
+    _t("renew_lab",         "lifecycle", "write", title="Renew a lab's expiry (SPENDS JOLT)"),
     _t("ensure_codeserver", "lifecycle", "write", enabled=False),   # Tom-only extra
-    _t("run_startup_script", "lifecycle", "write"),                # Tom Labs canonical name
+    _t("run_startup_script", "lifecycle", "write", title="Run a lab's startup script"),
     _t("run_lab_startup_script", "lifecycle", "write", enabled=False),  # Tom-only alias
     _t("apply_preferences", "lifecycle", "write", enabled=False),
-    _t("verify_restart",    "lifecycle", "write"),
+    _t("verify_restart",    "lifecycle", "write", title="Verify a lab survives a restart"),
     _t("terminate_lab",     "lifecycle", "destructive"),
     _t("rename_lab",        "lifecycle", "write"),
 
@@ -148,7 +148,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("write_lab_file",             "workspace", "write"),
     _t("edit_lab_file",              "workspace", "write"),
     _t("lab_workspace",              "workspace", "read"),
-    _t("open_workspace",             "workspace", "write"),
+    _t("open_workspace",             "workspace", "write", title="Open a lab workspace"),
     _t("workspace_info",             "workspace", "read"),
     _t("close_workspace",            "workspace", "write"),
     _t("list_projects",              "workspace", "read", title="Discover git projects in a lab"),
@@ -161,22 +161,22 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("lab_file_tree",        "files", "read"),
     _t("download_lab_file",    "files", "read"),
     _t("upload_lab_file", "files", "write", enabled=False),
-    _t("move_lab_file",        "files", "destructive"),
+    _t("move_lab_file",        "files", "destructive", title="Move or rename a file in a lab"),
     _t("create_lab_directory", "files", "write"),
     _t("delete_lab_path",      "files", "destructive"),
     _t("delete_lab_file", "files", "destructive", enabled=False),
 
     # ── processes ──
     _t("list_lab_processes", "processes", "read"),
-    _t("wait_for_process",   "processes", "read"),
+    _t("wait_for_process",   "processes", "read", title="Wait for a lab process to finish"),
     _t("lab_process_logs",   "processes", "read"),
     _t("lab_stats",          "processes", "read"),
         _t("storage_usage",     "storage", "read", title="Storage usage"),
     _t("storage_space",     "storage", "read"),
     _t("lab_probe",         "processes", "write"),        # renamed from probe_lab
-    _t("run_command",        "processes", "destructive"),
+    _t("run_command",        "processes", "destructive", title="Run a command in a lab"),
     _t("start_lab_process",  "processes", "write"),
-    _t("stop_lab_process",   "processes", "destructive", idempotent=True),
+    _t("stop_lab_process",   "processes", "destructive", idempotent=True, title="Stop a lab process"),
 
     # ── networks ──
         # ── per-lab MCP servers (parity set: full family) ──
@@ -201,7 +201,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("prepare_upload",    "storage", "write"),
     _t("upload_status",     "storage", "read"),
     _t("cancel_upload",     "storage", "write"),
-    _t("prepare_download",  "storage", "read"),
+    _t("prepare_download",  "storage", "read", title="Download a binary file from a lab"),
 
     # ── VPN / WireGuard devices (parity set) ── aliases below
     _t("networks",              "networks", "read", enabled=False),          # renamed -> list_networks
@@ -211,11 +211,11 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("list_devices",          "networks", "read"),
     _t("device_config",         "networks", "read"),
     _t("lab_wg_exposure",       "networks", "read"),
-    _t("add_device",            "networks", "write"),
+    _t("add_device",            "networks", "write", title="Add a device"),
     _t("delete_device",         "networks", "destructive"),
     _t("share_network",         "networks", "write"),
-    _t("unshare_network",       "networks", "destructive", idempotent=True),
-    _t("set_default_networks",  "networks", "write"),
+    _t("unshare_network",       "networks", "destructive", idempotent=True, title="Stop sharing a network"),
+    _t("set_default_networks",  "networks", "write", title="Set an organization's default networks"),
     _t("set_lab_wg_exposure",       "networks", "write"),
     _t("set_lab_wg_exposure_members", "networks", "write"),
     _t("create_network",        "networks", "write"),
@@ -254,16 +254,16 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
 
     # ── ssh ──
     _t("ssh_keys",           "ssh", "read", enabled=False),                 # renamed -> list_ssh_keys
-    _t("list_ssh_keys",      "ssh", "read"),
+    _t("list_ssh_keys",      "ssh", "read", title="List SSH keys"),
     _t("add_ssh_key",        "ssh", "write"),
     _t("enable_ssh_key",     "ssh", "write", enabled=False),                # renamed -> set_ssh_key_enabled
-    _t("set_ssh_key_enabled","ssh", "write", idempotent=True),
+    _t("set_ssh_key_enabled","ssh", "write", idempotent=True, title="Turn an SSH key on or off"),
     _t("delete_ssh_key",     "ssh", "destructive"),
 
     # ── ssl ──
     _t("list_ssl_certificates", "ssl", "read", title="List SSL certificates"),
-    _t("ssl_troubleshoot",      "ssl", "read", idempotent=True),
-    _t("request_ssl_reissue",   "ssl", "write"),
+    _t("ssl_troubleshoot",      "ssl", "read", idempotent=True, title="Troubleshoot SSL"),
+    _t("request_ssl_reissue",   "ssl", "write", title="Request an SSL re-issue"),
     _t("cancel_ssl_request",    "ssl", "write"),
 ]}
 
