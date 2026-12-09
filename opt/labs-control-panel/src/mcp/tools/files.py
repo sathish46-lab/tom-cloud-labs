@@ -9,7 +9,8 @@ import base64
 import json
 import posixpath
 import shlex
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Annotated, Dict, Optional, Tuple
+from pydantic import Field
 
 from src.mcp.db import get_db
 from src.mcp.deps import (
@@ -49,7 +50,11 @@ def safe_user_path(user: Dict[str, Any], path: str, allow_home: bool = False) ->
 
 # Registry: src/mcp/registry.py (entry "list_lab_files") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def list_lab_files(lab: str, ctx: Context, path: str = "/") -> dict[str, Any]:
+async def list_lab_files(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+    path: Annotated[str, Field(description="Path to list. A relative path starts from cwd.")] = "/",
+) -> dict[str, Any]:
     """List files in a directory."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -94,7 +99,11 @@ async def list_lab_files(lab: str, ctx: Context, path: str = "/") -> dict[str, A
 
 # Registry: src/mcp/registry.py (entry "glob_lab_files") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def glob_lab_files(lab: str, pattern: str, ctx: Context) -> dict[str, Any]:
+async def glob_lab_files(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    pattern: Annotated[str, Field(description="Glob pattern to match files.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Find files matching a glob pattern."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -123,7 +132,12 @@ async def glob_lab_files(lab: str, pattern: str, ctx: Context) -> dict[str, Any]
 
 # Registry: src/mcp/registry.py (entry "grep_lab_files") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def grep_lab_files(lab: str, pattern: str, ctx: Context, path: str = "/") -> dict[str, Any]:
+async def grep_lab_files(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    pattern: Annotated[str, Field(description="Pattern to grep for.")],
+    ctx: Context,
+    path: Annotated[str, Field(description="Path to search from. A relative path starts from cwd.")] = "/",
+) -> dict[str, Any]:
     """Search file contents with grep."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -164,7 +178,12 @@ async def grep_lab_files(lab: str, pattern: str, ctx: Context, path: str = "/") 
 
 # Registry: src/mcp/registry.py (entry "lab_file_tree") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def lab_file_tree(lab: str, ctx: Context, path: str = "/", depth: int = 3) -> dict[str, Any]:
+async def lab_file_tree(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    ctx: Context,
+    path: Annotated[str, Field(description="Path to list. A relative path starts from cwd.")] = "/",
+    depth: Annotated[int, Field(description="Maximum directory depth.")] = 3,
+) -> dict[str, Any]:
     """Get directory tree structure."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -194,7 +213,11 @@ async def lab_file_tree(lab: str, ctx: Context, path: str = "/", depth: int = 3)
 
 # Registry: src/mcp/registry.py (entry "download_lab_file") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def download_lab_file(lab: str, path: str, ctx: Context) -> dict[str, Any]:
+async def download_lab_file(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    path: Annotated[str, Field(description="Path to the file. A relative path starts from cwd.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Download a file from the lab (returns base64 encoded content)."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -223,7 +246,12 @@ async def download_lab_file(lab: str, path: str, ctx: Context) -> dict[str, Any]
 
 # Registry: src/mcp/registry.py (entry "upload_lab_file") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def upload_lab_file(lab: str, path: str, content_base64: str, ctx: Context) -> dict[str, Any]:
+async def upload_lab_file(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    path: Annotated[str, Field(description="Path to write the file to. A relative path starts from cwd.")],
+    content_base64: Annotated[str, Field(description="Base64-encoded file content.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Upload a file to the lab (base64 encoded content)."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -250,7 +278,12 @@ async def upload_lab_file(lab: str, path: str, content_base64: str, ctx: Context
 
 # Registry: src/mcp/registry.py (entry "move_lab_file") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def move_lab_file(lab: str, source: str, destination: str, ctx: Context) -> dict[str, Any]:
+async def move_lab_file(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    source: Annotated[str, Field(description="Source path of the file to move.")],
+    destination: Annotated[str, Field(description="Destination path for the moved file.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Move or rename a file or directory in one of your labs. If the destination already exists, the move is refused unless overwrite is true."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -280,7 +313,11 @@ async def move_lab_file(lab: str, source: str, destination: str, ctx: Context) -
 
 # Registry: src/mcp/registry.py (entry "delete_lab_file") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def delete_lab_file(lab: str, path: str, ctx: Context) -> dict[str, Any]:
+async def delete_lab_file(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    path: Annotated[str, Field(description="Path of the file to delete. A relative path starts from cwd.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Delete a file or directory in the lab filesystem."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
@@ -339,7 +376,12 @@ async def create_lab_directory(
 
 # Registry: src/mcp/registry.py (entry "delete_lab_path") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
-async def delete_lab_path(lab: str, path: str, ctx: Context, confirm: bool = False) -> dict[str, Any]:
+async def delete_lab_path(
+    lab: Annotated[str, Field(description="The lab slug or instance hash.")],
+    path: Annotated[str, Field(description="Path to delete. A relative path starts from cwd.")],
+    ctx: Context,
+    confirm: Annotated[bool, Field(description="must be true — this deletes data permanently.")] = False,
+) -> dict[str, Any]:
     """Recursively delete a file or directory under your lab home (destructive).
 
     Args:

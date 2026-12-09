@@ -305,7 +305,10 @@ async def request_ssl_reissue(
     return json_response({"accepted": True, "request": doc, "note": "Files a request only. An administrator must approve and apply it; no tool can self-issue."})
 
 
-async def cancel_ssl_request(request_id: str, ctx: Context) -> dict[str, Any]:
+async def cancel_ssl_request(
+    request_id: Annotated[str, Field(description="The 24-character request id, from requests in list_ssl_certificates.")],
+    ctx: Context,
+) -> dict[str, Any]:
     """Withdraw a re-issue request that has not been applied yet."""
     user = await get_current_user(ctx)
     db = get_db()
