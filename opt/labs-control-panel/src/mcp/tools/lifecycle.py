@@ -861,9 +861,15 @@ async def set_lab_password(lab: str, ctx: Context, instance_id: str = None,
     })
 
 
-async def configure_lab_runtime(lab: str, ctx: Context, instance_id: str = None,
-                                ssh_keys: list = None, vpn_networks: list = None,
-                                always_on: bool = None, preferred_ip: str = None) -> dict[str, Any]:
+async def configure_lab_runtime(
+    lab: Annotated[str, Field(description="The lab slug to configure, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
+    ctx: Context,
+    instance_id: Annotated[str | None, Field(description="The 32-hex instance id from list_labs, for a specific copy. Omit it for your standard instance of this lab. It must belong to lab; an id of another lab, or one you do not own, is refused.")] = None,
+    ssh_keys: Annotated[list | None, Field(description="Fingerprints (\"SHA256:...\") of the account's SSH keys that may log into this lab. At most 32. [] allows all enabled keys again.")] = None,
+    vpn_networks: Annotated[list | None, Field(description="WireGuard networks to attach; the first is the primary. At most 4. Not allowed on an internal-only lab.")] = None,
+    always_on: Annotated[bool | None, Field(description="true keeps the lab running: no idle stop, and it is redeployed if found stopped (checked every 10 minutes by default). Needs the install's zeal threshold (5,000 zeal by default) or a paid plan AND a template that supports it.")] = None,
+    preferred_ip: Annotated[str | None, Field(description="Ask for this frontend IP on the next deploy. Ignored unless the address is already reserved for the user.")] = None,
+) -> dict[str, Any]:
     """Set a lab's SSH keys, VPN networks, always-on flag or preferred IP (applies on next deploy)."""
     user = await get_current_user(ctx)
     db = get_db()
@@ -898,12 +904,21 @@ async def configure_lab_runtime(lab: str, ctx: Context, instance_id: str = None,
     })
 
 
-async def configure_lab_routing(lab: str, ctx: Context, instance_id: str = None,
-                                domains: list = None, public: bool = None,
-                                http_proxies: list = None, expose_proxies: list = None,
-                                tcp_ports: list = None, remove_ports: list = None,
-                                code_server_domain: str = None, replace: bool = False,
-                                confirm_replace: bool = False, apply: bool = False) -> dict[str, Any]:
+async def configure_lab_routing(
+    ctx: Context,
+    lab: Annotated[str, Field(description="The lab slug to configure, e.g. 'my-lab'. Use the slug, not the 32-hex id. If you pass only instance_id, it is filled in.")],
+    instance_id: Annotated[str | None, Field(description="The 32-hex instance id from list_labs, for a specific copy. Omit it for your standard instance of this lab. It must belong to lab; an id of another lab, or one you do not own, is refused.")] = None,
+    public: Annotated[bool | None, Field(description="true serves the lab's port 80 on HTTPS under domains. Always send it together with domains; one without the other is refused. Omit both to keep the current setting.")] = None,
+    domains: Annotated[list | None, Field(description="A JSON list (not a string), e.g. [\"app.example.com\"]. The COMPLETE domain list for port 80. It replaces the stored list; any domain you leave out is removed. Send with public. public=false with [] makes the lab private.")] = None,
+    code_server_domain: Annotated[str | None, Field(description="Domain for the browser code editor (VS Code Web). Omit to keep it; \"\" resets it to the generated default. Only a platform domain also gets preview subdomains.")] = None,
+    http_proxies: Annotated[list | None, Field(description="A JSON list of objects (not a string). HTTPS reverse proxies to ADD or UPDATE, keyed by container port. Each row: {\"port\": 8080, \"domains\": [\"app.example.com\"], \"sticky\": true, \"sticky_cookie\": \"lb\", \"healthcheck\": \"/healthz\", \"healthcheck_interval\": \"10s\", \"ip_allow\": \"10.0.0.0/8\", \"basic_auth_users\": [{\"user\": \"me\", \"password\": \"...\"}], \"compress\": true}. Only port is required. Merged by port: other ports are kept. Reserved: 22, 80 on a public lab, 1111 with the code editor, and any port the template already publishes as a service (lab_info lists them).")] = None,
+    expose_proxies: Annotated[list | None, Field(description="Public expose proxies to add or update: [{\"port\": 3000, \"domain\": \"api.example.com\"}]. Both keys required, one domain per port. Merged by port.")] = None,
+    tcp_ports: Annotated[list | None, Field(description="Raw TCP ports to add or update: [22] for a random host port, or {\"port\": 5432, \"domain\": \"db.example.com\"} to route by TLS-SNI. Merged by port. At most 3 in total. Needs the install's zeal threshold (5,000 zeal by default) or a paid plan.")] = None,
+    remove_ports: Annotated[list | None, Field(description="Container ports to stop routing. Removes those ports from http_proxies, expose_proxies and tcp_ports.")] = None,
+    replace: Annotated[bool, Field(description="true turns off merging: each list you pass becomes the whole set for its field, and rows you leave out are deleted. Read lab_info first.")] = False,
+    apply: Annotated[bool, Field(description="true also deploys the lab in the same call, so the routing goes live now. Without it, the change applies on the next deploy_lab.")] = False,
+    confirm_replace: Annotated[bool, Field(description="true confirms that the lists you send are the complete set you want. Needed for replace=true or domains when this session has not read the lab's routing with lab_info. Ignored otherwise.")] = False,
+) -> dict[str, Any]:
     """Attach registered domains to a lab's public exposure and apply them."""
     user = await get_current_user(ctx)
     db = get_db()
