@@ -1034,15 +1034,31 @@ async def scale_lab(lab: str, group: str, ctx: Context, count: int = None, port:
     })
 
 
-async def scale_policy(group: str, ctx: Context, mode: str = None, count: int = None,
-                       min_replicas: int = None, max_replicas: int = None, cpu_target: float = None,
-                       mem_target: float = None, enabled: bool = None, cooldown_up_s: int = None,
-                       stabilization_down_s: int = None, drain_grace_s: int = None) -> dict[str, Any]:
-    """Replica scale groups are not enabled on this install: refusal."""
+async def scale_policy(
+    group: Annotated[str, Field(description="The scale group's name (list_labs → scale_groups).")],
+    ctx: Context,
+    mode: Annotated[str | None, Field(description="Change the mode. 'fixed' holds count replicas and turns the autoscaler off; 'auto' scales between min_replicas and max_replicas on CPU/memory. Omit to keep the current mode.")] = None,
+    count: Annotated[int | None, Field(description="mode='fixed' only: the replica count to hold.")] = None,
+    min_replicas: Annotated[int | None, Field(description="mode='auto': the minimum. The autoscaler adds replicas at once if the group has fewer.")] = None,
+    max_replicas: Annotated[int | None, Field(description="mode='auto': the maximum. The plan's compute budget may lower it.")] = None,
+    cpu_target: Annotated[float | None, Field(description="mode='auto': add replicas when average CPU is above this percent. 0 stops scaling on CPU.")] = None,
+    mem_target: Annotated[float | None, Field(description="mode='auto': add replicas when memory is above this percent (scale-up only). 0 stops scaling on memory.")] = None,
+    enabled: Annotated[bool | None, Field(description="mode='auto': pause (false) or resume (true) the autoscaler without changing its bounds.")] = None,
+    cooldown_up_s: Annotated[int | None, Field(description="Seconds between scale-ups (min 15).")] = None,
+    stabilization_down_s: Annotated[int | None, Field(description="Seconds the load must stay low before a scale-down (min 60).")] = None,
+    drain_grace_s: Annotated[int | None, Field(description="Seconds a replica drains before it is removed (5-300).")] = None,
+) -> dict[str, Any]:
+    """Read or change a scale group's autoscaling policy. Use it to see or set how many replicas a group runs. With only group: returns the policy (null if none), mode, the last 10 events, and budget (budget_max = how many replicas the plan can pay for). With other arguments: only the fields you pass change; the rest are kept. previous is the old policy. This does not add or remove replicas itself. In auto the group moves toward the bounds within about a minute. In fixed nothing happens: use scale_lab to add and terminate_lab to remove. Autoscaling needs a paid plan (budget_max above 0). Only the group's owner can change it. Replica scale groups are not enabled on this install: refusal."""
     return json_response({
         "success": False,
         "group": group,
         "error": "Replica scale groups are not enabled on this install.",
+        "policy": None,
+        "mode": None,
+        "events": [],
+        "budget": None,
+        "previous": None,
+        "note": "This does not add or remove replicas itself. Autoscaling needs a paid plan (budget_max above 0). Only the group's owner can change it.",
     })
 
 
