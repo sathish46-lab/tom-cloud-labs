@@ -92,27 +92,41 @@ class OwnershipResolver:
             f"Available labs: {available} — pass instance_hash or exact lab name"
         )
 
-    def _user_identifiers(self, user: Dict[str, Any]) -> list:
-        """Every value machine_labs may store as user_id for this user.
+    def user_identifiers(self, user: Dict[str, Any]) -> list:
+        """Every value a resource may store as `user_id` for this user.
 
-        Historic docs store numeric ids, ObjectId strings (PHP deploy)
-        or usernames; $or across all of them so no lab is skipped.
+        `username` is deliberately EXCLUDED: a purely numeric username such
+        as "1001" must never be coerced into another account's numeric
+        user_id. Only genuine identity keys are used: numeric `user_id`,
+        `email`, and the legacy 24-hex `_id` (historic PHP deploys keyed
+        some labs/domains/devices by `_id`; it cannot alias a numeric
+        username because it is hexadecimal).
         """
         ids: list = []
-        for key in ("user_id", "_id", "email", "username"):
-            if user.get(key) is None:
-                continue
-            value = user[key]
-            ids.append(value)
-            if not isinstance(value, str):
-                ids.append(str(value))
+        uid = user.get("user_id")
+        if uid is not None:
+            ids.append(uid)
+            if not isinstance(uid, str):
+                ids.append(str(uid))
             try:
-                ids.append(int(value))
+                ids.append(int(uid))
             except (TypeError, ValueError):
                 pass
+        email = user.get("email")
+        if email is not None:
+            ids.append(email)
+            ids.append(str(email))
+        oid = user.get("_id")
+        # Legacy ObjectId key: keep as string; never int()-coerce it.
+        if oid is not None and isinstance(oid, str):
+            ids.append(oid)
         # deduplicate, keep order
         seen = set()
         return [v for v in ids if v is not None and not (v in seen or seen.add(v))]
+
+    def _user_identifiers(self, user: Dict[str, Any]) -> list:
+        """Deprecated alias for user_identifiers (kept for existing callers)."""
+        return self.user_identifiers(user)
 
     def list_user_labs(self, user: Dict[str, Any]) -> list:
         """List all labs owned by the user, stopped ones included.

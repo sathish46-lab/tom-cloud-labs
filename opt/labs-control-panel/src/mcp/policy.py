@@ -632,18 +632,28 @@ async def _compute_counters(user: Dict[str, Any], scopes: List[str]) -> Dict[str
 
 
 def get_ownership_ids(user: Dict[str, Any]) -> list:
-    """Mirror ownership._user_identifiers without importing the resolver (avoid cycles)."""
+    """Mirror OwnershipResolver.user_identifiers (avoid import cycles).
+
+    Identity keys only: numeric `user_id`, `email`, and legacy 24-hex `_id`.
+    `username` is EXCLUDED so a numeric username cannot alias another
+    account's numeric user_id.
+    """
     ids = []
-    for key in ("user_id", "_id", "email", "username"):
-        if user.get(key) is None:
-            continue
-        value = user[key]
-        ids.append(value)
-        if not isinstance(value, str):
-            ids.append(str(value))
+    uid = user.get("user_id")
+    if uid is not None:
+        ids.append(uid)
+        if not isinstance(uid, str):
+            ids.append(str(uid))
         try:
-            ids.append(int(value))
+            ids.append(int(uid))
         except (TypeError, ValueError):
             pass
+    email = user.get("email")
+    if email is not None:
+        ids.append(email)
+        ids.append(str(email))
+    oid = user.get("_id")
+    if oid is not None and isinstance(oid, str):
+        ids.append(oid)
     seen = set()
     return [v for v in ids if v is not None and not (v in seen or seen.add(v))]
