@@ -12,6 +12,8 @@ import tempfile
 from src.router import Command
 from src.config import validate_username, validate_name
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
+from src.container_policy import validate_docker_run
+from src.tiers import resolve_tier, is_admin_or_superuser
 from bson import ObjectId
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
@@ -116,6 +118,108 @@ class LabCmd(Command):
                 {"$set": fields}
             )
 
+    def _lookup_user_role(self, username):
+        """
+        Look up the actor's role from the users collection in the DB.
+
+        Fail-closed: on any DB error or missing user, returns "user" (deny).
+        Never trusts a --user flag from the caller for the role decision;
+        the role is resolved server-side from the users collection.
+        """
+        if self.db is None:
+            return "user"
+        try:
+            user_doc = self.db.users.find_one(
+                {"username": username}, {"role": 1}
+            )
+            if user_doc:
+                return user_doc.get("role", "user")
+        except Exception:
+            pass
+        return "user"
+
+    def _check_template_restriction(self, instance_id, template_name, docker_run, username, mapping):
+        """
+        Returns True if restricted (and already failed with _fail_deploy), False if allowed.
+
+        Validates the FINAL command string against the allowlist in
+        src.container_policy, then checks the actor's role from the DB via
+        the shared tier function. Admin and superuser may override; anything
+        else is denied. Fail-closed.
+        """
+        restricted, reason = validate_docker_run(
+            docker_run,
+            network_name=self.cfg.docker_network,
+            storage_path=mapping.get("storage", ""),
+            mount_target=mapping.get("mount_target", ""),
+            vpn_domain=mapping.get("vpn_domain", ""),
+            tunnel_gw=mapping.get("tunnel_gw", ""),
+            vps_docker_ip=mapping.get("vps_docker_ip", ""),
+            image=mapping.get("image", ""),
+        )
+        if not restricted:
+            return False
+        user_role = self._lookup_user_role(username)
+        if is_admin_or_superuser(user_role):
+            return False
+        self._fail_deploy(
+            instance_id,
+            json.dumps({
+                "success": False,
+                "reason": "template_restricted",
+                "template": template_name,
+                "decided_by": "template_policy",
+                "detail": reason,
+            }),
+        )
+        return True
+
+    def _build_run_cmd(self, lab_spec, mapping):
+        """
+        Build the final docker run command string from the lab template
+        spec and config, applying all placeholder substitutions and the
+        --add-host override.
+
+        Uses the template's docker_run if present, otherwise falls back to
+        the global config's docker_run.
+
+        Returns the final command string ready for validation and execution
+        via _run_container.
+        """
+        docker_run = lab_spec.get("docker_run", self.cfg.get("docker_run", ""))
+        if not isinstance(docker_run, str):
+            docker_run = ""
+
+        if "--add-host" not in docker_run:
+            docker_run = docker_run.replace(
+                "--cap-add=NET_ADMIN",
+                f"--add-host {mapping.get('vpn_domain', '')}:{mapping.get('tunnel_gw', '')} --cap-add=NET_ADMIN"
+            )
+
+        return docker_run
+
+    def _run_container(self, instance_id, template_name, docker_run, username, mapping):
+        """
+        Single choke point for all docker run execution.
+
+        Validates the FINAL command string against the allowlist, checks the
+        actor's role from the DB via the shared tier function, then executes.
+        Never executes a command that hasn't passed validation.
+
+        Called from _deploy (and any other path that runs docker run).
+
+        Returns the docker.run_command result dict, or a refusal dict if
+        restricted.
+        """
+        # Single choke point: validate FINAL command + actor role, then execute.
+        if self._check_template_restriction(instance_id, template_name, docker_run, username, mapping):
+            return {"success": False, "error": "template_restricted"}
+
+        # Execute via DockerHelper (which formats placeholders and runs via subprocess)
+        from src.DockerHelper import DockerHelper
+        docker = DockerHelper()
+        return docker.run_command(docker_run, mapping)
+
     def _fail_deploy(self, instance_id, msg):
         self.log(msg, "error")
         self._set_deploy_field(instance_id, "status", "error")
@@ -125,6 +229,21 @@ class LabCmd(Command):
                 {"instance_hash": instance_id},
                 {"$set": {"last_error": msg, "error_at": now, "status": "error"}}
             )
+            # Decrement per-user deploy counter on failure
+            try:
+                lab_data = self.db.machine_labs.find_one(
+                    {"instance_hash": instance_id},
+                    {"username": 1, "email": 1}
+                )
+                if lab_data:
+                    counter_user = lab_data.get("username") or lab_data.get("email")
+                    if counter_user:
+                        self.db.deploy_counters.update_one(
+                            {"user_id": counter_user},
+                            {"$inc": {"active_count": -1}}
+                        )
+            except Exception:
+                pass
         sys.exit(1)
 
     def _cleanup_stale_docker_ips(self):
@@ -345,15 +464,80 @@ class LabCmd(Command):
         self.log(f"Starting deployment for user: {username}")
         self.log(f"Instance ID: {instance_id}")
 
+        # ── Quota guard: atomic per-user deploy counter (findOneAndUpdate) ──
+        # Count in-flight states plus running/deployed as consuming a lab slot.
+        # Superuser/admin are unlimited. Uses Mongo findOneAndUpdate for atomicity
+        # across concurrent deploy calls (MCP, PHP queue, labsctl CLI).
+        if self.db is not None:
+            from src.mcp.plan_defaults import USER_TIER_LIMITS
+
+            lab_role = lab_data.get("role", "user") if lab_data else "user"
+            user_tier = resolve_tier(lab_role, [])
+            max_labs = USER_TIER_LIMITS.get("labs_running")
+
+            if max_labs is not None and user_tier != "superuser":
+                active_states = (
+                    "running", "deployed", "healthy",
+                    "deploying", "starting", "building",
+                )
+                lab_status = str(lab_data.get("status", "")).lower()
+                already_counted = lab_status in active_states
+
+                if not already_counted:
+                    counter = self.db.deploy_counters.find_one_and_update(
+                        {"user_id": username},
+                        {"$inc": {"active_count": 1}, "$set": {"updated_at": time.time()}},
+                        upsert=True,
+                        return_document=True,
+                    )
+                    if counter["active_count"] > max_labs:
+                        # Decrement back — this deploy is refused
+                        self.db.deploy_counters.update_one(
+                            {"user_id": username},
+                            {"$inc": {"active_count": -1}}
+                        )
+                        self._fail_deploy(
+                            instance_id,
+                            f"Lab limit of {max_labs} reached "
+                            f"(running/in-flight: {counter['active_count']})"
+                        )
+                        return
+
         # Load template config
         tpl_path = os.path.join(self.cfg.templates_dir, template_name, "config.json")
         if not os.path.exists(tpl_path):
-            self._fail_deploy(instance_id, f"Template config missing: {tpl_path}")
+            self._fail_deploy(
+                instance_id,
+                json.dumps({
+                    "success": False,
+                    "reason": "template_restricted",
+                    "template": template_name,
+                    "decided_by": "template_policy",
+                    "detail": "template config missing",
+                }),
+            )
             return
 
-        with open(tpl_path) as f:
-            lab_spec = json.load(f)
+        try:
+            with open(tpl_path) as f:
+                lab_spec = json.load(f)
+        except (json.JSONDecodeError, OSError) as e:
+            self._fail_deploy(
+                instance_id,
+                json.dumps({
+                    "success": False,
+                    "reason": "template_restricted",
+                    "template": template_name,
+                    "decided_by": "template_policy",
+                    "detail": f"template config unreadable: {e}",
+                }),
+            )
+            return
 
+        # ── Template restriction guard ──
+        # Enforced inside _run_container (the single docker-run choke point),
+        # which validates the FINAL command string and checks the actor's role
+        # from the DB (fail-closed). Admin/superuser may override.
         link_script = lab_spec.get("scripts", {}).get("linkuser", "/var/labsdata/scripts/linkuser.sh")
 
         # Validate Docker network
@@ -545,7 +729,6 @@ class LabCmd(Command):
             # release stale claims from dead deploys, so the pool never dries.
             # Each claim is still validated against the live subnets; a claim
             # that raced or mismatched is retired and retried before failing.
-            import re
             stale_ip = {"$not": {"$regex": "^" + re.escape(self.cfg.docker_ip)}}
             fix_ip = [{"$set": {"ip": {"$concat": [self.cfg.docker_ip, {"$toString": "$octet"}]}}}]
             docker_ip_col.update_many({"status": "available", "ip": stale_ip}, fix_ip)
@@ -686,8 +869,6 @@ class LabCmd(Command):
 
         self.log(f"Assigned Docker IP (eth0): {docker_ip}", "info")
 
-        docker_cmd = self.cfg.get("docker_run", "")
-        # Host-side base path for Docker volume mount
         storage_base = self.cfg.get("storage_base", "/var/tomlabs/storage")
         mapping = {
             "lab_name": instance_id,
@@ -708,17 +889,9 @@ class LabCmd(Command):
             "network_name": docker_network,
         }
 
-        if "--add-host" not in docker_cmd:
-            docker_cmd = docker_cmd.replace(
-                "--cap-add=NET_ADMIN",
-                f"--add-host {vpn_domain}:{tunnel_gw} --cap-add=NET_ADMIN"
-            )
+        docker_cmd = self._build_run_cmd(lab_spec, mapping)
 
-        from src.DockerHelper import DockerHelper
-        docker = DockerHelper()
-
-        mapping["ip"] = docker_ip
-        result = docker.run_command(docker_cmd, mapping)
+        result = self._run_container(instance_id, template_name, docker_cmd, username, mapping)
 
         if not result:
             self._fail_deploy(instance_id, "Container failed to start")
@@ -1591,6 +1764,27 @@ done
             self.log("Lab not found in database.", "error")
             sys.exit(1)
 
+        username = lab_data.get("username") or args.user
+
+        # Template restriction check — non-admin cannot resume a restricted template.
+        # Build the same effective command as deploy, then validate it.
+        template_name = lab_data.get("template_name") or lab_data.get("lab_type")
+        if template_name and self.db is not None:
+            tpl_path = os.path.join(self.cfg.templates_dir, template_name, "config.json")
+            if os.path.exists(tpl_path):
+                with open(tpl_path) as f:
+                    lab_spec = json.load(f)
+                mapping = {
+                    "lab_name": instance_id,
+                    "vpn_domain": self.cfg.vpn_domain,
+                    "tunnel_gw": f"{self.cfg.tunnels_ip}1",
+                }
+                docker_run = self._build_run_cmd(lab_spec, mapping)
+                if self._check_template_restriction(
+                    instance_id, template_name, docker_run, username, mapping
+                ):
+                    return
+
         state = self._container_state(instance_id)
         if state == "running":
             self.log("Container is already running.", "warn")
@@ -1643,11 +1837,35 @@ done
             self.log(f"Container not found: {instance_id}", "error")
             return
 
+        lab_data = self._get_deploy_data(instance_id)
+        if not lab_data:
+            self.log(f"Lab not found in database: {instance_id}", "error")
+            return
+
+        username = lab_data.get("username") or args.user
+
+        # Template restriction check — non-admin cannot start a restricted template.
+        # Build the same effective command as deploy, then validate it.
+        template_name = lab_data.get("template_name") or lab_data.get("lab_type")
+        if template_name and self.db is not None:
+            tpl_path = os.path.join(self.cfg.templates_dir, template_name, "config.json")
+            if os.path.exists(tpl_path):
+                with open(tpl_path) as f:
+                    lab_spec = json.load(f)
+                mapping = {
+                    "lab_name": instance_id,
+                    "vpn_domain": self.cfg.vpn_domain,
+                    "tunnel_gw": f"{self.cfg.tunnels_ip}1",
+                }
+                docker_run = self._build_run_cmd(lab_spec, mapping)
+                if self._check_template_restriction(
+                    instance_id, template_name, docker_run, username, mapping
+                ):
+                    return
+
         self.log(f"Starting container: {instance_id}")
         self.run(f"docker start {instance_id}")
         self.log("Container started.", "success")
-
-        lab_data = self._get_deploy_data(instance_id)
         if lab_data:
             creds = lab_data.get("credentials", {})
             if not isinstance(creds, dict):

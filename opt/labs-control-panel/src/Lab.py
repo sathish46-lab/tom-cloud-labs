@@ -9,8 +9,10 @@ import shlex
 from pymongo import MongoClient
 from src.BaseOrchestrator import BaseOrchestrator
 from src.config import Config
+from src.container_policy import validate_docker_run
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
 from src.base import build_down_traefik_config
+from src.tiers import resolve_tier, is_admin_or_superuser
 
 class Lab(BaseOrchestrator):
     def __init__(self, args, session_hash=None, is_instance=False):
@@ -100,6 +102,26 @@ class Lab(BaseOrchestrator):
                 {"$set": {"status": "error", "last_error": message, "error_at": now}}
             )
         sys.exit(1)
+
+    def _lookup_user_role(self, username):
+        """
+        Look up the actor's role from the users collection in the DB.
+
+        Fail-closed: on any DB error or missing user, returns "user" (deny).
+        Never trusts a --user flag from the caller for the role decision;
+        the role is resolved server-side from the users collection.
+        """
+        if self.db is None:
+            return "user"
+        try:
+            user_doc = self.db.users.find_one(
+                {"username": username}, {"role": 1}
+            )
+            if user_doc:
+                return user_doc.get("role", "user")
+        except Exception:
+            pass
+        return "user"
 
     def _get_instance_doc(self, instance_id):
         """For instances, get the full instances document."""
@@ -307,6 +329,10 @@ class Lab(BaseOrchestrator):
         with open(template_config_path, 'r') as f:
             lab_spec = json.load(f)
 
+        # Template restriction is enforced on the FINAL docker_run command
+        # (after --add-host replacement) right before docker.run_command(),
+        # with an admin role check from the DB. See below at the CONTAINER phase.
+
         link_script = lab_spec.get('scripts', {}).get('linkuser', '/var/labsdata/scripts/linkuser.sh')
 
         # Extract Resources & IPs
@@ -433,6 +459,36 @@ class Lab(BaseOrchestrator):
         docker_run_cmd = self.config.get('docker_run')
         if '--add-host' not in docker_run_cmd and 'vpn_domain' in mapping and 'tunnel_gw' in mapping:
             docker_run_cmd = docker_run_cmd.replace('--cap-add=NET_ADMIN', f'--add-host {{vpn_domain}}:{{tunnel_gw}} --cap-add=NET_ADMIN')
+
+        # Template restriction on the FINAL command (after --add-host replacement),
+        # with admin override from the users collection (fail-closed).
+        tpl_name = lab_data.get('template_name') or lab_data.get('lab_type')
+        if tpl_name and self.db is not None:
+            restricted, reason = validate_docker_run(
+                docker_run_cmd,
+                network_name=self.config.get('docker_network_name', 'bridge'),
+                storage_path=mapping.get('storage', ''),
+                mount_target=mapping.get('mount_target', ''),
+                vpn_domain=mapping.get('vpn_domain', ''),
+                tunnel_gw=mapping.get('tunnel_gw', ''),
+                vps_docker_ip=mapping.get('vps_docker_ip', ''),
+                image=mapping.get('image', ''),
+            )
+            if restricted:
+                user_role = self._lookup_user_role(lab_data.get('username', ''))
+                if not is_admin_or_superuser(user_role):
+                    self._fail_deploy(
+                        instance_id,
+                        json.dumps({
+                            "success": False,
+                            "reason": "template_restricted",
+                            "template": tpl_name,
+                            "decided_by": "template_policy",
+                            "detail": reason,
+                        }),
+                    )
+                    return
+
         result = self.docker.run_command(docker_run_cmd, mapping)
         if not result:
             self._fail_deploy(instance_id, "FATAL: Container failed to start (docker run failed).")

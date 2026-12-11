@@ -15,6 +15,74 @@ class Challenge(BaseOrchestrator):
     def __init__(self, args, session_hash=None):
         super().__init__(args, session_hash)
 
+from src.BaseOrchestrator import BaseOrchestrator
+from src.container_policy import validate_docker_run
+from src.tiers import is_admin_or_superuser
+
+class Challenge(BaseOrchestrator):
+    """
+    Challenge Manager for CTF-style challenge deployments.
+    Handles build, deploy, remove, stop, and start for challenge containers.
+    Challenges are lightweight containers accessible only via WireGuard VPN overlay.
+    """
+    def __init__(self, args, session_hash=None):
+        super().__init__(args, session_hash)
+
+    def _lookup_user_role(self, username):
+        """
+        Look up the actor's role from the users collection in the DB.
+
+        Fail-closed: on any DB error or missing user, returns "user" (deny).
+        """
+        if self.db is None:
+            return "user"
+        try:
+            user_doc = self.db.users.find_one(
+                {"username": username}, {"role": 1}
+            )
+            if user_doc:
+                return user_doc.get("role", "user")
+        except Exception:
+            pass
+        return "user"
+
+    def _check_template_restriction(self, instance_id, template_name, docker_run, username, mapping):
+        """
+        Returns True if restricted (and already failed), False if allowed.
+
+        Validates the FINAL command string against the allowlist in
+        src.container_policy, then checks the actor's role from the DB via
+        the shared tier function. Admin and superuser may override; anything
+        else is denied. Fail-closed.
+        """
+        restricted, reason = validate_docker_run(
+            docker_run,
+            network_name=self.config.get('docker_network_name', 'bridge'),
+            storage_path=mapping.get('storage', ''),
+            mount_target=mapping.get('mount_target', ''),
+            vpn_domain=mapping.get('vpn_domain', ''),
+            tunnel_gw=mapping.get('tunnel_gw', ''),
+            vps_docker_ip=mapping.get('vps_docker_ip', ''),
+            image=mapping.get('image', ''),
+        )
+        if not restricted:
+            return False
+        user_role = self._lookup_user_role(username)
+        if is_admin_or_superuser(user_role):
+            return False
+        self.log(
+            json.dumps({
+                "success": False,
+                "reason": "template_restricted",
+                "template": template_name,
+                "decided_by": "template_policy",
+                "detail": reason,
+            }),
+            "error",
+            "init",
+        )
+        return True
+
     # ─────────────────────────────────────────────
     # BUILD
     # ─────────────────────────────────────────────
@@ -198,6 +266,21 @@ class Challenge(BaseOrchestrator):
             f"--hostname {hostname} "
             f"{challenge_id}:lab"
         )
+
+        # Template restriction on the final challenge docker run command,
+        # with admin override from the users collection (fail-closed).
+        mapping = {
+            "storage": "",
+            "mount_target": "",
+            "vpn_domain": "",
+            "tunnel_gw": "",
+            "vps_docker_ip": vps_docker_ip,
+            "image": f"{challenge_id}:lab",
+        }
+        if self.db is not None and self._check_template_restriction(
+            instance_id, challenge_id, run_cmd, username, mapping
+        ):
+            return
 
         self.log(f"Provisioning {challenge_spec.get('lab_name', challenge_id)}: {mem} RAM, {cpu} CPU", "info", "container")
         code, _ = self.run(run_cmd)
