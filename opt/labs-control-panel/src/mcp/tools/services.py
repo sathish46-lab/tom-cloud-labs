@@ -285,7 +285,9 @@ async def add_service_user(
     org: Annotated[str | None, Field(description="Act as this organization or department, by slug, instead of as yourself. Omit to act as yourself. Resources created under an organization belong to it and are shared with its members, not to you.")] = None,
     request_id: Annotated[str | None, Field(description="Optional. Reuse the same value when retrying after a timeout: if the first call worked in the last hour you get its result (idempotent_replay: true), not a second run. Failed calls are not saved. Reused with different arguments, the call is refused.")] = None,
 ) -> dict[str, Any]:
-    """Add a service user."""
+    """Add a service user.
+
+    Create a user on a database or message broker service (mysql, mariadb, postgresql, mongodb, redis, rabbitmq). Counts against the plan's service limit. On MongoDB the new user has no access until you call `create_database`. The password cannot be changed later; removing and re-creating the user deletes its databases. It works from inside a lab, and may also work from the internet if this install publishes the service. Treat the password as public and tell the user before they choose one. Pass `request_id` so a retry after a timeout does not create twice."""
     user = await get_current_user(ctx)
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=service)

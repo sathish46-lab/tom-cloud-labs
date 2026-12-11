@@ -169,10 +169,9 @@ what is registered.
     lab_stats(lab="...")
 
 ## Attach a domain
-    available_domains()
-    add_domain(lab="...", domain="app.example.com")   # or register/claim
-    verify_domain(...)
-    domain_ssl(domain="...")
+    add_domain(lab="...", domain="app.example.com", zone="...")
+    delete_domain(domain="...")
+    connect_info()
 
 ## Databases
     databases(lab="...")

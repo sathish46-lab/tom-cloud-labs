@@ -44,11 +44,13 @@ def annotations_for(spec: ToolSpec) -> ToolAnnotations:
 async def _require_admin(spec: ToolSpec, args, kwargs) -> None:
     """Fail-closed admin gate; runs before the tool body.
 
-    Mirrors feature_gate's policy: any failure to resolve the caller's role
-    denies access instead of defaulting open.
+    Uses the single policy source of truth (src.mcp.policy.resolve_access) so
+    whoami and the dispatcher never disagree. Mirrors feature_gate's policy:
+    any failure to resolve the caller's role denies access instead of
+    defaulting open.
     """
-    from src.mcp.db import get_db
     from src.mcp.deps import AuthError, get_current_user_from_context
+    from src.mcp.policy import resolve_access
 
     ctx = kwargs.get("ctx")
     if ctx is None:
@@ -61,18 +63,14 @@ async def _require_admin(spec: ToolSpec, args, kwargs) -> None:
 
     user = await get_current_user_from_context(ctx)
     try:
-        doc = get_db().users.find_one(
-            {"user_id": user.get("user_id")},
-            {"role": 1},
-        )
-        if not doc:
-            doc = get_db().users.find_one({"email": user.get("email")}, {"role": 1})
-        role = (doc or {}).get("role", "user")
+        policy = await resolve_access(user, user.get("scopes") or [])
     except Exception as e:
-        logger.warning(f"Admin role lookup failed for user {user.get('user_id')}: {e}")
+        logger.warning(f"Policy resolution failed for user {user.get('user_id')}: {e}")
         raise PermissionError("Unable to verify admin access") from e
 
-    if role != "superuser":
+    if not policy.can_exec:
+        raise PermissionError("MCP access is not available for your account")
+    if not policy.is_superuser:
         raise PermissionError(
             f"Tool '{spec.name}' is restricted to administrator accounts"
         )
