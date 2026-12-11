@@ -5,6 +5,7 @@ Deploy, stop, start, pause, resume, terminate, renew labs.
 from typing import Any, Annotated, Dict
 from pydantic import Field
 
+import asyncio
 import logging
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,19 @@ from src.mcp.deps import (
     run_docker_host,
     run_labsctl,
 )
+from src.mcp.policy import resolve_access
+
+# Per-user deploy locks to prevent quota race conditions:
+# two parallel deploy_lab calls at limit-1 must not both pass.
+_deploy_locks: Dict[str, asyncio.Lock] = {}
+
+
+def _get_deploy_lock(user_id: str) -> asyncio.Lock:
+    lock = _deploy_locks.get(user_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _deploy_locks[user_id] = lock
+    return lock
 
 
 # Registry: src/mcp/registry.py (entry "lab_status") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
@@ -178,6 +192,33 @@ async def deploy_lab(
         instance_hash = resolved_hash
     else:
         instance_hash = ownership.resolve_lab(user, lab_name=lab)
+
+    # Quota: max running labs for user tier (admin/superuser unlimited).
+    # Hold a per-user lock so two parallel calls at limit-1 cannot both pass.
+    policy = await resolve_access(user, user.get("scopes") or [])
+    if policy.tier != "superuser":
+        limit = policy.limits.get("labs_running")
+        if limit is not None:
+            async with _get_deploy_lock(user.get("user_id")):
+                dbq = get_db()
+                ids = get_ownership()._user_identifiers(user)
+                docs = list(dbq.machine_labs.find(
+                    {"user_id": {"$in": ids}}, {"status": 1}
+                ))
+                used = sum(
+                    1 for d in docs
+                    if str(d.get("status")).lower() in ("running", "deployed", "healthy")
+                )
+                if used >= limit:
+                    return json_response({
+                        "success": False,
+                        "error": "limit_reached",
+                        "reason": "limit_reached",
+                        "feature": "labs_running",
+                        "limit": limit,
+                        "used": used,
+                        "check": "whoami -> access.features.labs_running",
+                    })
 
     result = await run_labsctl("lab", "deploy", f"--hash={instance_hash}", f"--user={user['username']}", timeout=300)
     
@@ -364,8 +405,18 @@ async def renew_lab(
     periods: Annotated[int, Field(description="How many renewal periods to buy (1-365). The lab sets the period length and the jolt price per period. Required: use the number the user agreed to.")],
     ctx: Context,
 ) -> dict[str, Any]:
-    """Renew a lab's expiry (SPENDS JOLT). Extend a lab's expiry by buying renewal periods. SPENDS JOLT. Use it only when the user must keep the running container alive and agrees to pay. Try deploy_lab first: a redeploy resets the expiry for free. Renewing and then redeploying wastes the jolt. Always ask the user first: name the lab, say it spends jolt, and say deploy_lab is free. It spends the user's currency, like unlock_slot; no other tool does. The price is renewal_jolt × periods, set per lab; lab_info's lifecycle shows renewal_jolt, renewal_period and renewal_max. No tool shows the user's balance or current expiry. Admins pay too. If the balance is too low, nothing is spent: do not retry. Only renewable labs that are running or paused can be renewed."""
+    """Renew a lab's expiry. Extend a lab's expiry by buying renewal periods.
+    Use it only when the user must keep the running container alive and agrees
+    to pay. Try deploy_lab first: a redeploy resets the expiry for free.
+    Renewing and then redeploying wastes any currency paid. Always ask the user
+    first: name the lab, say it may spend currency, and say deploy_lab is free.
+
+    Until currency rules are decided, no payment is actually deducted. The new
+    expiry may not exceed now + MAX_LAB_LIFETIME_DAYS (default 30 days). Only
+    renewable labs that are running or paused can be renewed."""
     import re as _re
+    from datetime import datetime, timedelta
+
     if not instance_id or not _re.match(r"^[0-9a-f]{32}$", instance_id):
         return json_response({"error": "Pass the 32-hex instance id from list_labs."})
     if not isinstance(periods, int) or periods < 1 or periods > 365:
@@ -377,8 +428,20 @@ async def renew_lab(
     from src.mcp.db import get_db
     db = get_db()
 
-    from datetime import datetime, timedelta
-    new_expiry = datetime.utcnow() + timedelta(days=periods)
+    from src.mcp.plan_defaults import MCP_MAX_LAB_LIFETIME_DAYS
+
+    now = datetime.utcnow()
+    max_expiry = now + timedelta(days=MCP_MAX_LAB_LIFETIME_DAYS)
+    new_expiry = now + timedelta(days=periods)
+    if new_expiry > max_expiry:
+        return json_response({
+            "success": False,
+            "error": "limit_reached",
+            "reason": f"renewal would exceed the {MCP_MAX_LAB_LIFETIME_DAYS}-day maximum lab lifetime",
+            "feature": "lab_lifetime",
+            "limit": MCP_MAX_LAB_LIFETIME_DAYS,
+            "check": "whoami -> access.features.lab_lifetime",
+        })
 
     db.machine_labs.update_one(
         {"instance_hash": instance_hash, "user_id": user["user_id"]},
