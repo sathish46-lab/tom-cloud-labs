@@ -40,8 +40,9 @@ try {
 
     // 1. Freeze the container via labsctl (engine owns docker + Traefik)
     $cmd = sprintf(
-        'timeout 60 sudo /usr/bin/python3 /opt/labs-control-panel/labsctl.py lab pause --hash=%s 2>&1',
-        escapeshellarg($instanceHash)
+        'timeout 60 sudo /usr/bin/python3 /opt/labs-control-panel/labsctl.py lab pause --hash=%s --user=%s 2>&1',
+        escapeshellarg($instanceHash),
+        escapeshellarg($user->getUsername())
     );
     $output = [];
     $returnCode = 0;

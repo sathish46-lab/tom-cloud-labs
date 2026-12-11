@@ -166,10 +166,20 @@ class DeployQueue {
      */
     private function executeDeploy(array $job): array {
         $hash = $job['instance_hash'];
-        $user = $job['email'] ?? '';
         
-        // Extract username from email
-        $username = explode('@', $user)[0] ?? $hash;
+        // Act as the lab's own DB owner (never as a caller-controlled identity)
+        // so the owner gate on `labsctl deploy` passes.
+        $labDoc = $this->db->machine_labs->findOne(['instance_hash' => $hash]);
+        $username = $labDoc['username'] ?? null;
+        if (!$username) {
+            $this->updateInstanceStatus($hash, 'error');
+            return [
+                'success' => false,
+                'exit_code' => 1,
+                'output' => '',
+                'error' => 'no lab owner for instance ' . $hash,
+            ];
+        }
         
         // Call labsctl deploy
         $cmd = "labsctl deploy --hash=" . escapeshellarg($hash) . " --user=" . escapeshellarg($username) . " 2>&1";

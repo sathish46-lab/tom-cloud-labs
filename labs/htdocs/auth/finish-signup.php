@@ -30,7 +30,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['username'])) {
             $error = "Username must contain at least one letter.";
         } else {
             // Check if username is taken
-            $exists = $db->users->findOne(['username' => $username]);
+            $exists = $db->users->findOne([
+                'username' => new \MongoDB\BSON\Regex('/^' . preg_quote($username, '/') . '$/i'),
+            ]);
             if ($exists) {
                 $error = "That username is already taken.";
             } else {

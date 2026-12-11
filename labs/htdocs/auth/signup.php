@@ -9,6 +9,7 @@ if (isset($_SERVER['HTTP_HX_REQUEST']) && $_SERVER['HTTP_HX_REQUEST'] == 'true')
 
 use Auth\GoogleAuth;
 use Auth\Mailer;
+use MongoDB\BSON\Regex;
 
 // 1. Initialize Google Auth
 $google = new GoogleAuth();
@@ -30,7 +31,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email'], $_POST['pass
         $last_name = trim($_POST['last_name'] ?? '');
         $password = $_POST['password'];
 
-        $existingUser = $db->users->findOne(['$or' => [['email' => $email], ['username' => $username]]]);
+        $existingEmail = $db->users->findOne(['email' => $email]);
+        $existingUsername = $db->users->findOne([
+            'username' => new Regex('/^' . preg_quote($username, '/') . '$/i'),
+        ]);
+        $existingUser = $existingEmail ?: $existingUsername;
         
         // Password strength validation
         $passwordErrors = [];
