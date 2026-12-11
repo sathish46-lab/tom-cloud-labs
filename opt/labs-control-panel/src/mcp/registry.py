@@ -128,7 +128,7 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("deploy_lab",        "lifecycle", "write", idempotent=True, title="Deploy or redeploy a lab"),
     _t("stop_lab",          "lifecycle", "destructive", idempotent=True, title="Stop a lab"),
     _t("start_lab", "lifecycle", "write", enabled=False),
-    _t("pause_lab",         "lifecycle", "read", idempotent=True, title="Pause a lab"),
+    _t("pause_lab",         "lifecycle", "write", idempotent=True, title="Pause a lab"),
     _t("resume_lab",        "lifecycle", "write", title="Resume a lab"),
     _t("renew_lab",         "lifecycle", "write", title="Renew a lab's expiry (SPENDS JOLT)"),
     _t("ensure_codeserver", "lifecycle", "write", enabled=False),   # Tom-only extra
@@ -224,17 +224,10 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("remove_network_device", "networks", "destructive", enabled=False),   # folded into delete_device
 
     # ── domains ──
-    _t("available_domains", "domains", "read", enabled=False),
     _t("list_domains",       "domains", "read", title="List domains"),
     _t("domain_status",      "domains", "read", idempotent=True, title="Check one domain"),
     _t("connect_info",       "domains", "read", title="How to point a domain here"),
-    _t("domain_ssl", "domains", "read", enabled=False),
-    _t("domain_error_pages", "domains", "read", enabled=False),
-    _t("register_domain", "domains", "write", enabled=False),
-    _t("claim_tom_domain", "domains", "write", enabled=False),
     _t("add_domain",         "domains", "write", idempotent=True, title="Add a domain"),
-    _t("verify_domain", "domains", "write", enabled=False),
-    _t("remove_domain", "domains", "destructive", enabled=False),
     _t("delete_domain",      "domains", "destructive", idempotent=True, title="Delete a domain"),
 
     # ── services ──
@@ -246,10 +239,9 @@ TOOLS: Dict[str, ToolSpec] = {spec.name: spec for spec in [
     _t("service_users", "services", "read", enabled=False),
     _t("create_database",           "services", "write"),
     _t("create_service_credential", "services", "write", enabled=False),
-    _t("add_service_user",          "services", "write", title="Add a service user"),
+    _t("add_service_user",          "services", "write", idempotent=True, title="Add a service user", enabled=False),  # disabled: wrong model (runs useradd inside a lab); use create_database/service users instead
     _t("delete_database",           "services", "destructive"),
-    _t("delete_service_credential", "services", "destructive", enabled=False),
-    _t("remove_service_user",       "services", "destructive"),
+    _t("remove_service_user",       "services", "destructive", enabled=False),  # disabled: wrong model (runs userdel inside a lab)
 
     # ── ssh ──
     _t("ssh_keys",           "ssh", "read", enabled=False),                 # renamed -> list_ssh_keys
