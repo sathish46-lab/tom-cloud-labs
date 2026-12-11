@@ -1,9 +1,12 @@
 import os
+import shlex
+import sys
 import time
 import tempfile
 import shutil
 from datetime import datetime, timedelta
 from src.router import Command
+from src.lab_owner import actor_may_manage
 
 
 class InstanceCmd(Command):
@@ -36,6 +39,10 @@ class InstanceCmd(Command):
     def _inst_col(self):
         idb = self.instances_db()
         return idb.instances if idb is not None else None
+
+    def _actor_may_manage(self, data, acting_user, allow_system=False):
+        """Same fail-closed owner/admin gate as lab.py (db-machine_labs owner)."""
+        return actor_may_manage(self.db, data, acting_user, allow_system)
 
     def _get(self, instance_id):
         col = self._inst_col()
@@ -123,7 +130,7 @@ class InstanceCmd(Command):
         data = self._get(instance_id)
         if not data:
             self.log(f"Instance not found: {instance_id}", "error")
-            return
+            sys.exit(1)
 
         template_name = self._resolve_template(data)
         image_tag = f"instance_{instance_id}:latest"
@@ -207,7 +214,10 @@ class InstanceCmd(Command):
         data = self._get(instance_id)
         if not data:
             self.log(f"Instance not found: {instance_id}", "error")
-            return
+            sys.exit(1)
+        if not self._actor_may_manage(data, args.user):
+            self.log(f"Instance not found: {instance_id}", "error")
+            sys.exit(1)
 
         deploy_data = data.get("deploy", {})
         if not deploy_data:
@@ -276,7 +286,7 @@ class InstanceCmd(Command):
         # Build args for lab deploy
         lab_args = type("Args", (), {
             "hash": instance_id,
-            "user": data.get("username"),
+            "user": args.user,
             "flag": lambda self, n, d=None: args.flag(n, d),
             "has": lambda self, n: args.has(n),
             "get": lambda self, n=0: None,
@@ -322,11 +332,16 @@ class InstanceCmd(Command):
             self.log("Missing --hash", "error")
             return
 
+        lab_data = self._get(instance_id)
+        if not self._actor_may_manage(lab_data, args.user, allow_system=True):
+            self.log(f"Instance not found: {instance_id}", "error")
+            sys.exit(1)
+
         self.log(f"Stopping instance {instance_id}...")
         self._set_status(instance_id, "stopping")
         self._set_deploy_field(instance_id, "status", "stopping")
 
-        data = self._get(instance_id)
+        data = lab_data
         if data:
             creds = data.get("deploy", {}).get("credentials", {})
             if not isinstance(creds, dict):
@@ -348,6 +363,11 @@ class InstanceCmd(Command):
         if not instance_id:
             self.log("Missing --hash", "error")
             return
+
+        lab_data = self._get(instance_id)
+        if not self._actor_may_manage(lab_data, args.user, allow_system=True):
+            self.log(f"Instance not found: {instance_id}", "error")
+            sys.exit(1)
 
         self.log(f"Starting instance {instance_id}...")
         self._set_status(instance_id, "starting")
@@ -402,8 +422,11 @@ class InstanceCmd(Command):
             self.log("Missing --hash", "error")
             return
 
-        data = self._get(instance_id)
-        username = data.get("username") if data else None
+        lab_data = self._get(instance_id)
+        if not self._actor_may_manage(lab_data, args.user, allow_system=True):
+            self.log(f"Instance not found: {instance_id}", "error")
+            sys.exit(1)
+        username = lab_data.get("username") if lab_data else None
 
         self._stop(args)
 
@@ -432,7 +455,7 @@ class InstanceCmd(Command):
         data = self._get(instance_id)
         if not data:
             self.log(f"Instance not found: {instance_id}", "error")
-            return
+            sys.exit(1)
 
         status = data.get("status", "unknown")
         deploy = data.get("deploy", {})
@@ -577,11 +600,15 @@ class InstanceCmd(Command):
 
             self._update_lab_status(hash_id, 'deploying')
 
-            # Call labsctl deploy
-            cmd = f"labsctl deploy --hash={hash_id}"
-            if email:
-                username = email.split('@')[0]
-                cmd += f" --user={username}"
+            # Call labsctl deploy; act as each lab's own DB owner (never as a
+            # caller-controlled identity) so the owner gate on `deploy` passes.
+            cmd = f"labsctl deploy --hash={shlex.quote(hash_id)}"
+            username = lab.get("username")
+            if username:
+                cmd += f" --user={shlex.quote(username)}"
+            else:
+                self.log(f"  Skipping {hash_id}: lab document has no owner", "warn")
+                continue
 
             code, output = self.run(cmd, capture=True)
 

@@ -29,22 +29,9 @@ class Challenge(BaseOrchestrator):
         super().__init__(args, session_hash)
 
     def _lookup_user_role(self, username):
-        """
-        Look up the actor's role from the users collection in the DB.
-
-        Fail-closed: on any DB error or missing user, returns "user" (deny).
-        """
-        if self.db is None:
-            return "user"
-        try:
-            user_doc = self.db.users.find_one(
-                {"username": username}, {"role": 1}
-            )
-            if user_doc:
-                return user_doc.get("role", "user")
-        except Exception:
-            pass
-        return "user"
+        """Resolve the actor's role from the DB (fail-closed on ambiguity)."""
+        from src.lab_owner import lookup_user_role
+        return lookup_user_role(self.db, username)
 
     def _check_template_restriction(self, instance_id, template_name, docker_run, username, mapping):
         """

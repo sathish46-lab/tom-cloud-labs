@@ -13,6 +13,7 @@ from src.container_policy import validate_docker_run
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
 from src.base import build_down_traefik_config
 from src.tiers import resolve_tier, is_admin_or_superuser
+from src.lab_owner import actor_may_manage
 
 class Lab(BaseOrchestrator):
     def __init__(self, args, session_hash=None, is_instance=False):
@@ -122,6 +123,16 @@ class Lab(BaseOrchestrator):
         except Exception:
             pass
         return "user"
+
+    def _acting_user(self):
+        return (self.args.getFlagValue('user') or '').strip()
+
+    def _authorize(self, lab_name, allow_system=False):
+        lab_data = self._get_deploy_data(lab_name)
+        if not actor_may_manage(self.db, lab_data, self._acting_user(), allow_system=allow_system):
+            self.log(f"Lab not found: {lab_name}", "error", "init")
+            sys.exit(1)
+        return lab_data
 
     def _get_instance_doc(self, instance_id):
         """For instances, get the full instances document."""
@@ -297,6 +308,7 @@ class Lab(BaseOrchestrator):
             self.log("Database connection failed. Aborting.", "error", "init")
             return
 
+        lab_data = self._authorize(instance_id)
         self.log("Fetching lab metadata from database...", "info", "init")
         lab_data = self._get_deploy_data(instance_id)
         
@@ -710,7 +722,7 @@ class Lab(BaseOrchestrator):
         lab_name = self.session_hash
         self.log(f"Initiating graceful shutdown for: {lab_name}", "info", "init")
         
-        lab_data = self._get_deploy_data(lab_name)
+        lab_data = self._authorize(lab_name, allow_system=True)
         
         if lab_data:
             credentials = lab_data.get('credentials', {})
@@ -739,6 +751,8 @@ class Lab(BaseOrchestrator):
         """Start a stopped container and re-apply routing & Traefik."""
         lab_name = self.session_hash
         self.log(f"Starting container: {lab_name}", "info", "init")
+        
+        lab_data = self._authorize(lab_name, allow_system=True)
         
         if self.docker.container_exists(lab_name):
             self.run(f"docker start {lab_name}")
@@ -787,6 +801,7 @@ class Lab(BaseOrchestrator):
 
     def remove(self):
         """Remove a container completely"""
+        lab_data = self._authorize(self.session_hash, allow_system=True)
         self.stop()
         self.remove_traefik_config(self.session_hash)
 
@@ -794,6 +809,7 @@ class Lab(BaseOrchestrator):
         """Drop into a container shell"""
         import subprocess
         lab_name = self.session_hash
+        lab_data = self._authorize(lab_name)
         subprocess.run(["docker", "exec", "-it", lab_name, "/bin/bash"], check=False)
 
     def info(self):
@@ -804,7 +820,7 @@ class Lab(BaseOrchestrator):
             self.log("Database connection failed", "error")
             return
         
-        lab_data = self._get_deploy_data(lab_name)
+        lab_data = self._authorize(lab_name, allow_system=True)
         
         if lab_data:
             import pprint
