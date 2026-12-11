@@ -17,10 +17,15 @@ def validate_name(value, label="name"):
 
 
 def validate_username(value):
-    """Validate a username — alphanumeric plus @._-."""
-    if not value or not SAFE_USERNAME_RE.match(str(value)):
+    """Validate a username — alphanumeric plus @._-, never purely numeric.
+
+    Purely numeric usernames are refused because they can be confused with
+    another account's numeric user_id.
+    """
+    text = str(value)
+    if not value or not SAFE_USERNAME_RE.match(text) or text.isdigit():
         raise ValueError(f"Invalid username: {value!r}")
-    return str(value)
+    return text
 
 
 def validate_template(value):

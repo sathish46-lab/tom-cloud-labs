@@ -26,6 +26,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['username'])) {
         // Username validation (same rules as signup)
         if (!preg_match('/^[a-zA-Z0-9_]{3,20}$/', $username)) {
             $error = "Username must be 3-20 characters and contain only letters, numbers, and underscores.";
+        } elseif (ctype_digit($username)) {
+            $error = "Username must contain at least one letter.";
         } else {
             // Check if username is taken
             $exists = $db->users->findOne(['username' => $username]);

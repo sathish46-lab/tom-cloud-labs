@@ -46,6 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email'], $_POST['pass
         
         if (!preg_match('/^[a-zA-Z0-9_]{3,20}$/', $username)) {
             $error = "Username must be 3-20 characters and contain only letters, numbers, and underscores.";
+        } elseif (ctype_digit($username)) {
+            $error = "Username must contain at least one letter.";
         } elseif (!empty($passwordErrors)) {
             $error = "Password must contain " . implode(', ', $passwordErrors) . ".";
         } elseif ($existingUser) {
