@@ -164,17 +164,28 @@ async def run_docker_exec_detached(instance_hash: str, username: str, command: s
     logger.info(f"Starting detached docker exec: {' '.join(docker_cmd[:5])} ... {command[:60]}")
 
     try:
-        proc = await asyncio.create_subprocess_exec(
-            *docker_cmd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE
+        proc = await asyncio.wait_for(
+            asyncio.create_subprocess_exec(
+                *docker_cmd,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+            ),
+            timeout=timeout,
         )
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        # docker exec -d spawns the process and returns immediately; do NOT
+        # wait for the container process to complete (that would defeat the
+        # purpose of running detached).
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=5)
+        except asyncio.TimeoutError:
+            pass  # still running in the background; treat as started
+        rc = proc.returncode if proc.returncode is not None else 0
+        stderr = await proc.stderr.read() if proc.stderr else b""
         return {
-            "exit_code": proc.returncode,
-            "stdout": stdout.decode() if stdout else "",
+            "exit_code": rc,
+            "stdout": "",
             "stderr": stderr.decode() if stderr else "",
-            "success": proc.returncode == 0
+            "success": rc == 0,
         }
     except asyncio.TimeoutError:
         return {"exit_code": -1, "stdout": "", "stderr": f"Start timed out after {timeout}s", "success": False}
