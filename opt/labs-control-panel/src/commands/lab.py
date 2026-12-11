@@ -14,6 +14,7 @@ from src.config import validate_username, validate_name
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
 from src.container_policy import validate_docker_run
 from src.tiers import resolve_tier, is_admin_or_superuser
+from src.lab_owner import actor_may_manage, lookup_user_role
 from bson import ObjectId
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
@@ -119,24 +120,18 @@ class LabCmd(Command):
             )
 
     def _lookup_user_role(self, username):
-        """
-        Look up the actor's role from the users collection in the DB.
+        """Resolve the actor's role from the DB (fail-closed on ambiguity)."""
+        return lookup_user_role(self.db, username)
 
-        Fail-closed: on any DB error or missing user, returns "user" (deny).
-        Never trusts a --user flag from the caller for the role decision;
-        the role is resolved server-side from the users collection.
+    def _actor_may_manage(self, lab_data, acting_user, allow_system=False):
+        """True iff acting_user owns this lab or is a DB-verified admin.
+
+        Missing lab, missing identity, an ambiguous username and a non-owner
+        non-admin all return False so callers can answer exactly like
+        "lab not found". ``allow_system`` is set only by background code
+        paths; see src/lab_owner.py.
         """
-        if self.db is None:
-            return "user"
-        try:
-            user_doc = self.db.users.find_one(
-                {"username": username}, {"role": 1}
-            )
-            if user_doc:
-                return user_doc.get("role", "user")
-        except Exception:
-            pass
-        return "user"
+        return actor_may_manage(self.db, lab_data, acting_user, allow_system)
 
     def _check_template_restriction(self, instance_id, template_name, docker_run, username, mapping):
         """
@@ -442,15 +437,20 @@ class LabCmd(Command):
             return
 
         if not username:
-            username = lab_data.get("username")
-        if not username:
-            self._fail_deploy(instance_id, "Missing --user and no user in DB")
+            # No acting identity: answer exactly like a lab that is not ours.
+            self._fail_deploy(instance_id, f"Lab not found: {instance_id}")
             return
 
         try:
             username = validate_username(username)
         except ValueError as e:
             self._fail_deploy(instance_id, f"Invalid username: {e}")
+            return
+
+        # Ownership gate: only the owner or a DB-verified admin/superuser may
+        # deploy. A refusal is identical to "lab not found".
+        if not self._actor_may_manage(lab_data, username):
+            self._fail_deploy(instance_id, f"Lab not found: {instance_id}")
             return
 
         template_name = lab_data.get("template_name") or lab_data.get("lab_type")
@@ -1658,9 +1658,13 @@ done
             self.log("Missing --hash", "error")
             return
 
+        lab_data = self._get_deploy_data(instance_id)
+        if not self._actor_may_manage(lab_data, args.user, allow_system=True):
+            self.log("Lab not found.", "error")
+            sys.exit(1)
+
         self.log(f"Initiating graceful shutdown for: {instance_id}")
 
-        lab_data = self._get_deploy_data(instance_id)
         if lab_data:
             creds = lab_data.get("credentials", {})
             if not isinstance(creds, dict):
@@ -1720,7 +1724,7 @@ done
             sys.exit(1)
 
         lab_data = self._get_deploy_data(instance_id)
-        if not lab_data:
+        if not self._actor_may_manage(lab_data, args.user):
             self.log("Lab not found in database.", "error")
             sys.exit(1)
 
@@ -1760,11 +1764,11 @@ done
             sys.exit(1)
 
         lab_data = self._get_deploy_data(instance_id)
-        if not lab_data:
+        if not self._actor_may_manage(lab_data, args.user):
             self.log("Lab not found in database.", "error")
             sys.exit(1)
 
-        username = lab_data.get("username") or args.user
+        username = args.user
 
         # Template restriction check — non-admin cannot resume a restricted template.
         # Build the same effective command as deploy, then validate it.
@@ -1833,13 +1837,13 @@ done
             self.log("Missing --hash", "error")
             return
 
+        lab_data = self._get_deploy_data(instance_id)
+        if not self._actor_may_manage(lab_data, args.user, allow_system=True):
+            self.log("Lab not found.", "error")
+            sys.exit(1)
+
         if not self.docker_exists(instance_id):
             self.log(f"Container not found: {instance_id}", "error")
-            return
-
-        lab_data = self._get_deploy_data(instance_id)
-        if not lab_data:
-            self.log(f"Lab not found in database: {instance_id}", "error")
             return
 
         username = lab_data.get("username") or args.user
@@ -1908,7 +1912,10 @@ done
             sys.exit(1)
 
         lab_data = self._get_deploy_data(instance_id)
-        username = lab_data.get("username") if lab_data else None
+        if not self._actor_may_manage(lab_data, args.user, allow_system=True):
+            self.log("Lab not found.", "error")
+            sys.exit(1)
+        username = lab_data.get("username")
 
         self._stop(args)
 
@@ -1930,11 +1937,11 @@ done
             return
 
         data = self._get_deploy_data(instance_id)
-        if data:
-            import pprint
-            pprint.pprint(data)
-        else:
+        if not self._actor_may_manage(data, args.user, allow_system=True):
             self.log(f"Lab not found: {instance_id}", "error")
+            sys.exit(1)
+        import pprint
+        pprint.pprint(data)
 
     # ── Shell ───────────────────────────────────────────────────
 
@@ -1943,6 +1950,10 @@ done
         if not instance_id:
             self.log("Missing --hash", "error")
             return
+        data = self._get_deploy_data(instance_id)
+        if not self._actor_may_manage(data, args.user):
+            self.log("Lab not found.", "error")
+            sys.exit(1)
         os.system(f"docker exec -it {instance_id} /bin/bash")
 
     # ── Sync User ──────────────────────────────────────────────
