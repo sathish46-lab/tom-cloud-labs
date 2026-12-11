@@ -5,10 +5,13 @@ User identity, history, and MCP client management.
 from mcp.server.fastmcp import Context
 from mcp.types import Tool, TextContent
 
-from typing import Any, Dict, List, Literal, TypedDict
+from typing import Any, Dict, List, Literal, Tuple, TypedDict
 from pydantic import Field
 from typing_extensions import Annotated
 from mcp.server.fastmcp import Context
+
+import asyncio
+import time
 
 from src.mcp import help_content
 from src.mcp.db import get_db
@@ -22,31 +25,510 @@ from src.mcp.deps import (
     run_docker_host,
     run_labsctl,
 )
+from src.mcp.policy import resolve_access, AccessPolicy
+from src.mcp.plan_defaults import FEATURE_META
+from src.mcp.settings import MCP_PUBLIC_URL
+
+
+# ── whoami capability object (new) vs legacy list (kept for UI clients) ──
+# Decision: the Discovery UI reads `capabilities` as a list
+# (ui_resources.py: `get(['capabilities', 'can_do', 'permissions'])`), so we
+# keep `capabilities` as the legacy list for backward compatibility and expose
+# the new rich object under `capabilities_object`.
 
 
 # Registry: src/mcp/registry.py (entry "whoami") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
 
+_WHOAMI_CACHE: Dict[str, Any] = {}
+_WHOAMI_CACHE_TTL = 45
+
+
 async def whoami(ctx: Context) -> dict[str, Any]:
-    """Get current authenticated user identity."""
+    """Who you are on TomCloudLabs, and what you can do.
+
+    Call this FIRST, before anything else and before asking the user to explain
+    the platform. It confirms the connection works end to end (it exercises the
+    labs session every other tool needs) and returns your account, plan, tier,
+    organizations — and a `getting_started` map naming the read tools that
+    answer the most common questions ("show my labs", "list my domains", "is my
+    site's certificate valid"). From its answer you can act on the user's
+    request directly rather than guessing which tool to use. For the full
+    catalogue call `help`. Its `access` block says what THIS account can and
+    cannot do on this platform and why — plan, limits, features switched off,
+    and what to check first when something "does not work". Read it before
+    debugging: a plan limit is not a bug. `how_to_use` is a short numbered route
+    through the server."""
     user = await get_current_user(ctx)
-    account = get_db().users.find_one({"user_id": user.get("user_id")}, {"role": 1})
-    if not account:
-        account = get_db().users.find_one({"email": user.get("email")}, {"role": 1})
-    role = (account or {}).get("role", "user")
-    scopes = user.get("scopes") or []
+
+    # Single source of truth for access (shared with the dispatcher/loader).
+    # Build served-tool specs (name, tier) for the tools report + fingerprint.
+    from src.mcp.loader import tool_names
+    from src.mcp.registry import enabled_specs
+
+    visible = tool_names()
+    tool_specs = [(s.name, s.tier) for s in enabled_specs()]
+    policy = await resolve_access(
+        user,
+        user.get("scopes") or [],
+        visible_tool_names=visible,
+        tool_specs=tool_specs,
+    )
+
+    # ── identity ──────────────────────────────────────────────────
+    host = MCP_PUBLIC_URL.rstrip("/").replace("https://", "").replace("http://", "")
+    is_admin = policy.is_admin
+    has_lab_access = policy.has_lab_access
+
+    # ── mcp block ─────────────────────────────────────────────────
+    available_names = [name for name, _ in tool_specs]
+    mcp_block = {
+        "version": "3.0.0",
+        "resource": f"{MCP_PUBLIC_URL}/mcp",
+        "tools_fingerprint": policy.tools_fingerprint(available_names),
+    }
+
+    # ── session ───────────────────────────────────────────────────
+    session = {
+        "state": "active",
+        "source": "mcp-bearer",
+        "origin": "mcp",
+    }
+
+    # ── capabilities (new rich object) ────────────────────────────
+    modules_enabled = [
+        "clans",
+        "clubs",
+        "code",
+        "discussion",
+        "discussion_ai",
+        "domains",
+        "events",
+        "for_you",
+        "labs",
+        "learn_ai",
+        "mcp",
+        "missions",
+        "portfolio",
+        "quiz",
+        "realms",
+        "roadmaps",
+        "services",
+        "syllabus",
+    ]
+    tools_hidden_by_module = [
+        "build_template",
+        "configure_template",
+        "configure_template_auto_login",
+        "configure_template_edge",
+        "configure_template_mcp",
+        "create_department",
+        "create_template",
+        "delete_template",
+        "delete_template_file",
+        "deploy_template",
+        "edit_template_file",
+        "export_template",
+        "fork_template",
+        "import_template",
+        "lab_mcp_find",
+        "list_categories",
+        "list_forkable",
+        "list_template_deployments",
+        "list_templates",
+        "org_add_member",
+        "org_add_members",
+        "org_overview",
+        "org_profile",
+        "org_remove_member",
+        "org_remove_members",
+        "org_set_member_role",
+        "org_storage",
+        "org_transfer_execute",
+        "org_transfer_preview",
+        "read_template_file",
+        "restore_template_version",
+        "set_template_slug",
+        "set_template_visibility",
+        "share_template",
+        "template_build_log",
+        "template_diff",
+        "template_info",
+        "template_mcp_probe",
+        "template_shares",
+        "template_status",
+        "template_versions",
+        "unlock_slot",
+        "unshare_template",
+        "update_department_limits",
+        "upload_template_art",
+        "wait_for_build",
+        "write_template_file",
+    ]
+    capabilities_object = {
+        "tier": policy.tier,
+        "can_exec": policy.can_exec,
+        "can_deploy": policy.can_deploy,
+        "can_manage_services": policy.can_manage_services,
+        "can_edit_templates": policy.can_edit_templates,
+        "can_author_templates": policy.can_author_templates,
+        "modules_enabled": modules_enabled,
+        "tools_hidden_by_module": tools_hidden_by_module,
+        "tools_hidden_at_this_tier": [],
+    }
+
+    # ── how_to_act_as ─────────────────────────────────────────────
+    how_to_act_as = {
+        "note": (
+            "Pass org=<slug> to any org-capable tool (e.g. deploy_lab, "
+            "create_template, add_service_user) to act as that organization or "
+            "department instead of yourself -- resources created that way belong "
+            "to it and are shared with its members. Omit `org` (the default) to "
+            "act as yourself. If you belong to a department of an organization, "
+            "pass the department's slug: the organization's own slug is refused "
+            "for you unless you are its owner or an admin."
+        ),
+        "organizations": [],
+        "departments": [],
+    }
+
+    # rebuild orgs from policy (resolve_access does not return orgs; re-query lightly)
+    orgs = []
+    try:
+        db = get_db()
+        uid = user.get("user_id")
+        org_cursor = db.orgs.find(
+            {"$or": [
+                {"members": uid},
+                {"admins": uid},
+                {"owner": uid},
+            ]},
+            {"slug": 1, "name": 1, "owner": 1, "admins": 1, "members": 1},
+        )
+        for o in org_cursor:
+            orgs.append({
+                "slug": o.get("slug"),
+                "name": o.get("name"),
+                "role": "owner" if o.get("owner") == uid else
+                        ("admin" if uid in (o.get("admins") or []) else "member"),
+            })
+    except Exception:
+        orgs = []
+    how_to_act_as["organizations"] = orgs
+    how_to_act_as["departments"] = []
+
+    # ── access ────────────────────────────────────────────────────
+    access = _build_access(policy, user, tool_specs)
+
+    # ── getting_started ───────────────────────────────────────────
+    getting_started = {
+        "what_is_this": (
+            "TomCloudLabs — cloud development environments ('labs'): each is a "
+            "container you own with SSH, a WireGuard VPN address, domains, TLS, "
+            "databases and storage. This connector reads and controls the labs, "
+            "domains, networks, devices and services belonging to whoever "
+            "authenticated (you)."
+        ),
+        "start_with": [
+            "Want to build or host something? Call plan_my_build(idea) — it already knows what this account can use and gives the steps in order.",
+            "list_labs — your labs and their instance ids (needed by most tools)",
+            "help — the full list of tools and what each one does",
+            "labs://capabilities — the tools YOU can call, by family, each marked read (safe) / write / destructive, as JSON",
+        ],
+        "common_questions": {
+            "build / host / make an app, site or project (even vague)": "plan_my_build",
+            "the user names something (check X / what is X / X not working)": "lookup",
+            "check one domain (DNS, lab, HTTPS)": "domain_status",
+            "how do I connect / point / attach X to Y, why can't X reach Y (domain→lab, laptop→lab, key→lab, template→lab …)": "connect_guide",
+            "show / list my labs": "list_labs",
+            "show one lab / its state, status, expiry, load": "lab_dashboard",
+            "connection details for a lab (IP, user, password, URL)": "lab_info",
+            "is a lab running / why did it fail": "lab_status, lab_logs",
+            "live CPU / memory for a lab": "lab_stats",
+            "my domains and their DNS / which lab uses them": "list_domains",
+            "is my HTTPS / certificate valid or expiring": "list_ssl_certificates, ssl_troubleshoot",
+            "my WireGuard networks and devices": "list_networks, list_devices",
+            "my databases and service users": "list_services, list_databases",
+            "connect my lab / app to my database": "service_connect_info",
+            "how much storage I am using": "storage_usage",
+            "my SSH keys": "list_ssh_keys",
+            "why didn't I get credits / Zeal / Jolt for something I did, credits not applied / added": "explain_my_credits",
+            "how Zeal and Jolt work: earning, daily streaks, spending": "currency_guide",
+            "how Quiz and Code Arena work: modes, rules, hint costs, when Zeal / Jolt are paid": "evaluate_guide",
+            "how CTF missions, Clans and Events work: flags, hints and their cost, what a capture pays": "competitions_guide",
+            "how Learn AI, Roadmaps and Syllabus AI work, and what each costs in Jolt": "learning_paths_guide",
+            "how Discussions, Discussion AI and For You work: AI helper costs, privileges that unlock with Zeal": "community_guide",
+            "MCP servers inside my labs (n8n, Docker …): use them from here": "lab_mcp_servers; help(topic=\"lab_mcp\")",
+            "what can I do / learn / play here besides labs": "platform_features (in this answer) + the guide each one names",
+        },
+        "note": (
+            "Everything above is READ-ONLY and safe to call without asking. "
+            "Deploying, deleting or spending currency are separate tools that "
+            "say so; confirm those with the user first. `help` lists them all."
+        ),
+    }
+
+    # ── platform_features (only modules Dev_lab really has) ───────
+    platform_features = {
+        "labs": {
+            "name": "Labs",
+            "what": "Cloud development environments you own: SSH, WireGuard VPN, domains, TLS, databases, storage.",
+            "explain_with": "whoami",
+            "play_at": f"{MCP_PUBLIC_URL}/labs",
+        },
+        "domains": {
+            "name": "Domains",
+            "what": "Register and attach platform or custom domains to your labs.",
+            "explain_with": "list_domains / domain_status / connect_info",
+            "play_at": f"{MCP_PUBLIC_URL}/domains",
+        },
+        "services": {
+            "name": "Managed services",
+            "what": "MySQL, MariaDB, PostgreSQL, MongoDB, Redis, RabbitMQ users and databases.",
+            "explain_with": "list_services / service_connect_info",
+            "play_at": f"{MCP_PUBLIC_URL}/services",
+        },
+        "networks": {
+            "name": "VPN / WireGuard",
+            "what": "Private networks and devices for reaching your labs over VPN.",
+            "explain_with": "list_networks / list_devices / device_config",
+            "play_at": f"{MCP_PUBLIC_URL}/networks",
+        },
+        "storage": {
+            "name": "Storage",
+            "what": "File storage for your labs and uploads/downloads over MCP.",
+            "explain_with": "storage_usage",
+            "play_at": f"{MCP_PUBLIC_URL}/storage",
+        },
+        "mcp": {
+            "name": "MCP",
+            "what": "This connector: tools, resources, and lab MCP servers you can expose.",
+            "explain_with": "help / lab_mcp_servers",
+            "play_at": f"{MCP_PUBLIC_URL}/mcp",
+        },
+        "discussion": {
+            "name": "Discussions",
+            "what": "Ask and answer questions; posting and voting pay no Zeal or Jolt.",
+            "explain_with": "community_guide",
+            "play_at": f"{MCP_PUBLIC_URL}/discussion/questions/recent/all",
+        },
+        "learn_ai": {
+            "name": "Learn AI",
+            "what": "AI-generated lessons on any topic; spends Jolt.",
+            "explain_with": "learning_paths_guide",
+            "play_at": f"{MCP_PUBLIC_URL}/learn",
+        },
+        "roadmaps": {
+            "name": "Roadmaps",
+            "what": "Generated step-by-step learning roadmaps; spends Jolt.",
+            "explain_with": "learning_paths_guide",
+            "play_at": f"{MCP_PUBLIC_URL}/roadmaps",
+        },
+        "syllabus": {
+            "name": "Syllabus AI",
+            "what": "Study plans built from a university syllabus; spends Jolt.",
+            "explain_with": "learning_paths_guide",
+            "play_at": f"{MCP_PUBLIC_URL}/syllabus",
+        },
+        "note": (
+            "Played in the web dashboard, not in chat and not inside a lab. "
+            "Explain them with the named guide; never make up a stand-in quiz or "
+            "challenge (results there earn nothing)."
+        ),
+    }
+
+    # ── how_to_use (7 steps) ──────────────────────────────────────
+    how_to_use = [
+        "1. Call whoami to confirm who you are and what you can do. Read `access` first: it says what this account can and cannot do here, and why.",
+        "2. Want to build or host something? Call plan_my_build(idea) — it already knows what this account can use and gives the steps in order.",
+        "3. Use list_labs / list_domains / list_services to see your resources.",
+        "4. For a named resource, call lookup with its name.",
+        "5. For actions, find the matching tool with get_service_info / get_type_info, then call it.",
+        "6. Read tools (list_*, lab_status, lab_info, ...) are safe to call without asking. Ask the user before deploying, deleting or spending currency.",
+        "7. Something not working or refused? Check access.features.<feature> and access.troubleshooting_hints first — a plan limit is not a bug.",
+    ]
+
+    # ── legacy capabilities list (UI reads this) ──────────────────
+    capabilities_legacy = [f"MCP scope: {scope}" for scope in policy.scopes]
+
     return json_response({
-        "user_id": user["user_id"],
-        "username": user["username"],
-        "email": user["email"],
-        "client_id": user["client_id"],
-        "scopes": scopes,
-        "plan": "Tom Labs",
-        "tier": "superuser" if role == "superuser" else "user",
-        "role": role,
-        "roles": [role],
+        # backward-compatible keys
+        "user_id": policy.user_id,
+        "username": policy.username,
+        "email": policy.email,
+        "client_id": policy.client_id,
+        "scopes": policy.scopes,
+        "plan": policy.plan_label,
+        "tier": policy.tier,
+        "role": policy.role,
+        "roles": [policy.role],
+        "organizations": orgs,
         "session": "active",
-        "capabilities": [f"MCP scope: {scope}" for scope in scopes],
+        "capabilities": capabilities_legacy,
+        # new cockpit blocks
+        "host": host,
+        "labs_user_id": str(policy.user_id),
+        "is_admin": is_admin,
+        "has_lab_access": has_lab_access,
+        "mcp": mcp_block,
+        "session_detail": session,
+        "capabilities_object": capabilities_object,
+        "how_to_act_as": how_to_act_as,
+        "access": access,
+        "getting_started": getting_started,
+        "platform_features": platform_features,
+        "how_to_use": how_to_use,
     })
+
+
+def _build_access(
+    policy: AccessPolicy, user: Dict[str, Any], tool_specs: List[Tuple[str, str]]
+) -> Dict[str, Any]:
+    """Build the `access` block from the shared policy. Never raises."""
+    # plan
+    plan = {
+        "id": policy.plan_id,
+        "label": policy.plan_label,
+        "is_trial": policy.is_trial,
+        "ends_at": policy.ends_at,
+        "source": policy.plan_source,
+        "has_lab_access": policy.has_lab_access,
+    }
+    principal = {
+        "type": "user",
+        "id": policy.user_id or policy.email,
+        "name": policy.username,
+        "plan": policy.plan_id,
+        "meaning": "limits and usage below are your own",
+    }
+    reported_by_platform = True
+
+    # features
+    features = {}
+    for key in FEATURE_META:
+        features[key] = policy.feature(key)
+
+    # can / cannot / unknown (generated from features, not hand-written)
+    can_list: List[str] = []
+    cannot_list: List[str] = []
+    unknown_list: List[str] = []
+    for key, f in features.items():
+        label = f.get("what", key)
+        unit = f.get("unit") or ""
+        if f.get("can") is True:
+            can_list.append(f"{label}{f' ({unit})' if unit else ''}")
+        elif f.get("can") is False:
+            why = f.get("why_not") or "not allowed"
+            cannot_list.append(f"{label}: {why}")
+        else:
+            unknown_list.append(label)
+
+    how_to_change = (
+        "An administrator of this platform can change it, or see the plan options "
+        "in this platform's web dashboard."
+    )
+
+    # tools
+    tools_report = policy.tools_report(tool_specs)
+
+    # troubleshooting hints (only tools/features that exist in Dev_lab)
+    troubleshooting_hints = _troubleshooting_hints()
+
+    return {
+        "plan": plan,
+        "principal": principal,
+        "reported_by_platform": reported_by_platform,
+        "can": can_list,
+        "cannot": cannot_list,
+        "unknown": unknown_list,
+        "how_to_change": how_to_change,
+        "features": features,
+        "tools": tools_report,
+        "troubleshooting_hints": troubleshooting_hints,
+        "how_to_read": (
+            "features.<key>.can: true = allowed, false = not allowed (why_not says why; "
+            "how_to_change says what changes it), null = this platform did not report it: "
+            "do not guess, call the check_with tool. Plan names and limits are this "
+            "platform's own."
+        ),
+        "building": (
+            "To build or host something, call plan_my_build(idea): it applies this "
+            "block to each step and says which tools are usable and which are blocked, and why."
+        ),
+    }
+
+
+def _troubleshooting_hints() -> Dict[str, str]:
+    """Troubleshooting hints referencing only Dev_lab tools and features."""
+    return {
+        "if a lab will not deploy or start": (
+            "access.features.labs_running (included? running-lab limit reached? stop one) → "
+            "list_labs (what is running) → lab_status / lab_logs (the platform's reason)"
+        ),
+        "if a lab stopped by itself or says it expired": (
+            "lab_status (stopped for expiry or idleness?) → access.features.lab_lifetime → "
+            "renew_lab (spends currency)"
+        ),
+        "if a renewal or a slot unlock fails": (
+            "access.features.currency (balance, if reported) → list_templates → "
+            "slots.<pool>.price (what a slot costs)"
+        ),
+        "if an always-on lab still went to sleep": (
+            "access.features.always_on (included for you?) → the lab's template must allow "
+            "it too — otherwise the setting is ignored without an error"
+        ),
+        "if a paused lab will not resume": (
+            "access.features.lab_resume (a lab the platform paused resumes only when your "
+            "plan allows it)"
+        ),
+        "if a port or app is not reachable from outside": (
+            "access.features.ports (included? per-lab limit?) → the template must allow it "
+            "— otherwise dropped without an error → lab_probe (does the app answer on that port?)"
+        ),
+        "if a domain cannot be added": (
+            "access.features.domains and custom_domains (limit reached? own domains included?) → "
+            "list_domains (remove one to free a slot)"
+        ),
+        "if my own domain cannot be added": (
+            "access.features.custom_domains (included? limit reached?) → "
+            "connect_info (where the DNS must point)"
+        ),
+        "if a site shows 'not secure' or HTTPS fails": (
+            "ssl_troubleshoot (the certificate's state and why) → access.features.custom_domains → "
+            "connect_info (DNS pointed here?)"
+        ),
+        "if the VPN / WireGuard is not connecting": (
+            "access.features.vpn_in_labs (do your labs get a VPN address at all?) → "
+            "access.features.vpn_devices (device limit reached?) → list_devices "
+            "(connected recently?) → device_config (re-import into the WireGuard app)"
+        ),
+        "if a lab has no VPN IP or cannot be reached over the VPN": (
+            "access.features.vpn_in_labs (if not included, labs deploy without a VPN address) → "
+            "lab_info (the lab's VPN address) → list_devices (your device connected?)"
+        ),
+        "if a private network cannot be created or shared": (
+            "access.features.private_networks (enabled for you? often an organization feature) → "
+            "list_networks (can_create is the platform's answer)"
+        ),
+        "if a database or database user cannot be created": (
+            "access.features.databases (database-user limit reached, total or per engine?) → "
+            "list_services (remove a user to free a slot)"
+        ),
+        "if the disk is full or writes fail": (
+            "storage_usage (quota and use) → access.features.storage"
+        ),
+        "if a template cannot be created, edited or built": (
+            "access.features.template_authoring (may you author templates here?) → "
+            "template_build_log (why a build failed)"
+        ),
+        "if SSH login to a lab fails": (
+            "list_ssh_keys (there and enabled?) → redeploy the lab (keys are installed at "
+            "deploy) → lab_info (SSH user and address)"
+        ),
+        "if a command or file action inside a lab is refused": (
+            "access.features.lab_exec (available to you here?) → lab_info (your access to that lab)"
+        ),
+    }
+
 
 # Registry: src/mcp/registry.py (entry "who_am_i") — alias of whoami; func equals wire name.
 who_am_i = whoami
@@ -264,9 +746,9 @@ async def my_history(
     # Try to get activity from audit log or deploy logs
     activities = []
 
-    # Check machine_labs for deploy history
+    ids = get_ownership()._user_identifiers(user)
     labs = list(db.machine_labs.find(
-        {"user_id": user["user_id"]},
+        {"user_id": {"$in": ids}},
         {"instance_hash": 1, "lab_name": 1, "lab_type": 1, "status": 1, "created_at": 1, "last_error": 1}
     ).sort("created_at", -1).limit(limit))
 
@@ -315,6 +797,7 @@ async def lookup(
     user = await get_current_user(ctx)
     db = get_db()
     uid = user["user_id"]
+    ids = get_ownership()._user_identifiers(user)
     needle = (name or "").strip().lower()
     limit = max(1, min(int(limit or 20), 100))
     want = (kind or "").strip().lower()
@@ -323,7 +806,7 @@ async def lookup(
 
     if want in ("", "lab"):
         for lab in db.machine_labs.find(
-            {"user_id": uid},
+            {"user_id": {"$in": ids}},
             {"instance_hash": 1, "lab_name": 1, "lab_type": 1, "status": 1, "created_at": 1},
         ).limit(limit):
             hay = f"{lab.get('lab_name', '')} {lab.get('instance_hash', '')}".lower()
@@ -339,7 +822,7 @@ async def lookup(
 
     if want in ("", "domain"):
         for d in db.domains.find(
-            {"user_id": uid, "status": {"$ne": "deleted"}},
+            {"user_id": {"$in": ids}, "status": {"$ne": "deleted"}},
             {"domain": 1, "type": 1, "verified": 1, "in_use": 1},
         ).limit(limit):
             if needle and needle not in str(d.get("domain", "")).lower():
@@ -355,7 +838,7 @@ async def lookup(
 
     if want in ("", "device"):
         for dev in db.devices.find(
-            {"user_id": uid, "status": {"$ne": "deleted"}},
+            {"user_id": {"$in": ids}, "status": {"$ne": "deleted"}},
             {"device_name": 1, "device_type": 1, "assigned_ip": 1, "status": 1},
         ).limit(limit):
             hay = f"{dev.get('device_name', '')} {dev.get('assigned_ip', '')}".lower()

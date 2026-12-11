@@ -972,11 +972,14 @@ async def configure_lab_routing(
     if bad:
         return json_response({"error": f"Invalid domain names: {', '.join(bad)}"})
     unverified = []
+    ids = get_ownership()._user_identifiers(user)
     for d in domains:
         d = d.lower().strip()
-        ddoc = db.domains.find_one({"domain": d})
-        if not ddoc or ddoc.get("user_id") != user.get("user_id"):
-            return json_response({"error": f"Domain '{d}' is not in your account. Register it first (register_domain / claim_tom_domain)."})
+        ddoc = db.domains.find_one({"domain": d, "user_id": {"$in": ids}})
+        if not ddoc:
+            return json_response({"error": f"Domain '{d}' is not in your account. Register it first with add_domain(domain=..., zone=...)."})
+        if not ddoc.get("verified", False):
+            unverified.append(d)
         if not ddoc.get("verified", False):
             unverified.append(d)
     if unverified:
@@ -1191,8 +1194,12 @@ async def rename_lab(instance_id: str, name: str, ctx: Context) -> dict[str, Any
         return json_response({"error": "Pass the 32-hex instance id from list_labs."})
     if not _re.match(r"^[A-Za-z0-9 _.\-]{1,60}$", name or ""):
         return json_response({"error": "New display name: 1 to 60 characters."})
-    doc = db.machine_labs.find_one({"instance_hash": instance_id})
-    if not doc or str(doc.get("user_id")) not in [str(x) for x in ownership._user_identifiers(user)]:
+    try:
+        instance_hash = ownership.resolve_lab(user, instance_hash=instance_id)
+    except OwnershipError:
+        return json_response({"error": "Unknown instance_id or a lab that is not yours."})
+    doc = db.machine_labs.find_one({"instance_hash": instance_hash})
+    if not doc:
         return json_response({"error": "Unknown instance_id or a lab that is not yours."})
     db.machine_labs.update_one(
         {"_id": doc["_id"]}, {"$set": {"display_name": name}})
