@@ -37,6 +37,47 @@ try {
     ];
     $labLabel = $templateLabels[$template] ?? (ucfirst(str_replace('_', ' ', $template)) . ' Lab');
 
+    // ── Template restriction guard (early hint) ──
+    // The authoritative check is labsctl (src/container_policy.py). Ask the
+    // SAME shared policy so PHP keeps no flag allowlist of its own and cannot
+    // disagree with the executor. A missing/failed script does not block:
+    // labsctl still enforces and fails closed.
+    $policyScripts = [
+        '/opt/labs-control-panel/scripts/check_container_policy.py',
+        __DIR__ . '/../../../../../opt/labs-control-panel/scripts/check_container_policy.py',
+    ];
+    $policyScript = null;
+    foreach ($policyScripts as $candidate) {
+        if (is_file($candidate)) { $policyScript = $candidate; break; }
+    }
+    if ($policyScript !== null) {
+        // Role from the DB for the authenticated user (by session email) —
+        // never from request input.
+        $actorEmail = $user->getEmail();
+        $userDb = DatabaseConnection::getDefaultDatabase();
+        $userDoc = $actorEmail
+            ? $userDb->users->findOne(['email' => $actorEmail], ['projection' => ['role' => 1]])
+            : null;
+        $role = $userDoc['role'] ?? 'user';
+        $cmd = 'python3 ' . escapeshellarg($policyScript)
+             . ' --template ' . escapeshellarg((string)$template)
+             . ' --role ' . escapeshellarg((string)$role) . ' 2>/dev/null';
+        $raw = @shell_exec($cmd);
+        $verdict = is_string($raw) ? json_decode(trim($raw), true) : null;
+        if (is_array($verdict) && array_key_exists('allowed', $verdict) && $verdict['allowed'] === false) {
+            api_json([
+                'status' => 'error',
+                'error' => json_encode([
+                    'success' => false,
+                    'reason' => 'template_restricted',
+                    'template' => $template,
+                    'decided_by' => 'template_policy',
+                    'detail' => $verdict['reason'] ?? 'restricted',
+                ]),
+            ], 403);
+        }
+    }
+
     $domains = $_POST['domains'] ?? [];
     $expose_web = filter_var($_POST['expose_web'] ?? false, FILTER_VALIDATE_BOOLEAN);
     if (!empty($domains)) $expose_web = true;

@@ -18,6 +18,57 @@ sys.path.insert(0, "/opt/labs-control-panel")
 
 from src.config import Config
 from src.container_policy import validate_docker_run
+from src.tiers import is_admin_or_superuser
+
+
+def check_single(template, role):
+    """
+    Verdict for one template + actor role, as JSON (used by the PHP early hint).
+
+    Template-level restriction comes from the SAME shared policy as labsctl;
+    the role override uses the SAME tier function. Prints a dict with
+    `allowed` (bool) so PHP never keeps its own flag allowlist.
+    """
+    cfg = Config()
+    templates_dir = cfg.templates_dir
+    docker_run_global = cfg.get("docker_run", "")
+
+    cfg_path = os.path.join(templates_dir, template, "config.json")
+    if not os.path.exists(cfg_path):
+        # Unknown template: labsctl will reject it later; do not block here.
+        return {"template": template, "error": "template_not_found", "allowed": True}
+
+    with open(cfg_path) as f:
+        spec = json.load(f)
+
+    docker_run = spec.get("docker_run", docker_run_global)
+    if not isinstance(docker_run, str):
+        docker_run = ""
+    if "--add-host" not in docker_run:
+        docker_run = docker_run.replace(
+            "--cap-add=NET_ADMIN",
+            "--add-host {vpn_domain}:{tunnel_gw} --cap-add=NET_ADMIN",
+        )
+
+    network_name = cfg.docker_network
+    restricted, reason = validate_docker_run(
+        docker_run,
+        network_name=network_name,
+        storage_path="",
+        mount_target=(spec.get("storage") or {}).get("mount_target", ""),
+        vpn_domain=cfg.vpn_domain,
+        tunnel_gw=f"{cfg.tunnel_ip}1",
+        vps_docker_ip=f"{cfg.docker_ip}2",
+        image=f"{template}:lab",
+    )
+    allowed = (not restricted) or is_admin_or_superuser(role or "user")
+    return {
+        "template": template,
+        "restricted": bool(restricted),
+        "reason": reason,
+        "role": role or "user",
+        "allowed": bool(allowed),
+    }
 
 
 def main():
@@ -157,4 +208,14 @@ def main():
 
 
 if __name__ == "__main__":
+    argv = sys.argv[1:]
+    if "--template" in argv:
+        tpl = argv[argv.index("--template") + 1]
+        role = argv[argv.index("--role") + 1] if "--role" in argv else "user"
+        try:
+            verdict = check_single(tpl, role)
+        except Exception as exc:  # never block a deploy on the early hint
+            verdict = {"template": tpl, "error": str(exc), "allowed": True}
+        print(json.dumps(verdict))
+        sys.exit(0)
     main()
