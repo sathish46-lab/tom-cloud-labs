@@ -30,6 +30,7 @@ function lab_broken_test_setup_lab(string $email, string $labName, string $statu
         'name' => 'broken-test-' . $labName,
         'lab_type' => $labName,
         'template_name' => $labName,
+        'username' => explode('@', $email)[0],
         'user_email' => $email,
         'status' => $status,
         'created_at' => time(),
