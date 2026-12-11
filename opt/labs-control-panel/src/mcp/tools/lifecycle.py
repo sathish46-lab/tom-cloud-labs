@@ -213,7 +213,7 @@ async def stop_lab(
     else:
         instance_hash = ownership.resolve_lab(user, lab_name=lab)
 
-    result = await run_labsctl("lab", "stop", f"--hash={instance_hash}", timeout=60)
+    result = await run_labsctl("lab", "stop", f"--hash={instance_hash}", f"--user={user['username']}", timeout=60)
     out = dict(result)
     out["state"] = "stopping"
     out["next"] = "Stop queued. Poll lab_status to confirm it stopped."
@@ -227,7 +227,7 @@ async def start_lab(lab: str, ctx: Context) -> dict[str, Any]:
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)
 
-    result = await run_labsctl("lab", "start", f"--hash={instance_hash}", timeout=60)
+    result = await run_labsctl("lab", "start", f"--hash={instance_hash}", f"--user={user['username']}", timeout=60)
     return json_response(result)
 
 # Registry: src/mcp/registry.py (entry "deploy_progress") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
@@ -354,7 +354,7 @@ async def terminate_lab(lab: str, ctx: Context, confirm: bool = False) -> dict[s
     ownership = get_ownership()
     instance_hash = ownership.resolve_lab(user, lab_name=lab)
 
-    result = await run_labsctl("lab", "remove", f"--hash={instance_hash}", timeout=60)
+    result = await run_labsctl("lab", "remove", f"--hash={instance_hash}", f"--user={user['username']}", timeout=60)
     return json_response(result)
 
 # Registry: src/mcp/registry.py (entry "renew_lab") — enabled/tier/cls controlled there (enabled=False or comment out the entry to disable).
@@ -673,13 +673,13 @@ async def verify_restart(
 
     start = _time.time()
 
-    stop_result = await run_labsctl("lab", "stop", f"--hash={instance_hash}", timeout=60)
+    stop_result = await run_labsctl("lab", "stop", f"--hash={instance_hash}", f"--user={user['username']}", timeout=60)
     if not stop_result["success"]:
         return json_response({"error": "Stop failed", "details": stop_result})
 
     await _asyncio.sleep(3)
 
-    start_result = await run_labsctl("lab", "start", f"--hash={instance_hash}", timeout=timeout or 60)
+    start_result = await run_labsctl("lab", "start", f"--hash={instance_hash}", f"--user={user['username']}", timeout=timeout or 60)
     if not start_result["success"]:
         return json_response({"error": "Start failed", "details": start_result})
 
