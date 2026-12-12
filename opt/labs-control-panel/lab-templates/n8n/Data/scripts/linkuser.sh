@@ -16,7 +16,12 @@ WEBHOOK_DOMAIN=$9
 VPS_DOCKER_IP=${10}
 SECRETS_FILE=${13}
 TUNNEL_CIDR=${14:-172.31.0.0/16}
-cleanup_secrets() { [ -n "$SECRETS_FILE" ] && rm -f "$SECRETS_FILE"; }
+cleanup_secrets() {
+    if [ -n "$SECRETS_FILE" ]; then
+        rm -f "$SECRETS_FILE"
+        rmdir "$(dirname "$SECRETS_FILE")" 2>/dev/null || true
+    fi
+}
 trap cleanup_secrets EXIT
 
 [ -r "$SECRETS_FILE" ] && . "$SECRETS_FILE"

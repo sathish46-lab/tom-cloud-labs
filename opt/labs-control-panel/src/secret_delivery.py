@@ -1,16 +1,18 @@
 """Secure delivery of lab credentials to a running lab container.
 
 Secrets never touch argv, shell=True, or the container's non-tmpfs
-filesystem. They are streamed over stdin into /dev/shm/labs-secrets
-(mode 0600, tmpfs) and removed by the caller and by linkuser.sh.
+filesystem. They are streamed over stdin into a 0700 directory on tmpfs and
+a 0600 file inside it, then removed by the caller and by linkuser.sh.
 
 Every command executed here is recorded (secrets free by construction)
 so callers/tests can assert that no private key ever appears in argv.
 """
 import subprocess
 
-SECRETS_PATH = "/dev/shm/labs-secrets"
-_WRITE_SH = 'umask 077; cat > "$1"'
+SECRETS_DIR = "/dev/shm/labs-secrets"
+SECRETS_PATH = SECRETS_DIR + "/secrets"
+_WRITE_SH = 'umask 077; mkdir -p "$1"; chmod 700 "$1"; cat > "$2"'
+_REMOVE_SH = 'rm -f "$1"; rmdir "$2" 2>/dev/null || true'
 
 _EXECUTED = []
 
@@ -29,9 +31,10 @@ def _run(argv, **kwargs):
 
 
 def write_container_secrets(instance_id, content):
-    """Stream `content` into /dev/shm/labs-secrets inside the container."""
+    """Stream `content` into a 0600 file in a 0700 tmpfs directory."""
     return _run(
-        ["docker", "exec", "-i", instance_id, "sh", "-c", _WRITE_SH, "_", SECRETS_PATH],
+        ["docker", "exec", "-i", instance_id, "sh", "-c", _WRITE_SH, "_",
+         SECRETS_DIR, SECRETS_PATH],
         input=content,
         capture_output=True,
         text=True,
@@ -40,7 +43,8 @@ def write_container_secrets(instance_id, content):
 
 def remove_container_secrets(instance_id):
     return _run(
-        ["docker", "exec", instance_id, "rm", "-f", SECRETS_PATH],
+        ["docker", "exec", instance_id, "sh", "-c", _REMOVE_SH, "_",
+         SECRETS_PATH, SECRETS_DIR],
         capture_output=True,
         text=True,
     )

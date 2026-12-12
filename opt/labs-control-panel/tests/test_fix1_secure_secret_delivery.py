@@ -59,7 +59,7 @@ class SecureSecretDeliveryTest(unittest.TestCase):
         return _docker("exec", self.name, *args, **kwargs)
 
     # ── delivery ────────────────────────────────────────────────
-    def test_stdin_delivery_is_tmpfs_0600_and_key_free(self):
+    def test_stdin_delivery_is_tmpfs_0700_dir_0600_file_and_key_free(self):
         content = (
             f"CODE_PASS=CodePass123\n"
             f"LAB_PRIV_KEY={PRIV_KEY}\n"
@@ -69,6 +69,8 @@ class SecureSecretDeliveryTest(unittest.TestCase):
         w = secret_delivery.write_container_secrets(self.name, content)
         self.assertEqual(w.returncode, 0, w.stderr)
 
+        dmode = self._exec("stat", "-c", "%a", secret_delivery.SECRETS_DIR)
+        self.assertEqual(dmode.stdout.strip(), "700", dmode.stderr)
         mode = self._exec("stat", "-c", "%a", secret_delivery.SECRETS_PATH)
         self.assertEqual(mode.stdout.strip(), "600", mode.stderr)
 
@@ -86,6 +88,8 @@ class SecureSecretDeliveryTest(unittest.TestCase):
         self.assertEqual(rm.returncode, 0, rm.stderr)
         gone = self._exec("test", "-e", secret_delivery.SECRETS_PATH)
         self.assertNotEqual(gone.returncode, 0, "secrets file must be removed")
+        dirgone = self._exec("test", "-e", secret_delivery.SECRETS_DIR)
+        self.assertNotEqual(dirgone.returncode, 0, "secrets directory must be removed")
 
     def test_linkuser_argv_has_cidr_and_no_secret(self):
         argv = secret_delivery.linkuser_argv(
@@ -169,6 +173,8 @@ class RealLinkuserTemplatesTest(unittest.TestCase):
 
         present = _docker("exec", self.name, "test", "-e", secret_delivery.SECRETS_PATH)
         self.assertNotEqual(present.returncode, 0, f"{template}: secrets file survived")
+        dirpresent = _docker("exec", self.name, "test", "-e", secret_delivery.SECRETS_DIR)
+        self.assertNotEqual(dirpresent.returncode, 0, f"{template}: secrets directory survived")
 
         _docker("exec", self.name, "rm", "-f", "/etc/wireguard/wg0.conf")
         return conf.stdout
