@@ -5,6 +5,7 @@ import secrets
 import string
 import sys
 from src.BaseOrchestrator import BaseOrchestrator
+from src.docker_ip_allocator import release as release_docker_ip
 
 class Challenge(BaseOrchestrator):
     """
@@ -439,6 +440,7 @@ class Challenge(BaseOrchestrator):
         self.stop()
 
         if self.db is not None:
+            release_docker_ip(self.db["docker_ip_registry"], instance_id)
             result = self.db.challenge_instances.delete_one({"instance_hash": instance_id})
             if result.deleted_count > 0:
                 self.log("Challenge assignment removed from database.", "success", "done")

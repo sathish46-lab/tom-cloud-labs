@@ -7,6 +7,7 @@ import shutil
 from datetime import datetime, timedelta
 from src.router import Command
 from src.lab_owner import actor_may_manage
+from src.docker_ip_allocator import release as release_docker_ip
 
 
 class InstanceCmd(Command):
@@ -280,6 +281,8 @@ class InstanceCmd(Command):
                     "status": "error",
                     "updated_at": now
                 }})
+            if self.db is not None:
+                release_docker_ip(self.db["docker_ip_registry"], iid)
             sys.exit(1)
         lab_cmd._fail_deploy = _inst_fail_deploy
 
@@ -429,6 +432,8 @@ class InstanceCmd(Command):
         username = lab_data.get("username") if lab_data else None
 
         self._stop(args)
+        if self.db is not None:
+            release_docker_ip(self.db["docker_ip_registry"], instance_id)
 
         # Release quota if user has no more labs (check machine_labs collection)
         if username and self.db is not None:

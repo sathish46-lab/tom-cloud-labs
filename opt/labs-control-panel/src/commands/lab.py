@@ -15,6 +15,7 @@ from src.base import redact_secrets
 from src import secret_delivery
 from src.config import validate_username, validate_name
 from src.ip_allocator import validate_tunnel_ip
+from src.docker_ip_allocator import release as release_docker_ip
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
 from src.container_policy import validate_docker_run
 from src.tiers import resolve_tier, is_admin_or_superuser
@@ -250,7 +251,18 @@ class LabCmd(Command):
                         )
             except Exception:
                 pass
+            self._release_docker_ip(instance_id)
         sys.exit(1)
+
+    def _release_docker_ip(self, instance_id):
+        """Idempotently return this lab's Docker IP to the pool."""
+        docker_ip_col = self.db["docker_ip_registry"] if self.db is not None else None
+        if docker_ip_col is None:
+            return 0
+        released = release_docker_ip(docker_ip_col, instance_id)
+        if released:
+            self.log("Docker IP released to pool.")
+        return released
 
     def _cleanup_stale_docker_ips(self):
         """Release Docker IPs claimed by non-running labs."""
@@ -925,14 +937,6 @@ class LabCmd(Command):
 
         if not result:
             self._fail_deploy(instance_id, "Container failed to start")
-            # Release the Docker IP we claimed
-            docker_ip_col = self.db["docker_ip_registry"] if self.db is not None else None
-            if docker_ip_col is not None:
-                docker_ip_col.update_one(
-                    {"instance_hash": instance_id, "status": "claimed"},
-                    {"$set": {"status": "available", "instance_hash": "", "user": "", "claimed_at": 0}}
-                )
-            return
 
         self.log("Waiting for container services to initialize...")
         for _ in range(10):
@@ -1721,15 +1725,7 @@ done
             self.log("Stopping Docker container...")
             self.run(f"docker stop {instance_id} && docker rm -f {instance_id}")
             self._set_deploy_field(instance_id, "status", "stopped")
-
-            # Release Docker IP back to pool
-            docker_ip_col = self.db["docker_ip_registry"] if self.db is not None else None
-            if docker_ip_col is not None:
-                docker_ip_col.update_one(
-                    {"instance_hash": instance_id, "status": "claimed"},
-                    {"$set": {"status": "available", "instance_hash": "", "user": "", "claimed_at": 0}}
-                )
-                self.log("Docker IP released to pool.")
+            self._release_docker_ip(instance_id)
 
             self.log("Container and process-space cleared.", "success")
         else:
@@ -1961,6 +1957,7 @@ done
         username = lab_data.get("username")
 
         self._stop(args)
+        self._release_docker_ip(instance_id)
 
         if username and self.db is not None:
             remaining = self.db.machine_labs.count_documents({

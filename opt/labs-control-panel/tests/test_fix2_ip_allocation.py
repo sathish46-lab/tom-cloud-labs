@@ -13,7 +13,12 @@ from src.ip_allocator import (
     parse_network_containers,
     validate_tunnel_ip,
 )
-from src.docker_ip_allocator import claim as claim_docker_ip
+from src.docker_ip_allocator import (
+    claim as claim_docker_ip,
+    reconcile,
+    release as release_docker_ip,
+    seed_from_machine_labs,
+)
 from src import ip_registry_migration
 
 
@@ -206,6 +211,12 @@ class _CollectionDB:
     def __getitem__(self, name):
         return self._collections[name]
 
+    def __getattr__(self, name):
+        try:
+            return self._collections[name]
+        except KeyError:
+            raise AttributeError(name)
+
 
 class MigrationApplyRecheckTest(unittest.TestCase):
     """Apply-time re-checks, not just the plan, protect against stale races."""
@@ -320,6 +331,171 @@ class MigrationApplyRecheckTest(unittest.TestCase):
         doc = self.db["machine_labs"].find_one({"_id": lab.inserted_id})
         self.assertEqual(doc["docker_ip"], "10.20.144.3")
         self.assertEqual(doc["credentials"]["docker_ip"], "10.20.144.3")
+
+
+class DockerRegistryLifecycleTest(unittest.TestCase):
+    """Seed/release/reconcile plus every removal path that must release."""
+
+    def setUp(self):
+        import pymongo
+        from src.config import Config
+
+        self.cfg = Config()
+        self.client = pymongo.MongoClient(
+            self.cfg.mongo_uri, serverSelectionTimeoutMS=3000
+        )
+        suffix = uuid.uuid4().hex[:12]
+        database = self.client[self.cfg.main_db]
+        self._names = [
+            "__test_fix2_reg_" + suffix,
+            "__test_fix2_labs_" + suffix,
+            "__test_fix2_chal_" + suffix,
+            "__test_fix2_ctr_" + suffix,
+        ]
+        self.registry = database[self._names[0]]
+        self.labs = database[self._names[1]]
+        self.challenges = database[self._names[2]]
+        self.counters = database[self._names[3]]
+        self.db = _CollectionDB({
+            "docker_ip_registry": self.registry,
+            "machine_labs": self.labs,
+            "challenge_instances": self.challenges,
+            "deploy_counters": self.counters,
+        })
+
+    def tearDown(self):
+        for name in self._names:
+            self.client[self.cfg.main_db][name].drop()
+        self.client.close()
+
+    def _claim(self, ip, instance):
+        octet = int(ip.rsplit(".", 1)[1])
+        self.registry.update_one(
+            {"octet": octet},
+            {"$set": {
+                "ip": ip, "status": "claimed",
+                "instance_hash": instance, "user": "tom",
+            }},
+            upsert=True,
+        )
+
+    def _status(self, octet):
+        return self.registry.find_one({"octet": octet})
+
+    def test_release_returns_claim_and_reclaim_works(self):
+        ip = claim_docker_ip(self.registry, "10.20.144.", "lab-a", "tom")
+        self.assertTrue(ip)
+        self.assertEqual(release_docker_ip(self.registry, "lab-a"), 1)
+        row = self._status(int(ip.rsplit(".", 1)[1]))
+        self.assertEqual(row["status"], "available")
+        self.assertEqual(row["instance_hash"], "")
+        self.assertEqual(ip, claim_docker_ip(self.registry, "10.20.144.", "lab-b", "tom"))
+
+    def test_seed_from_machine_labs_claims_and_reports_duplicates(self):
+        self.labs.insert_many([
+            {"instance_hash": "lab-a", "docker_ip": "10.20.144.7", "username": "tom", "status": "running"},
+            {"instance_hash": "lab-b", "docker_ip": "10.20.144.8", "username": "tom", "status": "running"},
+            {"instance_hash": "lab-c", "docker_ip": "10.20.144.15", "username": "tom", "status": "running"},
+            {"instance_hash": "lab-d", "docker_ip": "10.20.144.15", "username": "tom", "status": "running"},
+        ])
+        summary = seed_from_machine_labs(self.registry, self.labs, "10.20.144.")
+        self.assertEqual(summary["seeded"], 3)
+        self.assertEqual(len(summary["conflicts"]), 1)
+        self.assertEqual(summary["conflicts"][0]["holder"], "lab-c")
+        self.assertEqual(summary["conflicts"][0]["instance"], "lab-d")
+        self.assertEqual(self._status(7)["instance_hash"], "lab-a")
+        self.assertEqual(self._status(8)["instance_hash"], "lab-b")
+        self.assertEqual(self._status(15)["instance_hash"], "lab-c")
+
+    def test_reconcile_reports_missing_stale_and_unclaimed(self):
+        self._claim("10.20.144.7", "lab-a")
+        self._claim("10.20.144.9", "ghost")
+        self.labs.insert_many([
+            {"instance_hash": "lab-a", "docker_ip": "10.20.144.7", "status": "running"},
+            {"instance_hash": "lab-b", "docker_ip": "10.20.144.8", "status": "running"},
+        ])
+        report = reconcile(
+            self.registry, self.labs,
+            running_ips=["10.20.144.7", "10.20.144.8", "10.20.144.20"],
+            prefix="10.20.144.",
+        )
+        self.assertEqual(
+            [i["instance"] for i in report["labs_missing_claim"]], ["lab-b"]
+        )
+        self.assertEqual(
+            [i["instance"] for i in report["claims_without_lab"]], ["ghost"]
+        )
+        self.assertEqual(report["claims_not_running"], ["10.20.144.9"])
+        self.assertEqual(
+            report["running_unclaimed"], ["10.20.144.20", "10.20.144.8"]
+        )
+
+    def test_labc_fail_deploy_releases_claim(self):
+        from src.commands.lab import LabCmd
+
+        cmd = LabCmd.__new__(LabCmd)
+        cmd.db = self.db
+        cmd.log = lambda *a, **k: None
+        cmd._set_deploy_field = lambda *a, **k: None
+        self.labs.insert_one({"instance_hash": "lab-a", "username": "tom"})
+        self._claim("10.20.144.7", "lab-a")
+        with self.assertRaises(SystemExit):
+            LabCmd._fail_deploy(cmd, "lab-a", "boom")
+        self.assertEqual(self._status(7)["status"], "available")
+
+    def test_labc_remove_releases_claim(self):
+        from src.commands.lab import LabCmd
+
+        cmd = LabCmd.__new__(LabCmd)
+        cmd.db = self.db
+        cmd.log = lambda *a, **k: None
+        cmd._require_hash = lambda args: "lab-a"
+        cmd._get_deploy_data = lambda iid: {"username": None}
+        cmd._actor_may_manage = lambda *a, **k: True
+        cmd._stop = lambda args: None
+        self._claim("10.20.144.7", "lab-a")
+        LabCmd._remove(cmd, type("A", (), {"user": "tom"})())
+        self.assertEqual(self._status(7)["status"], "available")
+
+    def test_instance_remove_releases_claim(self):
+        from src.commands.instance import InstanceCmd
+
+        cmd = InstanceCmd.__new__(InstanceCmd)
+        cmd.db = self.db
+        cmd.log = lambda *a, **k: None
+        cmd._get = lambda iid: {"username": None}
+        cmd._actor_may_manage = lambda *a, **k: True
+        cmd._stop = lambda args: None
+        self._claim("10.20.144.7", "lab-a")
+        InstanceCmd._remove(cmd, type("A", (), {"hash": "lab-a", "user": "tom"})())
+        self.assertEqual(self._status(7)["status"], "available")
+
+    def test_lab_remove_releases_claim(self):
+        from src.Lab import Lab
+
+        lab = Lab.__new__(Lab)
+        lab.db = self.db
+        lab.session_hash = "lab-a"
+        lab._authorize = lambda *a, **k: {}
+        lab.stop = lambda: None
+        lab.remove_traefik_config = lambda name: None
+        self._claim("10.20.144.7", "lab-a")
+        Lab.remove(lab)
+        self.assertEqual(self._status(7)["status"], "available")
+
+    def test_challenge_remove_releases_claim(self):
+        from src.Challenge import Challenge
+
+        ch = Challenge.__new__(Challenge)
+        ch.db = self.db
+        ch.session_hash = "lab-a"
+        ch.log = lambda *a, **k: None
+        ch.stop = lambda: None
+        self.challenges.insert_one({"instance_hash": "lab-a"})
+        self._claim("10.20.144.7", "lab-a")
+        Challenge.remove(ch)
+        self.assertEqual(self._status(7)["status"], "available")
+        self.assertIsNone(self.challenges.find_one({"instance_hash": "lab-a"}))
 
 
 if __name__ == "__main__":

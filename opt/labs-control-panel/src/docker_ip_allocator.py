@@ -23,6 +23,167 @@ def seed_pool(collection, prefix, low=3, high=254):
             pass
 
 
+def release(collection, instance_id, ip=""):
+    """Return a claimed address to the pool (idempotent)."""
+    if not instance_id and not ip:
+        return 0
+    query = {"status": "claimed"}
+    if instance_id:
+        query["instance_hash"] = instance_id
+    if ip:
+        query["ip"] = ip
+    result = collection.update_many(
+        query,
+        {"$set": {
+            "status": "available",
+            "instance_hash": "",
+            "user": "",
+            "claimed_at": 0,
+        }},
+    )
+    return result.modified_count
+
+
+def seed_from_machine_labs(collection, machine_labs, prefix,
+                           low=3, high=254):
+    """Mark registry rows claimed by every lab that already has docker_ip.
+
+    Returns ``{"seeded", "skipped", "conflicts"}``. A conflict is two labs
+    holding the same address; the first one keeps the claim and the duplicate
+    is reported (never silently overwritten). The caller decides what to do.
+    """
+    summary = {"seeded": 0, "skipped": 0, "conflicts": []}
+    if not prefix:
+        return summary
+    seed_pool(collection, prefix, low, high)
+    for lab in machine_labs.find(
+        {"docker_ip": {"$type": "string"}},
+        {"docker_ip": 1, "instance_hash": 1, "username": 1},
+    ):
+        ip = lab.get("docker_ip") or ""
+        if not ip.startswith(prefix):
+            summary["skipped"] += 1
+            continue
+        try:
+            octet = int(ip[len(prefix):])
+        except ValueError:
+            summary["skipped"] += 1
+            continue
+        if not low <= octet <= high:
+            summary["skipped"] += 1
+            continue
+        instance = lab.get("instance_hash") or ""
+        existing = collection.find_one({"octet": octet})
+        holder = (existing or {}).get("instance_hash") or ""
+        if existing and existing.get("status") == "claimed" and holder and holder != instance:
+            summary["conflicts"].append({
+                "octet": octet, "ip": ip,
+                "holder": holder, "instance": instance,
+            })
+            continue
+        collection.update_one(
+            {"octet": octet},
+            {"$set": {
+                "ip": ip,
+                "status": "claimed",
+                "instance_hash": instance,
+                "user": lab.get("username", ""),
+                "claimed_at": time.time(),
+            }},
+            upsert=True,
+        )
+        summary["seeded"] += 1
+    return summary
+
+
+def reconcile(collection, machine_labs, running_ips=None, prefix="",
+              low=3, high=254):
+    """Read-only comparison of registry, machine_labs and running containers."""
+    running = set(running_ips or [])
+    registry = {}
+    for row in collection.find({}):
+        if row.get("octet") is not None:
+            registry[row["octet"]] = row
+
+    labs_by_octet = {}
+    for lab in machine_labs.find(
+        {"docker_ip": {"$type": "string"}},
+        {"docker_ip": 1, "instance_hash": 1, "username": 1, "status": 1},
+    ):
+        ip = lab.get("docker_ip") or ""
+        if prefix and not ip.startswith(prefix):
+            continue
+        try:
+            octet = int(ip[len(prefix):])
+        except ValueError:
+            continue
+        if not low <= octet <= high:
+            continue
+        labs_by_octet.setdefault(octet, []).append(lab)
+
+    duplicate_labs = [
+        {"octet": octet, "ip": rows[0].get("docker_ip"),
+         "instances": [r.get("instance_hash") for r in rows]}
+        for octet, rows in labs_by_octet.items() if len(rows) > 1
+    ]
+
+    labs_missing_claim = []
+    claims_without_lab = []
+    ip_drift = []
+    for octet, rows in labs_by_octet.items():
+        row = registry.get(octet) or {}
+        for lab in rows:
+            if row.get("status") != "claimed" or row.get("instance_hash") != lab.get("instance_hash"):
+                labs_missing_claim.append({
+                    "octet": octet, "instance": lab.get("instance_hash"),
+                    "docker_ip": lab.get("docker_ip"),
+                    "registry_status": row.get("status"),
+                    "registry_instance": row.get("instance_hash"),
+                })
+            elif row.get("ip") and row.get("ip") != lab.get("docker_ip"):
+                ip_drift.append({
+                    "octet": octet, "instance": lab.get("instance_hash"),
+                    "machine_labs": lab.get("docker_ip"), "registry": row.get("ip"),
+                })
+
+    for octet, row in registry.items():
+        if row.get("status") != "claimed":
+            continue
+        if octet not in labs_by_octet:
+            claims_without_lab.append({
+                "octet": octet, "ip": row.get("ip"),
+                "instance": row.get("instance_hash"),
+            })
+        elif not any(
+            lab.get("instance_hash") == row.get("instance_hash")
+            for lab in labs_by_octet[octet]
+        ):
+            claims_without_lab.append({
+                "octet": octet, "ip": row.get("ip"),
+                "instance": row.get("instance_hash"),
+            })
+
+    claimed_ips = {
+        row.get("ip") for row in registry.values()
+        if row.get("status") == "claimed" and row.get("ip")
+    }
+    claims_not_running = sorted(
+        ip for ip in claimed_ips if running and ip not in running
+    )
+    running_unclaimed = sorted(
+        ip for ip in running
+        if ip.startswith(prefix) and ip not in claimed_ips
+    )
+    return {
+        "labs_missing_claim": labs_missing_claim,
+        "claims_without_lab": claims_without_lab,
+        "duplicate_labs": duplicate_labs,
+        "ip_drift": ip_drift,
+        "claims_not_running": claims_not_running,
+        "running_unclaimed": running_unclaimed,
+    }
+
+
 def claim(collection, prefix, instance_id, username, prev_ip="",
           network_text="", low=3, high=254, attempts=5):
     if not prefix:

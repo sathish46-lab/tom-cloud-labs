@@ -11,7 +11,7 @@ from src.BaseOrchestrator import BaseOrchestrator
 from src.config import Config
 from src.container_policy import validate_docker_run
 from src.ip_allocator import validate_tunnel_ip
-from src.docker_ip_allocator import claim as claim_docker_ip
+from src.docker_ip_allocator import claim as claim_docker_ip, release as release_docker_ip
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
 from src.base import build_down_traefik_config, redact_secrets
 from src import secret_delivery
@@ -106,6 +106,8 @@ class Lab(BaseOrchestrator):
                 {"instance_hash": instance_id},
                 {"$set": {"status": "error", "last_error": message, "error_at": now}}
             )
+        if self.db is not None:
+            release_docker_ip(self.db["docker_ip_registry"], instance_id)
         sys.exit(1)
 
     def _lookup_user_role(self, username):
@@ -864,6 +866,8 @@ class Lab(BaseOrchestrator):
         """Remove a container completely"""
         lab_data = self._authorize(self.session_hash, allow_system=True)
         self.stop()
+        if self.db is not None:
+            release_docker_ip(self.db["docker_ip_registry"], self.session_hash)
         self.remove_traefik_config(self.session_hash)
 
     def shell(self):
