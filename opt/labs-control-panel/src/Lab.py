@@ -10,7 +10,8 @@ from pymongo import MongoClient
 from src.BaseOrchestrator import BaseOrchestrator
 from src.config import Config
 from src.container_policy import validate_docker_run
-from src.ip_allocator import allocate_docker_ip, validate_tunnel_ip
+from src.ip_allocator import validate_tunnel_ip
+from src.docker_ip_allocator import claim as claim_docker_ip
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
 from src.base import build_down_traefik_config, redact_secrets
 from src import secret_delivery
@@ -373,19 +374,25 @@ class Lab(BaseOrchestrator):
             self._fail_deploy(instance_id, "FATAL: 'tunnel_ip' not set in config.")
             return
 
-        # Docker IP is independent of the tunnel octet: reuse the stored one
-        # (sticky) or take the first free octet on this network.
+        # Docker IP is claimed atomically from its own registry; it is not
+        # derived from the tunnel octet. Sticky reuse keeps services stable.
         code, net_out = self.run(
             f"docker network inspect {docker_network} "
             f"-f '{{{{range .Containers}}}}{{{{.Name}}}} {{{{.IPv4Address}}}} {{{{end}}}}' 2>/dev/null",
             capture=True
         )
-        docker_ip = allocate_docker_ip(
-            docker_prefix, net_out, instance_id, (lab_data or {}).get('docker_ip', '')
+        docker_ip_col = self.db["docker_ip_registry"] if self.db is not None else None
+        if docker_ip_col is None:
+            self._fail_deploy(instance_id, "FATAL: Docker IP registry unavailable (database not connected).")
+            return
+        docker_ip = claim_docker_ip(
+            docker_ip_col, docker_prefix, instance_id, username,
+            prev_ip=(lab_data or {}).get('docker_ip', ''), network_text=net_out,
         )
         if not docker_ip:
             self._fail_deploy(instance_id, "Docker IP pool exhausted!")
             return
+        self._set_deploy_field(instance_id, "docker_ip", docker_ip)
         
         orchestrator = self.config.get('orchestrator_container')
         if not orchestrator:
@@ -734,6 +741,8 @@ class Lab(BaseOrchestrator):
         self._set_deploy_fields(instance_id, {
             "status": "running",
             "credentials": credentials,
+            "docker_ip": docker_ip,
+            "internal_ip": tunnel_ip,
         })
 
         # Phase 9.5: LABSCONFIG

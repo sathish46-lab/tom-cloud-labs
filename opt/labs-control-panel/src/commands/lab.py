@@ -1824,7 +1824,7 @@ done
                 mapping = {
                     "lab_name": instance_id,
                     "vpn_domain": self.cfg.vpn_domain,
-                    "tunnel_gw": f"{self.cfg.tunnels_ip}1",
+                    "tunnel_gw": f"{self.cfg.tunnel_ip}1",
                 }
                 docker_run = self._build_run_cmd(lab_spec, mapping)
                 if self._check_template_restriction(
@@ -1902,7 +1902,7 @@ done
                 mapping = {
                     "lab_name": instance_id,
                     "vpn_domain": self.cfg.vpn_domain,
-                    "tunnel_gw": f"{self.cfg.tunnels_ip}1",
+                    "tunnel_gw": f"{self.cfg.tunnel_ip}1",
                 }
                 docker_run = self._build_run_cmd(lab_spec, mapping)
                 if self._check_template_restriction(

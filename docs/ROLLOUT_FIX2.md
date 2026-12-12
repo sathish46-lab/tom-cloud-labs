@@ -1,69 +1,75 @@
-# Rollout — FIX 2 Phase 1 (tunnel/docker IP allocation)
+# Rollout — FIX 2 (IP allocation: tunnel + Docker)
 
-## What changed
+## Phase 1 (committed)
 
 - **No more guessed tunnel IPs.** `lab.py` (`_deploy`) refuses to deploy when
-  `ip_registry` is unavailable (`FATAL: IP registry unavailable ...`) instead of
-  falling back to `md5(instance_id) % 200 + 21`. The fallback could hand out an
-  IP already owned by another lab and hardcoded `172.31.0.x`.
-- **CIDR guard.** The chosen IP (reused or freshly claimed) is validated against
-  `Config.tunnel_cidr`; anything outside fails the deploy loudly.
-- **Docker IP is decoupled from the tunnel octet.** Legacy `Lab.py` now uses
-  `lab_data['internal_ip']` as the tunnel IP (no `last_octet` reconstruction)
-  and picks the Docker IP from the lab network via `src/ip_allocator.py`
-  (sticky reuse of the stored `docker_ip`, otherwise first free octet).
+  `ip_registry` is unavailable instead of falling back to
+  `md5(instance_id) % 200 + 21`.
+- **CIDR guard.** Reused or freshly claimed IPs must be inside
+  `Config.tunnel_cidr`.
+- **Docker IP is decoupled from the tunnel octet** (legacy `Lab.py` too).
 - **Uniqueness migration (dry-run by default).**
-  `scripts/migrate_ip_uniqueness.py` reports duplicate `ip_registry.ip_addr`
-  rows and the planned indexes. `--apply` deletes the extra rows and creates
-  `ip_registry.uniq_ip_addr` (unique) and `machine_labs.uniq_internal_ip`
-  (unique, partial on string values).
 
-## Current dry-run output
+## Phase 2 (this change)
+
+- **`tunnels_ip` typo fixed.** `_resume` (`lab.py:1827`) and `_start`
+  (`lab.py:1905`) now use the real `Config.tunnel_ip`; previously both raised
+  `AttributeError` on the template-restriction path. Tested against the real
+  `Config` object.
+- **Docker IP is stored and claimed atomically.** `Lab.py` now writes
+  top-level `docker_ip` + `internal_ip` to `machine_labs`, and claims the
+  Docker IP through `docker_ip_registry` (`src/docker_ip_allocator.py`) with a
+  single `find_one_and_update` + retry. Parallel claims never share an address
+  (concurrency test).
+- **Migration modes.** `scripts/migrate_ip_uniqueness.py` is still read-only by
+  default. It now reports, for every duplicate row, the `machine_labs` /
+  `instances` references and a repair target, plus duplicate `docker_ip`
+  groups.
+  - `--apply --repair` (preferred): rewrites `ip_addr` from `ip_numeric`,
+    reassigns duplicate `docker_ip` values to free octets, never deletes.
+  - `--apply --allow-delete`: prints a warning, deletes duplicate
+    `ip_registry` rows, then creates indexes.
+  - Indexes: `ip_registry.uniq_ip_addr`, `machine_labs.uniq_internal_ip`,
+    `machine_labs.uniq_docker_ip` (both unique + partial on string values, so
+    missing/null docs are ignored).
+
+## Current dry-run findings (not applied)
+
+- 10 duplicate `172.31.98.2-11` rows: **unreferenced** (`machine_labs=0`,
+  `instances=0`), all `available`. Their `ip_numeric` values collide with the
+  existing `172.31.32.100-109`, so **repair cannot resolve them** (target
+  already in use). They are safe to remove with `--allow-delete`.
+- 1 duplicate Docker IP: `10.20.144.15` on two running labs; repair reassigns
+  one to `10.20.144.3`.
+- No duplicate `internal_ip`.
 
 ```
-duplicate ip_addr groups: 10     # 172.31.98.2 .. .11 (duplicate seeded rows)
-rows to delete: 10
-duplicate internal_ip values: none
-plan: ip_registry.uniq_ip_addr [('ip_addr', 1)] unique=True
-plan: machine_labs.uniq_internal_ip [('internal_ip', 1)] unique=True
+python3 scripts/migrate_ip_uniqueness.py                    # dry-run
+python3 scripts/migrate_ip_uniqueness.py --apply --repair   # preferred
+python3 scripts/migrate_ip_uniqueness.py --apply --allow-delete
 ```
-
-The keeper row for each pair is the one whose `ip_numeric` matches the address
-(`172.31.32.100-109` already own the colliding `ip_numeric` values, so the
-mis-seeded `172.31.98.x` extras go).
-
-## Apply
-
-```
-docker exec -w /opt/labs-control-panel Dev_lab \
-  python3 scripts/migrate_ip_uniqueness.py --apply
-```
-
-The unique indexes are a safety net for future writers; the allocator already
-claims rows atomically with `find_one_and_update`.
 
 ## Verify
 
 ```
 docker exec -w /opt/labs-control-panel Dev_lab python3 tests/test_fix2_ip_allocation.py
 docker exec -w /opt/labs-control-panel Dev_lab python3 tests/test_fix1_secure_secret_delivery.py
+docker exec -w /var/www Dev_lab ./run_tests.sh php
 ```
 
 ## Rollback
 
-- Revert the Phase 1 commit(s).
-- Drop the indexes if applied:
+- Revert the Phase 2 commit.
+- Drop applied indexes:
   `db.ip_registry.dropIndex("uniq_ip_addr")`,
-  `db.machine_labs.dropIndex("uniq_internal_ip")`.
-- Applying the migration deletes 10 duplicate **available** rows; they hold no
-  lab assignment (`allocated_to`/`reserved_to` empty), so no lab is affected.
+  `db.machine_labs.dropIndex("uniq_internal_ip")`,
+  `db.machine_labs.dropIndex("uniq_docker_ip")`.
+- `--allow-delete` only removes duplicate **available** rows that no
+  `machine_labs`/`instances` record references (the dry-run proves this).
+- `--repair` rewrites addresses; keep a DB snapshot before running it.
 
-## Follow-ups (Phase 2)
+## Follow-ups
 
-- Challenge allocator (`Challenge.py`, `10.20.0.x`) still scans-then-inserts
-  (racy) and does not use `ip_registry`.
-- Remaining hardcoded tunnel gateway/subnet strings in `lab.py`/`Lab.py`
-  (`tunnel_gw`, `tunnel_subnet`) still assume the `/16` layout.
-- `self.cfg.tunnels_ip` typo at `lab.py:1838,1916` raises `AttributeError`.
-- Redeploy the 23 labs that were deployed after `2b1d1e2a` once the full FIX 2
-  lands.
+- `Challenge.py` allocator (`10.20.0.x`) still scans-then-inserts (racy).
+- Remaining `tunnel_gw`/`tunnel_subnet` `/16` assumptions.
+- Redeploy the 23 labs deployed after `2b1d1e2a` once FIX 2 is complete.
