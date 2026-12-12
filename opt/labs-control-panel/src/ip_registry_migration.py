@@ -200,8 +200,13 @@ def plan(db, instances_db=None, cidr="172.31.0.0/16", docker_prefix=""):
     }
 
 
-def apply_repair(db, planned):
-    """Rewrite addresses from their numeric value; never deletes."""
+def apply_repair(db, planned, docker_network_in_use=None):
+    """Rewrite addresses from their numeric value; never deletes.
+
+    Every target is re-checked against live state at apply time so a plan that
+    has gone stale (another deploy won the address) can never double-assign.
+    ``docker_network_in_use(ip)`` must inspect the live Docker network.
+    """
     repaired = 0
     skipped = []
     for dup in planned.get("ip_duplicates", []):
@@ -209,7 +214,10 @@ def apply_repair(db, planned):
             if not rep.get("to"):
                 skipped.append((dup["ip"], rep["id"], "no ip_numeric"))
                 continue
-            if rep.get("target_in_use"):
+            in_use = db["ip_registry"].count_documents(
+                {"ip_addr": rep["to"], "_id": {"$ne": rep["id"]}}
+            ) > 0
+            if in_use:
                 skipped.append((dup["ip"], rep["id"], f"target {rep['to']} in use"))
                 continue
             result = db["ip_registry"].update_one(
@@ -220,6 +228,15 @@ def apply_repair(db, planned):
     for rep in planned.get("docker_repairs", []):
         if not rep.get("to"):
             skipped.append(("docker_ip", rep["id"], "no free octet"))
+            continue
+        lab_has_ip = db["machine_labs"].count_documents(
+            {"docker_ip": rep["to"], "_id": {"$ne": rep["id"]}}
+        ) > 0
+        if lab_has_ip:
+            skipped.append(("docker_ip", rep["id"], f"target {rep['to']} already in machine_labs"))
+            continue
+        if docker_network_in_use is not None and docker_network_in_use(rep["to"]):
+            skipped.append(("docker_ip", rep["id"], f"target {rep['to']} in use on Docker network"))
             continue
         doc = db["machine_labs"].find_one(
             {"_id": rep["id"]}, {"instance_hash": 1, "username": 1}

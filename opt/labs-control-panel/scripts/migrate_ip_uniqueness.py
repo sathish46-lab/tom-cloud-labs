@@ -11,6 +11,7 @@ prints a warning. Both require ``--apply``; running with neither is read-only.
 """
 import argparse
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
@@ -46,6 +47,19 @@ def _print_plan(result):
               f"{index['keys']} unique={index['unique']}")
 
 
+def _docker_network_in_use(network, ip):
+    """Read-only live check: is `ip` already an endpoint on `network`?"""
+    try:
+        out = subprocess.run(
+            ["docker", "network", "inspect", network, "--format",
+             "{{range .Containers}}{{.IPv4Address}} {{end}}"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception:
+        return False
+    return f"{ip}/" in out.stdout
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true")
@@ -77,7 +91,10 @@ def main():
         return 2
 
     if args.repair:
-        repaired, skipped = ip_registry_migration.apply_repair(db, result)
+        repaired, skipped = ip_registry_migration.apply_repair(
+            db, result,
+            docker_network_in_use=lambda ip: _docker_network_in_use(cfg.docker_network, ip),
+        )
         print(f"repaired {repaired} row(s) without deleting")
         for item in skipped:
             print(f"  skipped {item}")

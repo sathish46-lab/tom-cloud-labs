@@ -88,7 +88,7 @@ class LiveRegistryTest(unittest.TestCase):
         )[cls.cfg.main_db]
 
     def test_pool_has_available_ip_inside_tunnel_cidr(self):
-        row = self.db.ip_registry.find_one(
+        row = self.db["ip_registry"].find_one(
             {"status": "available", "ip_numeric": {"$gt": 1}},
             sort=[("ip_numeric", 1)],
         )
@@ -102,7 +102,7 @@ class LiveRegistryTest(unittest.TestCase):
         )
         for dup in planned["ip_duplicates"]:
             self.assertNotIn(dup["keep_id"], dup["delete_ids"])
-            count = self.db.ip_registry.count_documents({"ip_addr": dup["ip"]})
+            count = self.db["ip_registry"].count_documents({"ip_addr": dup["ip"]})
             self.assertEqual(len(dup["delete_ids"]), count - 1)
             self.assertIn("machine_labs", dup["references"])
             self.assertEqual(len(dup["repairs"]), len(dup["delete_ids"]))
@@ -195,6 +195,131 @@ class DockerClaimConcurrencyTest(unittest.TestCase):
         self.assertEqual(
             self.col.count_documents({"status": "claimed"}), len(ips)
         )
+
+
+class _CollectionDB:
+    """Minimal db[collection] mapping for apply_repair, backed by throwaways."""
+
+    def __init__(self, collections):
+        self._collections = collections
+
+    def __getitem__(self, name):
+        return self._collections[name]
+
+
+class MigrationApplyRecheckTest(unittest.TestCase):
+    """Apply-time re-checks, not just the plan, protect against stale races."""
+
+    def setUp(self):
+        import pymongo
+        from src.config import Config
+
+        self.cfg = Config()
+        self.client = pymongo.MongoClient(
+            self.cfg.mongo_uri, serverSelectionTimeoutMS=3000
+        )
+        suffix = uuid.uuid4().hex[:12]
+        self._names = [
+            "__test_fix2_ipreg_" + suffix,
+            "__test_fix2_mlabs_" + suffix,
+            "__test_fix2_dreg_" + suffix,
+        ]
+        database = self.client[self.cfg.main_db]
+        self.db = _CollectionDB({
+            "ip_registry": database[self._names[0]],
+            "machine_labs": database[self._names[1]],
+            "docker_ip_registry": database[self._names[2]],
+        })
+
+    def tearDown(self):
+        for name in self._names:
+            self.client[self.cfg.main_db][name].drop()
+        self.client.close()
+
+    def _planned_ip_repair(self, extra_id, target):
+        return {
+            "ip_duplicates": [{
+                "ip": "172.31.50.2",
+                "repairs": [{
+                    "id": extra_id,
+                    "ip_numeric": 8292,
+                    "to": target,
+                    "target_in_use": False,
+                }],
+            }]
+        }
+
+    def test_ip_repair_rechecks_target_taken_after_plan(self):
+        self.db["ip_registry"].insert_one(
+            {"ip_addr": "172.31.50.2", "ip_numeric": 25090, "status": "available"}
+        )
+        extra = self.db["ip_registry"].insert_one(
+            {"ip_addr": "172.31.50.2", "ip_numeric": 8292, "status": "available"}
+        )
+        self.db["ip_registry"].insert_one(
+            {"ip_addr": "172.31.32.100", "ip_numeric": 8292, "status": "available"}
+        )
+        repaired, skipped = ip_registry_migration.apply_repair(
+            self.db, self._planned_ip_repair(extra.inserted_id, "172.31.32.100")
+        )
+        self.assertEqual(repaired, 0)
+        self.assertTrue(any("in use" in item[2] for item in skipped), skipped)
+        self.assertEqual(
+            self.db["ip_registry"].find_one({"_id": extra.inserted_id})["ip_addr"],
+            "172.31.50.2",
+        )
+
+    def test_ip_repair_applies_when_target_is_free(self):
+        extra = self.db["ip_registry"].insert_one(
+            {"ip_addr": "172.31.50.2", "ip_numeric": 8292, "status": "available"}
+        )
+        repaired, skipped = ip_registry_migration.apply_repair(
+            self.db, self._planned_ip_repair(extra.inserted_id, "172.31.32.100")
+        )
+        self.assertEqual(repaired, 1)
+        self.assertEqual(skipped, [])
+        self.assertEqual(
+            self.db["ip_registry"].find_one({"_id": extra.inserted_id})["ip_addr"],
+            "172.31.32.100",
+        )
+
+    def test_docker_repair_rechecks_live_network(self):
+        lab = self.db["machine_labs"].insert_one({
+            "docker_ip": "10.20.144.15",
+            "credentials": {"docker_ip": "10.20.144.15"},
+            "instance_hash": "lab-a", "username": "tom", "status": "running",
+        })
+        checked = []
+
+        def busy(ip):
+            checked.append(ip)
+            return True
+
+        repaired, skipped = ip_registry_migration.apply_repair(
+            self.db, {"docker_repairs": [{"id": lab.inserted_id, "to": "10.20.144.3"}]},
+            docker_network_in_use=busy,
+        )
+        self.assertEqual(repaired, 0)
+        self.assertEqual(checked, ["10.20.144.3"])
+        self.assertTrue(any("Docker network" in item[2] for item in skipped), skipped)
+        doc = self.db["machine_labs"].find_one({"_id": lab.inserted_id})
+        self.assertEqual(doc["docker_ip"], "10.20.144.15")
+
+    def test_docker_repair_applies_when_network_target_free(self):
+        lab = self.db["machine_labs"].insert_one({
+            "docker_ip": "10.20.144.15",
+            "credentials": {"docker_ip": "10.20.144.15"},
+            "instance_hash": "lab-a", "username": "tom", "status": "running",
+        })
+        repaired, skipped = ip_registry_migration.apply_repair(
+            self.db, {"docker_repairs": [{"id": lab.inserted_id, "to": "10.20.144.3"}]},
+            docker_network_in_use=lambda ip: False,
+        )
+        self.assertEqual(repaired, 1)
+        self.assertEqual(skipped, [])
+        doc = self.db["machine_labs"].find_one({"_id": lab.inserted_id})
+        self.assertEqual(doc["docker_ip"], "10.20.144.3")
+        self.assertEqual(doc["credentials"]["docker_ip"], "10.20.144.3")
 
 
 if __name__ == "__main__":
