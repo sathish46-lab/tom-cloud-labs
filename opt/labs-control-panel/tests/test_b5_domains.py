@@ -30,6 +30,8 @@ sys.path.insert(0, "/opt/labs-control-panel")
 from pymongo import MongoClient
 
 import src.mcp.tools.domains as domains
+from src.mcp.tools.domain_validator import validate_add_domain, RESERVED_NAMES
+from tests.mongo_guard import assert_local_mongo, mongo_host
 
 LABSCTL_MONGO_URI_ENV = "MCP_MONGO_URI"
 HOST = "127.0.0.1"
@@ -64,6 +66,8 @@ class DomainsB5Test(unittest.TestCase):
         os.makedirs(cls.dbpath)
         cls.port = _free_port()
         cls.uri = f"mongodb://{HOST}:{cls.port}"
+        print(f"DB host: {mongo_host(cls.uri)}")
+        assert_local_mongo(cls.uri)
         subprocess.run(
             [
                 "mongod", "--dbpath", cls.dbpath, "--port", str(cls.port),
@@ -306,6 +310,113 @@ class DomainsB5Test(unittest.TestCase):
             res = asyncio.run(domains.connect_info(None))
         self.assertEqual(res.get("ingress", {}).get("ipv4"), [SERVER_IP])
         self.assertIn(ZONE, res.get("platform_zones", []))
+
+    # ---- item 4a: custom-path refusals (platform zones, lab zone, code domain,
+    # ---- lab-hostname pattern, reserved names) ----
+
+    def test_reserved_name_refused(self):
+        for reserved in ("admin", "mail", "api"):
+            with self.subTest(reserved=reserved):
+                res = self._add("u1", f"{reserved}.example.com")
+                self.assertFalse(res.get("success"), res)
+                self.assertIn("reserved", res.get("reason", ""), res)
+
+    def test_platform_zone_as_custom_domain_refused(self):
+        # same name under the active platform zone, but WITHOUT zone= → custom,
+        # which is refused because it sits under a platform zone.
+        res = self._add("u1", f"anything.{ZONE}")
+        self.assertFalse(res.get("success"), res)
+        self.assertIn("under platform zone", res.get("reason", ""), res)
+
+    def test_lab_hostname_pattern_refused(self):
+        # not under any platform zone, so the lab-hostname check is reached
+        fake_hash = "a" * 32
+        with patch("src.mcp.tools.domains._server_ip", return_value=SERVER_IP), \
+             patch("src.mcp.tools.domains._resolve_a", return_value=SERVER_IP):
+            res = self._add("u1", f"{fake_hash}.notaplatform.com")
+        self.assertFalse(res.get("success"), res)
+        self.assertIn("reserved lab hostname", res.get("reason", ""), res)
+
+    def test_wildcard_refused(self):
+        res = self._add("u1", "*.example.com")
+        self.assertFalse(res.get("success"), res)
+        self.assertIn("wildcard", res.get("reason", ""), res)
+
+    def test_ip_literal_refused(self):
+        res = self._add("u1", "1.2.3.4")
+        self.assertFalse(res.get("success"), res)
+        self.assertIn("IP literals", res.get("reason", ""), res)
+
+    def test_normalization_lowercase_and_trailing_dot(self):
+        with patch("src.mcp.tools.domains._server_ip", return_value=SERVER_IP), \
+             patch("src.mcp.tools.domains._resolve_a", return_value=SERVER_IP):
+            res = self._add("u1", "MySite.Example.COM.")
+        self.assertTrue(res.get("registered"), res)
+        self.assertEqual(res.get("domain"), "mysite.example.com")
+
+    def test_normalization_before_uniqueness(self):
+        with patch("src.mcp.tools.domains._server_ip", return_value=SERVER_IP), \
+             patch("src.mcp.tools.domains._resolve_a", return_value=SERVER_IP):
+            r1 = self._add("u1", "Foo.Bar.COM")
+            self.assertTrue(r1.get("registered"), r1)
+            r2 = self._add("u1", "foo.bar.com")
+        self.assertFalse(r2.get("success"), r2)
+        self.assertIn("already registered", r2.get("reason", ""), r2)
+
+    # ---- item 4c/d: validate_add_domain unit rules (direct, stubbed db) ----
+
+    def _validate_direct(self, domain, zone=None, lab_zone=None, code_domain=None,
+                         resolved=SERVER_IP):
+        from unittest.mock import MagicMock
+        db = MagicMock()
+        db.platform_zones.find_one.return_value = None
+        db.domains.find.return_value = []
+
+        async def _ra(d):
+            return resolved
+
+        return asyncio.run(domains.validate_add_domain(
+            domain, zone, db, "u1", SERVER_IP,
+            ["example.one"], lab_zone, code_domain, RESERVED_NAMES, resolve_a=_ra,
+        ))
+
+    def test_unit_lab_zone_refused(self):
+        _, err = self._validate_direct("foo.labzone.shop", lab_zone="labzone.shop")
+        self.assertIsNotNone(err)
+        self.assertIn("lab zone", err)
+
+    def test_unit_code_domain_refused(self):
+        _, err = self._validate_direct("foo.codedomain.shop", code_domain="codedomain.shop")
+        self.assertIsNotNone(err)
+        self.assertIn("code domain", err)
+
+    def test_unit_zone_valid_accepted(self):
+        from unittest.mock import MagicMock
+        db = MagicMock()
+        db.platform_zones.find_one.return_value = {"name": ZONE, "install_active": True}
+        db.domains.find.return_value = []
+        async def _ra(d):
+            return None
+        dom, err = asyncio.run(domains.validate_add_domain(
+            f"myapp.{ZONE}", ZONE, db, "u1", SERVER_IP,
+            ["example.one"], None, None, RESERVED_NAMES, resolve_a=_ra,
+        ))
+        self.assertIsNone(err, err)
+        self.assertEqual(dom, f"myapp.{ZONE}")
+
+    def test_unit_reserved_first_label_refused(self):
+        from unittest.mock import MagicMock
+        db = MagicMock()
+        db.platform_zones.find_one.return_value = None
+        db.domains.find.return_value = []
+        async def _ra(d):
+            return SERVER_IP
+        _, err = asyncio.run(domains.validate_add_domain(
+            "admin.example.com", None, db, "u1", SERVER_IP,
+            [], None, None, RESERVED_NAMES, resolve_a=_ra,
+        ))
+        self.assertIsNotNone(err)
+        self.assertIn("reserved", err)
 
 
 if __name__ == "__main__":

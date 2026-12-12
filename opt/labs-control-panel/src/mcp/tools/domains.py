@@ -32,7 +32,7 @@ from mcp.types import Tool, TextContent
 from pymongo.errors import DuplicateKeyError
 from pymongo import ReturnDocument
 
-from src.mcp.db import get_db
+from src.mcp.db import get_config, get_db
 from src.mcp.deps import (
     AuthError,
     OwnershipError,
@@ -44,6 +44,7 @@ from src.mcp.deps import (
 from src.mcp.errors import refuse
 from src.mcp.policy import resolve_access, tool_gate
 from src.mcp.tools.ssl import _server_ip, _resolve_a
+from src.mcp.tools.domain_validator import validate_add_domain, RESERVED_NAMES
 
 DOMAIN_REGEX = _re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}$')
 _LABEL_REGEX = _re.compile(r'^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$')
@@ -55,45 +56,6 @@ def _clean_domain(domain: str) -> str:
     domain = (domain or "").strip().lower()
     domain = domain.replace("http://", "").replace("https://", "").replace("www.", "")
     return domain.rstrip(".")
-
-
-def _validate_domain_format(domain: str) -> Optional[str]:
-    if not domain:
-        return "domain is required"
-    if not DOMAIN_REGEX.match(domain):
-        return "Invalid domain format"
-    return None
-
-
-def _is_custom(domain_doc: dict) -> bool:
-    """A custom (owned) domain has no platform zone."""
-    return not bool(domain_doc.get("zone"))
-
-
-def _subdomain_takeover_conflict(
-    db, domain: str, uid: str
-) -> Optional[dict]:
-    """Return an existing custom domain owned by another user that ``domain``
-    would take over, or None.
-
-    A user may not register a name that is a subdomain of another user's
-    custom domain, nor the parent of one, unless they own the parent.
-    Platform-zone domains are not protected (they are namespaced by zone).
-    """
-    domain_l = domain.lower()
-    for doc in db.domains.find({"user_id": {"$ne": uid}}):
-        existing = (doc.get("domain") or "").lower()
-        if not existing or not _is_custom(doc):
-            continue
-        if domain_l == existing:
-            continue  # handled by the unique index
-        # domain is a subdomain of existing (existing is the parent)
-        if domain_l.endswith("." + existing):
-            return doc
-        # existing is a subdomain of domain (domain is the parent)
-        if existing.endswith("." + domain_l):
-            return doc
-    return None
 
 
 def _normalize_doc(doc: dict) -> Tuple[dict, bool]:
@@ -195,9 +157,6 @@ async def add_domain(
     ownership = get_ownership()
 
     domain = _clean_domain(domain)
-    err = _validate_domain_format(domain)
-    if err:
-        return json_response(refuse("input", err, "input", "add_domain(domain=...)", "Pass a valid FQDN"))
 
     db = get_db()
     _ensure_schema(db)
@@ -212,50 +171,22 @@ async def add_domain(
             return json_response(refuse("ownership", f"Organization '{org}' not found or you are not a member",
                                         "ownership", "add_domain(org=...)", "Join or create the organization first"))
 
-    # ---- platform zone ----
-    if zone:
-        zone = zone.strip().lower()
-        platform_zone_row = db.platform_zones.find_one({"name": zone, "install_active": True})
-        if not platform_zone_row:
-            return json_response(refuse("input", f"Zone '{zone}' is not operated by this install",
-                                        "input", "add_domain(zone=...)", "Pick a zone from connect_info"))
-        suffix = "." + zone
-        if not domain.endswith(suffix):
-            return json_response(refuse("input", f"Domain '{domain}' is not under zone '{zone}' (must end with '{suffix}')",
-                                        "input", "add_domain(domain=, zone=...)", "Use a subdomain of the zone"))
-        prefix = domain[: -len(suffix)]
-        if not prefix or "." in prefix or not _LABEL_REGEX.match(prefix):
-            return json_response(refuse("input", f"Zone prefix '{prefix}' must be a single DNS label",
-                                        "input", "add_domain(domain=, zone=...)", "Use a single-label subdomain"))
-        verified = True
-        server_ip = None
-    # ---- owned domain ----
-    else:
-        server_ip = _server_ip()
-        if not server_ip:
-            return json_response(refuse("precondition", "Platform IP is not configured",
-                                        "platform_module", "connect_info", "Ask an administrator to set the platform IP"))
-        resolved = await _resolve_a(domain)
-        if resolved != server_ip:
-            return json_response(refuse("precondition",
-                                        f"Domain '{domain}' does not point at platform IP {server_ip}. "
-                                        f"Current A record: {resolved}.",
-                                        "precondition", "add_domain(domain=...)",
-                                        f"Add an A record: {domain} -> {server_ip}, then retry"))
-        verified = False
-
-    # ---- subdomain takeover protection (custom domains are namespaced) ----
-    conflict = _subdomain_takeover_conflict(db, domain, uid)
-    if conflict is not None:
-        return json_response(
-            refuse(
-                "ownership",
-                f"Domain '{domain}' would take over another registered domain",
-                "ownership",
-                "add_domain(domain=...)",
-                "Choose a different name, or register the parent domain first",
-            )
-        )
+    # ---- shared validator (zone + custom paths) ----
+    cfg = get_config()
+    server_ip = _server_ip()
+    lab_zone = cfg.default_code_server_domain or cfg.code_domain or "tomweb.shop"
+    code_domain = cfg.code_domain
+    platform_zones = [
+        z.get("name") for z in db.platform_zones.find({"install_active": True}, {"name": 1})
+    ]
+    validated_domain, err = await validate_add_domain(
+        domain, zone, db, uid, server_ip, platform_zones, lab_zone, code_domain,
+        RESERVED_NAMES, resolve_a=_resolve_a
+    )
+    if err:
+        return json_response(refuse("input", err, "input", "add_domain(domain=...)", "Pass a valid domain"))
+    domain = validated_domain
+    verified = bool(zone)
 
     # ---- domain limit (atomic: increment first, no read-then-increment) ----
     policy = await resolve_access(user, user.get("scopes") or [])

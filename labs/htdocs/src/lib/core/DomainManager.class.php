@@ -192,6 +192,14 @@ class DomainManager {
      * Validate domain name format
      */
     private function isValidDomain($domain) {
+        // Reject wildcards and IP literals (they cannot be owned/custom domains)
+        if (strpos($domain, '*') !== false) {
+            return false;
+        }
+        if (filter_var($domain, FILTER_VALIDATE_IP) !== false || filter_var($domain, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+            return false;
+        }
+
         // Basic domain validation
         $pattern = '/^(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.[A-Za-z0-9-]{1,63})+$/';
         return preg_match($pattern, $domain) === 1;
@@ -229,20 +237,73 @@ class DomainManager {
         // Clean the domain
         $domain = strtolower(trim($domain));
         $domain = str_replace(['http://', 'https://', 'www.'], '', $domain);
-        
-        // Validate
+        $domain = rtrim($domain, '.');  // strip trailing dot
+
+        // ---- reserved names ----
+        $reservedNames = ['www','mail','admin','api','ftp','dev','test','staging',
+                          'ns1','ns2','mx','autodiscover','webmail','localhost'];
+        if (in_array($domain, $reservedNames, true)) {
+            throw new Exception("Domain '{$domain}' is reserved");
+        }
+
+        // ---- platform zones: refuse names equal to or under any platform zone ----
+        $platformZones = [];
+        try {
+            foreach ($this->db->platform_zones->find([], ['name' => 1]) as $z) {
+                if (!empty($z['name'])) {
+                    $platformZones[] = strtolower((string)$z['name']);
+                }
+            }
+        } catch (\Throwable $e) {
+            // collection may not exist yet; treat as no platform zones
+        }
+        foreach ($platformZones as $z) {
+            if ($domain === $z || str_ends_with($domain, '.' . $z)) {
+                throw new Exception("Domain '{$domain}' is under platform zone '{$z}'");
+            }
+        }
+
+        // ---- refuse generated lab hostname pattern (<32-hex>.<zone>) ----
+        if (preg_match('/^[0-9a-f]{32}\./', $domain)) {
+            throw new Exception("Domain '{$domain}' is a reserved lab hostname pattern");
+        }
+
+        // Validate format
         if (!$this->isValidDomain($domain)) {
             throw new Exception("Invalid domain format");
         }
-        
-        // Check if already exists
+
+        // ---- subdomain takeover protection (custom domains are namespaced) ----
+        try {
+            foreach ($this->db->domains->find(['user_id' => ['$ne' => $user_id]]) as $doc) {
+                $ed = strtolower((string)($doc['domain'] ?? ''));
+                if (!$ed) {
+                    continue;
+                }
+                if (!empty($doc['zone'])) {
+                    continue;  // platform-zone domains are namespaced, not protected here
+                }
+                if ($domain === $ed) {
+                    continue;  // uniqueness is enforced below
+                }
+                if (str_ends_with($domain, '.' . $ed) || str_ends_with($ed, '.' . $domain)) {
+                    throw new Exception("Domain '{$domain}' would take over another registered domain");
+                }
+            }
+        } catch (\Throwable $e) {
+            if ($e instanceof \Exception && $e->getMessage() !== '') {
+                throw $e;
+            }
+        }
+
+        // Check if already exists (global uniqueness)
         if ($this->db->domains->findOne(['domain' => $domain])) {
             throw new Exception("Domain already registered");
         }
-        
+
         // Verify A record for custom domains
         $is_verified = ($type === 'curated' or $type === 'tom') ? true : $this->checkARecord($domain);
-        
+
         return $this->db->domains->insertOne([
             'user_id' => $user_id,
             'email' => $email,

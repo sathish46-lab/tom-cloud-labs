@@ -37,6 +37,7 @@ import unittest
 sys.path.insert(0, "/opt/labs-control-panel")
 
 from pymongo import MongoClient
+from tests.mongo_guard import assert_local_mongo, mongo_host
 
 LABSCTL = "/opt/labs-control-panel/labsctl.py"
 HASH = "a" * 32
@@ -65,6 +66,8 @@ class LabOwnerGateTest(unittest.TestCase):
         os.makedirs(cls.dbpath)
         cls.port = _free_port()
         cls.uri = f"mongodb://127.0.0.1:{cls.port}"
+        print(f"DB host: {mongo_host(cls.uri)}")
+        assert_local_mongo(cls.uri)
         subprocess.run(
             [
                 "mongod",
