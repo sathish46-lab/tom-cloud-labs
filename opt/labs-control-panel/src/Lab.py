@@ -10,6 +10,7 @@ from pymongo import MongoClient
 from src.BaseOrchestrator import BaseOrchestrator
 from src.config import Config
 from src.container_policy import validate_docker_run
+from src.ip_allocator import allocate_docker_ip, validate_tunnel_ip
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
 from src.base import build_down_traefik_config, redact_secrets
 from src import secret_delivery
@@ -356,10 +357,13 @@ class Lab(BaseOrchestrator):
         pids = res.get('pids_limit', 100)
         mount_target = lab_spec.get('storage', {}).get('mount_target', '/var/labsstorage/home/{user}').replace('{user}', username)
 
-        base_ip = lab_data['internal_ip'] 
-        ip_parts = base_ip.split('.')
-        last_octet = ip_parts[3]
-        
+        base_ip = lab_data['internal_ip']
+        try:
+            tunnel_ip = validate_tunnel_ip(base_ip, self.cfg.tunnel_cidr)
+        except ValueError as exc:
+            self._fail_deploy(instance_id, f"FATAL: {exc}")
+            return
+
         docker_prefix = self.config.get('docker_ip')
         if not docker_prefix:
             self._fail_deploy(instance_id, "FATAL: 'docker_ip' not set in config.")
@@ -369,8 +373,19 @@ class Lab(BaseOrchestrator):
             self._fail_deploy(instance_id, "FATAL: 'tunnel_ip' not set in config.")
             return
 
-        docker_ip = f"{docker_prefix}{last_octet}"
-        tunnel_ip = f"{tunnel_prefix}{last_octet}"
+        # Docker IP is independent of the tunnel octet: reuse the stored one
+        # (sticky) or take the first free octet on this network.
+        code, net_out = self.run(
+            f"docker network inspect {docker_network} "
+            f"-f '{{{{range .Containers}}}}{{{{.Name}}}} {{{{.IPv4Address}}}} {{{{end}}}}' 2>/dev/null",
+            capture=True
+        )
+        docker_ip = allocate_docker_ip(
+            docker_prefix, net_out, instance_id, (lab_data or {}).get('docker_ip', '')
+        )
+        if not docker_ip:
+            self._fail_deploy(instance_id, "Docker IP pool exhausted!")
+            return
         
         orchestrator = self.config.get('orchestrator_container')
         if not orchestrator:

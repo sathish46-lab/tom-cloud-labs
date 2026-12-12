@@ -14,6 +14,7 @@ from src.router import Command
 from src.base import redact_secrets
 from src import secret_delivery
 from src.config import validate_username, validate_name
+from src.ip_allocator import validate_tunnel_ip
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
 from src.container_policy import validate_docker_run
 from src.tiers import resolve_tier, is_admin_or_superuser
@@ -603,8 +604,14 @@ class LabCmd(Command):
                 {"$set": {"status": "reserved", "allocated_to": instance_id, "email": user_email, "reserved_to": username}}
             )
 
+        # No registry means no safe allocation. The old md5 fallback could hand
+        # out an IP already owned by another lab, so refuse instead of guessing.
+        if lab_ips_col is None:
+            self._fail_deploy(instance_id, "FATAL: IP registry unavailable (database not connected); refusing to guess a tunnel IP.")
+            return
+
         # Priority 3: Allocate new IP from pool
-        if not allocated_ip and lab_ips_col is not None:
+        if not allocated_ip:
             result = lab_ips_col.find_one_and_update(
                 {"status": "available", "ip_numeric": {"$gt": 1}},
                 {
@@ -628,23 +635,20 @@ class LabCmd(Command):
                 self._fail_deploy(instance_id, "IP Pool Exhausted!")
                 return
 
-        if allocated_ip and instances_col is not None:
-            last_octet = allocated_ip.split(".")[-1]
+        try:
+            tunnel_ip = validate_tunnel_ip(allocated_ip, self.cfg.tunnel_cidr)
+        except ValueError as exc:
+            self._fail_deploy(instance_id, f"FATAL: {exc}")
+            return
+
+        if instances_col is not None:
             try:
                 instances_col.update_one(
                     {"instance_hash": instance_id},
-                    {"$set": {"internal_ip": allocated_ip}}
+                    {"$set": {"internal_ip": tunnel_ip}}
                 )
             except Exception:
                 pass
-        elif not allocated_ip:
-            import hashlib
-            last_octet = str(int(hashlib.md5(instance_id.encode()).hexdigest()[:8], 16) % 200 + 21)
-            allocated_ip = f"172.31.0.{last_octet}"
-        else:
-            last_octet = allocated_ip.split(".")[-1]
-
-        tunnel_ip = allocated_ip  # tunnel_ip == internal_ip in flat structure
 
         # Resources
         res = lab_spec.get("resources", {})
@@ -890,23 +894,8 @@ class LabCmd(Command):
                 self._fail_deploy(instance_id, "Docker IP pool exhausted!")
                 return
         else:
-            code, in_use = self.run(
-                f"docker network inspect {docker_network} "
-                f"-f '{{{{range .Containers}}}}{{{{.IPv4Address}}}}{{{{end}}}}' 2>/dev/null",
-                capture=True
-            )
-            used_octets = {1, 2}
-            if in_use:
-                for addr in in_use.split("/"):
-                    if addr.startswith(self.cfg.docker_ip):
-                        try:
-                            used_octets.add(int(addr.replace(self.cfg.docker_ip, "").strip()))
-                        except ValueError:
-                            pass
-            docker_last_octet = int(last_octet)
-            while docker_last_octet in used_octets:
-                docker_last_octet += 1
-            docker_ip = self.cfg.docker_ip + str(docker_last_octet)
+            self._fail_deploy(instance_id, "FATAL: Docker IP registry unavailable (database not connected).")
+            return
 
         self.log(f"Assigned Docker IP (eth0): {docker_ip}", "info")
 
