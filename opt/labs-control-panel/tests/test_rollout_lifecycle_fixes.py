@@ -408,5 +408,31 @@ class OrphanHostRouteTest(unittest.TestCase):
         self.assertEqual(ghost["owner_instance"], "ghost-lab")
 
 
+class AllocatorSeedGuardTest(_CmdBase):
+    def test_refuses_empty_registry_when_labs_already_have_docker_ip(self):
+        from src.docker_ip_allocator import RegistryNotSeeded, require_seeded
+
+        self.labs.insert_one({
+            "instance_hash": "lab-a", "docker_ip": "10.20.144.7",
+        })
+        with self.assertRaises(RegistryNotSeeded):
+            require_seeded(self.registry, self.labs)
+        self.assertEqual(self.registry.count_documents({}), 0)
+
+    def test_allows_empty_registry_on_a_fresh_install(self):
+        from src.docker_ip_allocator import require_seeded
+
+        require_seeded(self.registry, self.labs)
+
+    def test_allows_seeded_registry(self):
+        from src.docker_ip_allocator import require_seeded
+
+        self.labs.insert_one({
+            "instance_hash": "lab-a", "docker_ip": "10.20.144.7",
+        })
+        self._claim("10.20.144.7", "lab-a")
+        require_seeded(self.registry, self.labs)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

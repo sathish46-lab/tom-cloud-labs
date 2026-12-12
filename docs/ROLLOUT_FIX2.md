@@ -1,5 +1,35 @@
 # Rollout — FIX 2 (IP allocation: tunnel + Docker)
 
+## Rollout ordering (must be respected)
+
+The `docker_ip_registry` is authoritative for new deploys; a lab's top-level
+`machine_labs.docker_ip` is only a record of its existing claim. Run the
+read-only commands in this order, then apply before deploying any lab:
+
+```
+# 1. Inspect: claims, drift, orphan host routes, and where docker_ip is stored
+docker exec -w /opt/labs-control-panel Dev_lab \
+  python3 scripts/reconcile_docker_ips.py
+
+# 2. Seed registry claims from existing labs (writes claims only)
+docker exec -w /opt/labs-control-panel Dev_lab \
+  python3 scripts/reconcile_docker_ips.py --apply
+
+# 3. Dry-run the credentials-only -> top-level backfill (no writes)
+docker exec -w /opt/labs-control-panel Dev_lab \
+  python3 scripts/reconcile_docker_ips.py --backfill-docker-ip
+
+# 4. Apply the backfill (never deletes, never overwrites a top-level value)
+docker exec -w /opt/labs-control-panel Dev_lab \
+  python3 scripts/reconcile_docker_ips.py --backfill-docker-ip --apply
+```
+
+Deploys now fail loudly if `docker_ip_registry` is empty while
+`machine_labs` already contains `docker_ip` values; seed the registry with
+step 2 first. `init-services.sh` rebuilds host routes from the same stored
+field (with `credentials.docker_ip` as a fallback) and logs a count/warning
+for every lab that has no Docker IP.
+
 ## Phase 1 (committed)
 
 - **No more guessed tunnel IPs.** `lab.py` (`_deploy`) refuses to deploy when

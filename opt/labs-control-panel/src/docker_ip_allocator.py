@@ -9,6 +9,27 @@ import time
 from src.ip_allocator import parse_network_containers
 
 
+class RegistryNotSeeded(RuntimeError):
+    """The registry is empty even though labs already hold Docker IPs."""
+
+
+def require_seeded(collection, machine_labs):
+    """Refuse to allocate into an empty registry when claims already exist.
+
+    An empty registry is only safe on a truly fresh install. If machine_labs
+    already has docker_ip values, allocating from scratch would hand out an
+    address another lab owns; seed the registry first.
+    """
+    if collection.count_documents({}) != 0:
+        return
+    if machine_labs.find_one({"docker_ip": {"$type": "string"}}, {"_id": 1}):
+        raise RegistryNotSeeded(
+            "docker_ip_registry is empty while machine_labs already has "
+            "docker_ip values; run scripts/reconcile_docker_ips.py --apply "
+            "before deploying"
+        )
+
+
 def seed_pool(collection, prefix, low=3, high=254):
     have = {row.get("octet") for row in collection.find({}, {"octet": 1})}
     missing = [

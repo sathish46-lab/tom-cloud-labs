@@ -15,7 +15,10 @@ from src.base import redact_secrets
 from src import secret_delivery
 from src.config import validate_username, validate_name
 from src.ip_allocator import validate_tunnel_ip
-from src.docker_ip_allocator import release as release_docker_ip
+from src.docker_ip_allocator import (
+    RegistryNotSeeded, require_seeded,
+    release as release_docker_ip,
+)
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
 from src.container_policy import validate_docker_run
 from src.tiers import resolve_tier, is_admin_or_superuser
@@ -784,6 +787,11 @@ class LabCmd(Command):
         docker_ip = None
 
         if docker_ip_col is not None:
+            try:
+                require_seeded(docker_ip_col, self.db.machine_labs)
+            except RegistryNotSeeded as exc:
+                self._fail_deploy(instance_id, f"FATAL: {exc}")
+                return
             docker_ip_col.create_index("octet", unique=True, background=True)
             # Top up the pool for the current prefix: rows retired from an old
             # prefix leave holes, and an all-stale collection must not deadlock
