@@ -193,5 +193,79 @@ class ReleasePolicyTest(_CmdBase):
         self.assertEqual(self._status("10.20.144.7")["instance_hash"], iid)
 
 
+class RefusalSideEffectTest(_CmdBase):
+    """Non-owner calls answer 'not found' without touching the victim."""
+
+    def _seed_victim(self):
+        iid = "lab-victim"
+        self.labs.insert_one({
+            "instance_hash": iid, "username": "tom", "status": "running",
+            "credentials": {"tunnel_ip": "172.31.0.41"},
+            "last_error": "keep me",
+        })
+        self.instances.insert_one({
+            "instance_hash": iid, "username": "tom", "status": "running",
+            "deploy": {"credentials": {"tunnel_ip": "172.31.0.41"}},
+        })
+        self._claim("10.20.144.7", iid)
+        self.ips.insert_one({
+            "ip_addr": "172.31.0.41", "status": "reserved",
+            "allocated_to": iid,
+        })
+        return iid
+
+    def _snapshot(self, iid):
+        return (
+            self.labs.find_one({"instance_hash": iid}),
+            self.instances.find_one({"instance_hash": iid}),
+            list(self.registry.find({})),
+            list(self.ips.find({})),
+            list(self.counters.find({})),
+        )
+
+    def test_lab_refusals_are_side_effect_free(self):
+        iid = self._seed_victim()
+        cmd = self._cmd()
+        calls = [
+            ("deploy", cmd._deploy),
+            ("stop", cmd._stop),
+            ("pause", cmd._pause),
+            ("resume", cmd._resume),
+            ("remove", cmd._remove),
+            ("start", cmd._start),
+            ("info", cmd._info),
+            ("shell", cmd._shell),
+        ]
+        before = self._snapshot(iid)
+        for name, fn in calls:
+            with self.subTest(name=name):
+                with self.assertRaises(SystemExit):
+                    fn(self._args(iid, user="mallory"))
+                self.assertEqual(self._snapshot(iid), before)
+
+    def test_instance_refusals_are_side_effect_free(self):
+        iid = self._seed_victim()
+        cmd = InstanceCmd.__new__(InstanceCmd)
+        cmd.db = self.db
+        cmd.cfg = self.cfg
+        cmd.mongo_client = None
+        cmd.log = lambda *a, **k: None
+        cmd._get = lambda iid: self.instances.find_one({"instance_hash": iid})
+        cmd._release_user_quota = lambda user: None
+
+        calls = [
+            ("deploy", cmd._deploy),
+            ("stop", cmd._stop),
+            ("start", cmd._start),
+            ("remove", cmd._remove),
+        ]
+        before = self._snapshot(iid)
+        for name, fn in calls:
+            with self.subTest(name=name):
+                with self.assertRaises(SystemExit):
+                    fn(self._args(iid, user="mallory"))
+                self.assertEqual(self._snapshot(iid), before)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

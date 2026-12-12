@@ -478,30 +478,28 @@ class LabCmd(Command):
             self.log("Missing --hash", "error")
             return
 
-        # Clean up stale Docker IPs before allocating
-        self._cleanup_stale_docker_ips()
-
         lab_data = self._get_deploy_data(instance_id)
-        if not lab_data:
-            self._fail_deploy(instance_id, f"Lab not found: {instance_id}")
-            return
 
-        if not username:
-            # No acting identity: answer exactly like a lab that is not ours.
-            self._fail_deploy(instance_id, f"Lab not found: {instance_id}")
-            return
+        # Refusals must be side-effect free: no status/error writes, no IP
+        # release, and no global stale-IP cleanup for a lab we do not own.
+        if not lab_data or not username:
+            self.log(f"Lab not found: {instance_id}", "error")
+            sys.exit(1)
 
         try:
             username = validate_username(username)
-        except ValueError as e:
-            self._fail_deploy(instance_id, f"Invalid username: {e}")
-            return
+        except ValueError:
+            self.log(f"Lab not found: {instance_id}", "error")
+            sys.exit(1)
 
         # Ownership gate: only the owner or a DB-verified admin/superuser may
         # deploy. A refusal is identical to "lab not found".
         if not self._actor_may_manage(lab_data, username):
-            self._fail_deploy(instance_id, f"Lab not found: {instance_id}")
-            return
+            self.log(f"Lab not found: {instance_id}", "error")
+            sys.exit(1)
+
+        # Clean up stale Docker IPs before allocating (only for an authorised call).
+        self._cleanup_stale_docker_ips()
 
         template_name = lab_data.get("template_name") or lab_data.get("lab_type")
         if not template_name:
