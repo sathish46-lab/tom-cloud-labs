@@ -21,6 +21,9 @@
 !/entrypoint.sh
 !/init-services.sh
 !/run_tests.sh
+!/docs/
+!/docs/ROLLOUT_B1_B3.md
+docs/agents/
 
 # =========================
 # Original Ignores
