@@ -267,5 +267,87 @@ class RefusalSideEffectTest(_CmdBase):
                 self.assertEqual(self._snapshot(iid), before)
 
 
+class DockerIpSourceAndBackfillTest(_CmdBase):
+    def test_sources_count_top_level_credentials_and_missing(self):
+        from src.docker_ip_allocator import docker_ip_sources
+
+        self.labs.insert_many([
+            {"instance_hash": "lab-top", "internal_ip": "172.31.5.9",
+             "docker_ip": "10.20.145.7"},
+            {"instance_hash": "lab-cred",
+             "credentials": {"tunnel_ip": "172.31.5.10",
+                             "docker_ip": "10.20.145.8"}},
+            {"instance_hash": "lab-none",
+             "credentials": {"tunnel_ip": "172.31.5.11"}},
+            {"instance_hash": "lab-conflict", "internal_ip": "172.31.5.12",
+             "docker_ip": "10.20.145.9",
+             "credentials": {"docker_ip": "10.20.145.10"}},
+        ])
+        summary = docker_ip_sources(self.labs)
+        self.assertEqual(summary["top_level"], 2)
+        self.assertEqual(summary["credentials_only"], 1)
+        self.assertEqual(summary["missing"], 1)
+        self.assertEqual(summary["conflicting"], 1)
+        self.assertEqual(summary["credentials_only_labs"][0]["instance"], "lab-cred")
+        self.assertEqual(summary["missing_labs"][0]["instance"], "lab-none")
+
+    def test_backfill_is_dry_run_by_default(self):
+        from src.docker_ip_allocator import backfill_top_level_docker_ip
+
+        self.labs.insert_one({
+            "instance_hash": "lab-cred",
+            "credentials": {"docker_ip": "10.20.145.8"},
+        })
+        summary = backfill_top_level_docker_ip(self.labs, dry_run=True)
+        self.assertEqual(len(summary["candidates"]), 1)
+        self.assertEqual(summary["backfilled"], 0)
+        self.assertNotIn("docker_ip", self.labs.find_one({"instance_hash": "lab-cred"}))
+
+    def test_backfill_sets_missing_and_never_overwrites(self):
+        from src.docker_ip_allocator import backfill_top_level_docker_ip
+
+        self.labs.insert_many([
+            {"instance_hash": "lab-cred",
+             "credentials": {"docker_ip": "10.20.145.8"}},
+            {"instance_hash": "lab-kept", "docker_ip": "10.20.145.7",
+             "credentials": {"docker_ip": "10.20.145.8"}},
+        ])
+        summary = backfill_top_level_docker_ip(self.labs, dry_run=False)
+        self.assertEqual(summary["backfilled"], 1)
+        self.assertEqual(len(summary["conflicting"]), 1)
+        self.assertEqual(
+            self.labs.find_one({"instance_hash": "lab-cred"})["docker_ip"],
+            "10.20.145.8",
+        )
+        self.assertEqual(
+            self.labs.find_one({"instance_hash": "lab-kept"})["docker_ip"],
+            "10.20.145.7",
+        )
+
+
+class RouteRebuildMapTest(unittest.TestCase):
+    def test_fake_rows_build_real_route_pairs_and_report_missing(self):
+        sys.path.insert(0, "/opt/labs-control-panel/scripts")
+        import lab_route_map
+
+        rows = [
+            {"instance_hash": "lab-top", "internal_ip": "172.31.5.9",
+             "docker_ip": "10.20.145.7"},
+            {"instance_hash": "lab-cred",
+             "credentials": {"tunnel_ip": "172.31.5.10",
+                             "docker_ip": "10.20.145.8"}},
+            {"instance_hash": "lab-missing",
+             "credentials": {"tunnel_ip": "172.31.5.11"}},
+        ]
+        pairs, missing = lab_route_map.route_entries(rows)
+        self.assertEqual(pairs, [
+            ("172.31.5.9", "10.20.145.7"),
+            ("172.31.5.10", "10.20.145.8"),
+        ])
+        self.assertEqual(len(missing), 1)
+        self.assertEqual(missing[0]["instance"], "lab-missing")
+        self.assertEqual(missing[0]["tunnel"], "172.31.5.11")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

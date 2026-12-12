@@ -184,6 +184,91 @@ def reconcile(collection, machine_labs, running_ips=None, prefix="",
     }
 
 
+def docker_ip_sources(machine_labs):
+    """Count where each lab keeps its Docker IP (top-level vs credentials)."""
+    summary = {
+        "top_level": 0,
+        "credentials_only": 0,
+        "missing": 0,
+        "conflicting": 0,
+        "credentials_only_labs": [],
+        "missing_labs": [],
+        "conflicting_labs": [],
+    }
+    for lab in machine_labs.find({}, {
+        "instance_hash": 1, "internal_ip": 1, "docker_ip": 1,
+        "credentials.tunnel_ip": 1, "credentials.docker_ip": 1,
+    }):
+        creds = lab.get("credentials") or {}
+        tunnel = lab.get("internal_ip") or creds.get("tunnel_ip")
+        if not tunnel:
+            continue
+        top = lab.get("docker_ip")
+        top = top if isinstance(top, str) and top else ""
+        cred = creds.get("docker_ip")
+        cred = cred if isinstance(cred, str) and cred else ""
+        if top:
+            summary["top_level"] += 1
+            if cred and cred != top:
+                summary["conflicting"] += 1
+                summary["conflicting_labs"].append({
+                    "instance": lab.get("instance_hash"),
+                    "tunnel": tunnel, "top_level": top, "credentials": cred,
+                })
+        elif cred:
+            summary["credentials_only"] += 1
+            summary["credentials_only_labs"].append({
+                "instance": lab.get("instance_hash"),
+                "tunnel": tunnel, "docker_ip": cred,
+            })
+        else:
+            summary["missing"] += 1
+            summary["missing_labs"].append({
+                "instance": lab.get("instance_hash"), "tunnel": tunnel,
+            })
+    return summary
+
+
+def backfill_top_level_docker_ip(machine_labs, dry_run=True):
+    """Copy credentials.docker_ip to the top-level field when it is absent.
+
+    Never overwrites an existing top-level value and never deletes anything.
+    """
+    summary = {"candidates": [], "backfilled": 0, "conflicting": []}
+    for lab in machine_labs.find(
+        {"credentials.docker_ip": {"$type": "string"}},
+        {"instance_hash": 1, "docker_ip": 1, "credentials.docker_ip": 1},
+    ):
+        cred = (lab.get("credentials") or {}).get("docker_ip") or ""
+        if not cred:
+            continue
+        top = lab.get("docker_ip")
+        if isinstance(top, str) and top:
+            if top != cred:
+                summary["conflicting"].append({
+                    "instance": lab.get("instance_hash"),
+                    "top_level": top, "credentials": cred,
+                })
+            continue
+        summary["candidates"].append({
+            "instance": lab.get("instance_hash"), "docker_ip": cred,
+        })
+        if not dry_run:
+            result = machine_labs.update_one(
+                {
+                    "_id": lab["_id"],
+                    "$or": [
+                        {"docker_ip": {"$exists": False}},
+                        {"docker_ip": ""},
+                        {"docker_ip": None},
+                    ],
+                },
+                {"$set": {"docker_ip": cred}},
+            )
+            summary["backfilled"] += result.modified_count
+    return summary
+
+
 def claim(collection, prefix, instance_id, username, prev_ip="",
           network_text="", low=3, high=254, attempts=5):
     if not prefix:

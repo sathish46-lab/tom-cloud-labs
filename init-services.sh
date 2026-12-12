@@ -250,19 +250,8 @@ if [ -n "$BRIDGE_ID" ]; then
         # tunnel octet (tunnel and Docker pools are independent).
         DOCKER_IP_MAP=""
         if [ -f /opt/labs-control-panel/config.json ]; then
-            DOCKER_IP_MAP=$(PYTHONPATH=/opt/labs-control-panel python3 - <<'PY' 2>/dev/null || true
-from src.config import Config
-import pymongo
-cfg = Config()
-client = pymongo.MongoClient(cfg.mongo_uri, serverSelectionTimeoutMS=2000)
-for lab in client[cfg.main_db]["machine_labs"].find(
-        {"docker_ip": {"$type": "string"}},
-        {"internal_ip": 1, "credentials.tunnel_ip": 1, "docker_ip": 1}):
-    tunnel = lab.get("internal_ip") or (lab.get("credentials") or {}).get("tunnel_ip")
-    if tunnel and lab.get("docker_ip"):
-        print(f"{tunnel}\t{lab['docker_ip']}")
-PY
-)
+            DOCKER_IP_MAP=$(PYTHONPATH=/opt/labs-control-panel python3 \
+                /opt/labs-control-panel/scripts/lab_route_map.py) || DOCKER_IP_MAP=""
         fi
         if [ -z "$DOCKER_IP_MAP" ]; then
             echo "[WARN] machine_labs docker_ip map unavailable; skipping route restore."
