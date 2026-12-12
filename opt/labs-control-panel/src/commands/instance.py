@@ -265,6 +265,17 @@ class InstanceCmd(Command):
         def _inst_fail_deploy(iid, msg):
             import sys, time as _t
             lab_cmd.log(msg, "error")
+            previous = None
+            if col is not None:
+                previous = col.find_one(
+                    {"instance_hash": iid},
+                    {"deploy.credentials": 1, "credentials": 1, "status": 1},
+                )
+            creds = (previous or {}).get("deploy", {}).get("credentials") \
+                or (previous or {}).get("credentials")
+            had_success = bool(creds) or (previous or {}).get("status") in (
+                "running", "deployed", "healthy", "stopped", "paused",
+            )
             _inst_set_deploy_field(iid, "status", "error")
             if col is not None:
                 now = _t.time()
@@ -281,7 +292,7 @@ class InstanceCmd(Command):
                     "status": "error",
                     "updated_at": now
                 }})
-            if self.db is not None:
+            if self.db is not None and not had_success:
                 release_docker_ip(self.db["docker_ip_registry"], iid)
             sys.exit(1)
         lab_cmd._fail_deploy = _inst_fail_deploy

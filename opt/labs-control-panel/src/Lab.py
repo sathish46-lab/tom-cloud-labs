@@ -84,6 +84,26 @@ class Lab(BaseOrchestrator):
         message = redact_secrets(message)
         self.log(message, "error", "init")
         now = time.time()
+        previous = None
+        if self.is_instance and self.instances_col:
+            previous = self.instances_col.find_one(
+                {"$or": [
+                    {"deploy.instance_hash": instance_id},
+                    {"instance_hash": instance_id},
+                ]},
+                {"deploy.credentials": 1, "credentials": 1, "status": 1},
+            )
+            creds = (previous or {}).get("deploy", {}).get("credentials") \
+                or (previous or {}).get("credentials")
+        else:
+            previous = self.db.machine_labs.find_one(
+                {"instance_hash": instance_id},
+                {"credentials": 1, "status": 1},
+            ) if self.db is not None else None
+            creds = (previous or {}).get("credentials")
+        had_success = bool(creds) or (previous or {}).get("status") in (
+            "running", "deployed", "healthy", "stopped", "paused", "need_redeploy",
+        )
         if self.is_instance and self.instances_col:
             error_doc = {
                 "deploy.status": "error",
@@ -106,7 +126,7 @@ class Lab(BaseOrchestrator):
                 {"instance_hash": instance_id},
                 {"$set": {"status": "error", "last_error": message, "error_at": now}}
             )
-        if self.db is not None:
+        if self.db is not None and not had_success:
             release_docker_ip(self.db["docker_ip_registry"], instance_id)
         sys.exit(1)
 

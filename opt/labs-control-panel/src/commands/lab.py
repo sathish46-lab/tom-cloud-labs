@@ -229,6 +229,18 @@ class LabCmd(Command):
     def _fail_deploy(self, instance_id, msg):
         msg = redact_secrets(msg)
         self.log(msg, "error")
+        # A failed FIRST deploy returns the IP to the pool. A failed redeploy
+        # keeps the claim so retrying/starting reuses the same address.
+        previous = None
+        if self.db is not None:
+            previous = self.db.machine_labs.find_one(
+                {"instance_hash": instance_id},
+                {"credentials": 1, "status": 1},
+            )
+        creds = (previous or {}).get("credentials")
+        had_success = bool(creds) or (previous or {}).get("status") in (
+            "running", "deployed", "healthy", "stopped", "paused", "need_redeploy",
+        )
         self._set_deploy_field(instance_id, "status", "error")
         if self.db is not None:
             now = time.time()
@@ -251,7 +263,8 @@ class LabCmd(Command):
                         )
             except Exception:
                 pass
-            self._release_docker_ip(instance_id)
+            if not had_success:
+                self._release_docker_ip(instance_id)
         sys.exit(1)
 
     def _release_docker_ip(self, instance_id):
@@ -1731,7 +1744,6 @@ done
             self.log("Stopping Docker container...")
             self.run(f"docker stop {instance_id} && docker rm -f {instance_id}")
             self._set_deploy_field(instance_id, "status", "stopped")
-            self._release_docker_ip(instance_id)
 
             self.log("Container and process-space cleared.", "success")
         else:
