@@ -4,6 +4,7 @@
 # $6=TunnelIP, $7=ServerPublicKey
 # $8=UserEmail, $9=N8nDomain, $10=VPSDockerIP
 # $13=SecretsFile (CODE_PASS, LAB_PRIV_KEY, SU_PASS, VNC_PASS)
+# $14=TunnelCIDR (e.g. 172.31.0.0/16)
 
 USER_NAME=$1
 PUB_KEYS=$2
@@ -12,7 +13,10 @@ TUNNEL_IP=$6
 SERVER_PUBKEY=$7
 USER_EMAIL=$8
 VPS_DOCKER_IP=${10}
-SECRETS_FILE=$13
+SECRETS_FILE=${13}
+TUNNEL_CIDR=${14:-172.31.0.0/16}
+cleanup_secrets() { [ -n "$SECRETS_FILE" ] && rm -f "$SECRETS_FILE"; }
+trap cleanup_secrets EXIT
 
 [ -r "$SECRETS_FILE" ] && . "$SECRETS_FILE"
 CODE_PASS="${CODE_PASS:-}"
@@ -82,9 +86,8 @@ Table = off
 
 [Peer]
 PublicKey = $SERVER_PUBKEY
-Endpoint = ${VPS_DOCKER_IP:-172.30.0.1}:51820
-TUNNEL_PREFIX=$(echo "${VPS_DOCKER_IP:-172.30.0.1}" | awk -F. '{print $1"."$2"."$3"."}')
-AllowedIPs = ${TUNNEL_PREFIX}0/16
+Endpoint = ${VPS_DOCKER_IP:-10.20.144.2}:51820
+AllowedIPs = ${TUNNEL_CIDR}
 PersistentKeepalive = 25
 EOF
     # Bring up interface; 2>/dev/null prevents 'already up' spam
