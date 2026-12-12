@@ -44,6 +44,35 @@ sufficient fix by itself: it is network-wide (it would also block legitimate
 inter-service traffic), it only affects newly created endpoints, and it does
 not express ownership. It can be a defence-in-depth layer, not the policy.
 
+
+
+## Interim live-state caveats (read-only, pre-rollout)
+
+Live facts confirmed on the running `Dev_lab`/`devlab_frontend`:
+
+- Labs can reach each other's Docker IP today, and reach the orchestrator at
+  `10.20.144.2` (`Dev_lab`) directly: both are endpoints of the same
+  `devlab_frontend` bridge (`10.20.144.0/20`) with `enable_icc` effectively
+  `true` and no `br→br` isolation rule.
+- The labsctl container (the orchestrator engine) runs inside `Dev_lab` on
+  `127.0.0.1:27017` with `NET_ADMIN`/`NET_RAW` capabilities, so an escape
+  from a lab through shared bridge adjacency reaches engine bookkeeping
+  directly.
+
+These are not design requirements; they are observations used to scope the
+rollout blast radius. Until the isolation chain is deployed, the defensive
+mitigations are:
+
+1. **`enable_icc=false` on `devlab_frontend`** (defence-in-depth only — it is
+   network-wide, applies to new endpoints, and does not express ownership; use
+   it alongside per-owner policy, not instead of it).
+2. **Per-owner Docker networks** so labs from different owners never share a
+   bridge at L2.
+3. **`net.ipv4.ping_group_range = 0 0`** sysctl so unprivileged tunnel
+   clients lose `NET_RAW` for ICMP, shrinking the raw-socket attack surface
+   on shared interfaces.
+
+
 ## Goals
 
 1. A VPN client may reach only its own lab(s) and the platform endpoints it
