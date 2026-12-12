@@ -221,6 +221,14 @@ class TunnelCidrConfigTest(unittest.TestCase):
         self.cfg._data = {"tunnel_cidr": "172.31.4.9/22"}
         self.assertEqual(self.cfg.tunnel_cidr, "172.31.4.0/22")
 
+    def test_live_style_values_canonicalise_to_slash16(self):
+        self.cfg._data = {
+            "tunnel_ip": "172.31.0.",
+            "docker_ip": "10.20.144.",
+            "orchestrator_container": "Dev_lab",
+        }
+        self.assertEqual(self.cfg.tunnel_cidr, "172.31.0.0/16")
+
     def test_config_example_derives_canonical_cidr(self):
         path = "/opt/labs-control-panel/config.example.json"
         with open(path) as f:
