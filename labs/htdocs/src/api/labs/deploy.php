@@ -82,17 +82,6 @@ try {
         $ssh_key_selection = count($cleaned) > 0 ? array_keys($cleaned) : null;
     }
     
-    // Compute docker_ip from internal_ip (last octet)
-    // Uses labs_bridge network subnet 172.30.0.0/16
-    $computeDockerIp = function($ip) {
-        if (!$ip) return null;
-        $parts = explode('.', $ip);
-        $lastOctet = (int)$parts[3];
-        // Avoid gateway IP (.1) — use .2 instead for first lab
-        if ($lastOctet <= 1) $lastOctet = 2;
-        return '172.30.0.' . $lastOctet;
-    };
-
     if (!$existing || empty($existing['internal_ip'])) {
         // First deploy — reserve IP
         $selectedIp = $_POST['internal_ip'] ?? null;
@@ -101,8 +90,6 @@ try {
         } else {
             $internalIp = $ipManager->reserve($email, $user->getUserId());
         }
-        $dockerIp = $computeDockerIp($internalIp);
-        
         $updateResult = $col->updateOne(
             ['instance_hash' => $instanceHash, 'username' => $user->getUsername()],
             ['$set' => [
@@ -112,7 +99,6 @@ try {
                 'instance_hash' => $instanceHash,
                 'lab_type'      => $labName,
                 'internal_ip'   => $internalIp, 
-                'docker_ip'     => $dockerIp,
                 'tunnel_ip'     => $internalIp,
                 'domains'       => $user_domains,
                 'code_domain'   => $code_domain,
@@ -157,8 +143,6 @@ try {
                 $internalIp = $existing['internal_ip'];
             }
         }
-        $dockerIp = $computeDockerIp($internalIp);
-
         $col->updateOne(
             ['instance_hash' => $instanceHash, 'username' => $user->getUsername()],
             ['$set' => [
@@ -170,7 +154,6 @@ try {
                 'ssh_key_selection' => $ssh_key_selection,
                 'storage_path' => storage_base_path() . "/" . md5($user->getEmail()),
                 'internal_ip'  => $internalIp,
-                'docker_ip'    => $dockerIp,
                 'tunnel_ip'    => $internalIp,
                 'status'       => 'deploying',
                 'deploy_run_id' => $runId

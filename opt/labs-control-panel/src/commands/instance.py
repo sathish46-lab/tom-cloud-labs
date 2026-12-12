@@ -389,7 +389,7 @@ class InstanceCmd(Command):
             if not isinstance(creds, dict):
                 creds = {}
             tunnel_ip = creds.get("tunnel_ip")
-            docker_ip = creds.get("docker_ip")
+            docker_ip = creds.get("docker_ip") or data.get("docker_ip")
             lab_pub_key = creds.get("wg_pubkey")
 
             if tunnel_ip and lab_pub_key:

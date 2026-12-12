@@ -333,6 +333,30 @@ class MigrationApplyRecheckTest(unittest.TestCase):
         self.assertEqual(doc["credentials"]["docker_ip"], "10.20.144.3")
 
 
+class HostRouteUsesStoredDockerIpTest(unittest.TestCase):
+    def test_route_uses_docker_ip_not_tunnel_octet(self):
+        from src.BaseOrchestrator import BaseOrchestrator
+
+        orch = object.__new__(BaseOrchestrator)
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append(command)
+            return 0, ""
+
+        orch.run = run
+        orch.log = lambda *a, **k: None
+        orch.config = {"tunnel_ip": "172.31.0."}
+
+        orch.configure_routing("172.31.5.9", "10.20.145.7", "br-test")
+
+        routes = [c for c in calls if c.startswith("ip route add")]
+        self.assertEqual(
+            routes,
+            ["ip route add 172.31.5.9/32 via 10.20.145.7 dev br-test 2>/dev/null || true"],
+        )
+
+
 class DockerRegistryLifecycleTest(unittest.TestCase):
     """Seed/release/reconcile plus every removal path that must release."""
 

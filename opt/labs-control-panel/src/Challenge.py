@@ -5,7 +5,10 @@ import secrets
 import string
 import sys
 from src.BaseOrchestrator import BaseOrchestrator
-from src.docker_ip_allocator import release as release_docker_ip
+from src.docker_ip_allocator import (
+    claim as claim_docker_ip,
+    release as release_docker_ip,
+)
 
 class Challenge(BaseOrchestrator):
     """
@@ -178,15 +181,25 @@ class Challenge(BaseOrchestrator):
             # Generate a unique flag for this user's challenge instance
             flag = f"CTF{{{secrets.token_hex(16)}}}"
 
+            docker_ip = claim_docker_ip(
+                self.db["docker_ip_registry"],
+                self.config.get('docker_ip'),
+                instance_id, username,
+            )
+            if not docker_ip:
+                self.log("FATAL: Docker IP pool exhausted for challenge.", "error", "init")
+                return
+
             challenge_data = {
                 "instance_hash": instance_id,
                 "username": username,
                 "challenge_id": challenge_id,
                 "internal_ip": challenge_ip,
+                "docker_ip": docker_ip,
                 "status": "deploying",
                 "flag": flag,
                 "credentials": {
-                    "docker_ip": f"{self.config.get('docker_ip')}{challenge_ip.split('.')[3]}",
+                    "docker_ip": docker_ip,
                     "tunnel_ip": challenge_ip,
                     "access_url": f"http://{challenge_ip}"
                 },
@@ -199,21 +212,25 @@ class Challenge(BaseOrchestrator):
             self.log("Reusing existing challenge assignment.", "info", "init")
             challenge_ip = challenge_data['internal_ip']
 
-        # 3. Calculate Docker and Tunnel IPs
-        ip_parts = challenge_ip.split('.')
-        last_octet = ip_parts[3]
-
-        docker_prefix = self.config.get('docker_ip')
-        if not docker_prefix:
-            self.log("FATAL: 'docker_ip' not set in config.", "error", "init")
-            return
-        tunnel_prefix = self.config.get('tunnel_ip')
-        if not tunnel_prefix:
-            self.log("FATAL: 'tunnel_ip' not set in config.", "error", "init")
-            return
-
-        docker_ip = f"{docker_prefix}{last_octet}"
-        tunnel_ip = challenge_ip  # Already a tunnel IP (172.30.x.x)
+        # 3. Use the stored Docker IP (independent of the tunnel octet)
+        docker_ip = challenge_data.get("docker_ip") or (
+            challenge_data.get("credentials") or {}
+        ).get("docker_ip")
+        if not docker_ip:
+            docker_ip = claim_docker_ip(
+                self.db["docker_ip_registry"],
+                self.config.get('docker_ip'),
+                instance_id, username,
+            )
+            if not docker_ip:
+                self.log("FATAL: Docker IP pool exhausted for challenge.", "error", "init")
+                return
+            self.db.challenge_instances.update_one(
+                {"_id": challenge_data["_id"]},
+                {"$set": {"docker_ip": docker_ip,
+                          "credentials.docker_ip": docker_ip}},
+            )
+        tunnel_ip = challenge_ip
 
         self.log(f"Docker IP (eth0): {docker_ip}", "info", "network")
         self.log(f"Tunnel IP (wg0):  {tunnel_ip}", "info", "network")
@@ -226,9 +243,11 @@ class Challenge(BaseOrchestrator):
         code, vps_docker_ip = self.run(
             f"docker inspect {orchestrator} --format '{{{{.NetworkSettings.Networks.{docker_network}.IPAddress}}}}' 2>/dev/null", capture=True
         )
-        if not vps_docker_ip:
-            vps_docker_ip = f"{docker_prefix}2"
-            self.log(f"WARNING: Using fallback VPS IP: {vps_docker_ip}", "warn", "network")
+        if not vps_docker_ip or vps_docker_ip == "<no value>":
+            self.log("FATAL: cannot resolve the orchestrator's Docker IP; "
+                     "refusing to guess it from the docker_ip prefix.",
+                     "error", "init")
+            return
 
         # 5. Cleanup existing container
         self.log("Checking for conflicting containers...", "info", "cleanup")
@@ -245,7 +264,6 @@ class Challenge(BaseOrchestrator):
         cpu = res.get('cpus', '0.1')
         hostname = challenge_spec.get('network', {}).get('hostname', 'ctf-challenge')
 
-        vps_docker_ip = f"{self.config.get('tunnel_ip')}1"
         run_cmd = (
             f"docker run --detach --name {container_name} "
             f"--memory='{mem}' --cpus='{cpu}' "

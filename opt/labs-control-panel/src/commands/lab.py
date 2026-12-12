@@ -306,7 +306,6 @@ class LabCmd(Command):
 
     def _detect_vps_docker_ip(self, docker_network):
         orchestrator = self.cfg.orchestrator_container
-        fallback = f"{self.cfg.docker_ip}2"
         candidates = []
         if orchestrator:
             candidates.append(orchestrator)
@@ -331,12 +330,12 @@ class LabCmd(Command):
                 return ip.strip()
 
         self.log(
-            f"WARNING: config key 'orchestrator_container' = '{orchestrator}' "
-            f"not found and own identity '{own}' unresolved; using fallback "
-            f"{fallback}",
-            "warn"
+            f"FATAL: config key 'orchestrator_container' = '{orchestrator}' "
+            f"not found and own identity '{own}' unresolved; refusing to guess "
+            f"a Docker IP from the configured prefix.",
+            "error"
         )
-        return fallback
+        return None
 
     # ── Storage Quota ─────────────────────────────────────────
 
@@ -753,6 +752,13 @@ class LabCmd(Command):
 
         # Detect VPS Docker IP for WireGuard endpoint
         vps_docker_ip = self._detect_vps_docker_ip(docker_network)
+        if not vps_docker_ip:
+            self._fail_deploy(
+                instance_id,
+                "vpn_setup_failed: cannot resolve the orchestrator's Docker IP; "
+                "refusing to guess it from the docker_ip prefix",
+            )
+            return
         self.log(f"VPS Docker IP (WireGuard endpoint): {vps_docker_ip}")
         tunnel_cidr = self.cfg.tunnel_cidr
 
@@ -1914,7 +1920,7 @@ done
             if not isinstance(creds, dict):
                 creds = {}
             tunnel_ip = creds.get("tunnel_ip")
-            docker_ip = creds.get("docker_ip")
+            docker_ip = creds.get("docker_ip") or lab_data.get("docker_ip")
             lab_pub_key = creds.get("wg_pubkey")
             template_name = lab_data.get("template_name") or lab_data.get("lab_type")
 

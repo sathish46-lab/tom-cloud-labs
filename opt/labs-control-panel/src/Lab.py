@@ -404,8 +404,12 @@ class Lab(BaseOrchestrator):
             f"docker inspect {orchestrator} --format '{{{{.NetworkSettings.Networks.{docker_network}.IPAddress}}}}' 2>/dev/null", capture=True
         )
         if not vps_docker_ip or vps_docker_ip == "<no value>":
-            vps_docker_ip = f"{docker_prefix}2"
-            self.log(f"WARNING: Could not detect VPS container IP, using fallback: {vps_docker_ip}", "warn", "network")
+            self._fail_deploy(
+                instance_id,
+                "vpn_setup_failed: cannot resolve the orchestrator's Docker IP; "
+                "refusing to guess it from the docker_ip prefix",
+            )
+            return
         
         self.log(f"Assigned Docker IP (eth0): {docker_ip}", "info", "network")
         self.log(f"Assigned Tunnel IP (wg0): {tunnel_ip}", "info", "network")
@@ -480,7 +484,10 @@ class Lab(BaseOrchestrator):
 
         # Phase 5: CONTAINER
         self.log(f"Provisioning {lab_spec.get('lab_name', template_name)}: {mem} RAM, {cpu} CPU", "info", "container")
-        tunnel_prefix = self.config.get('tunnel_ip', '172.30.0.')
+        tunnel_prefix = self.config.get('tunnel_ip')
+        if not tunnel_prefix:
+            self._fail_deploy(instance_id, "FATAL: 'tunnel_ip' not set in config.")
+            return
         tunnel_gw = f"{tunnel_prefix}1"
         vpn_domain = os.environ.get('VPN_DOMAIN', 'vpn.tomweb.in')
         
@@ -828,7 +835,7 @@ class Lab(BaseOrchestrator):
             if lab_data:
                 credentials = lab_data.get('credentials', {})
                 tunnel_ip = credentials.get('tunnel_ip')
-                docker_ip = credentials.get('docker_ip')
+                docker_ip = credentials.get('docker_ip') or lab_data.get('docker_ip')
                 lab_pub_key = credentials.get('wg_pubkey')
                 template_name = lab_data.get('lab_type')
                 

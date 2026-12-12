@@ -246,23 +246,38 @@ if [ -n "$BRIDGE_ID" ]; then
     # For each WireGuard peer, re-create the host route to its Docker container
     # Peer AllowedIPs maps to Docker IP
     if wg show wg0 allowed-ips 2>/dev/null | grep -q '/32'; then
+        # Read the stored docker_ip from machine_labs; never derive it from the
+        # tunnel octet (tunnel and Docker pools are independent).
+        DOCKER_IP_MAP=""
+        if [ -f /opt/labs-control-panel/config.json ]; then
+            DOCKER_IP_MAP=$(PYTHONPATH=/opt/labs-control-panel python3 - <<'PY' 2>/dev/null || true
+from src.config import Config
+import pymongo
+cfg = Config()
+client = pymongo.MongoClient(cfg.mongo_uri, serverSelectionTimeoutMS=2000)
+for lab in client[cfg.main_db]["machine_labs"].find(
+        {"docker_ip": {"$type": "string"}},
+        {"internal_ip": 1, "credentials.tunnel_ip": 1, "docker_ip": 1}):
+    tunnel = lab.get("internal_ip") or (lab.get("credentials") or {}).get("tunnel_ip")
+    if tunnel and lab.get("docker_ip"):
+        print(f"{tunnel}\t{lab['docker_ip']}")
+PY
+)
+        fi
+        if [ -z "$DOCKER_IP_MAP" ]; then
+            echo "[WARN] machine_labs docker_ip map unavailable; skipping route restore."
+        fi
         wg show wg0 allowed-ips | while read -r _pubkey allowed_ip_cidr; do
             # Extract just the IP (strip /32)
             tunnel_ip=$(echo "$allowed_ip_cidr" | sed 's|/32||')
             if [ -n "$tunnel_ip" ] && [ "$tunnel_ip" != "${TUNNEL_PREFIX}1" ]; then
-                # Derive Docker IP: last octet of tunnel IP -> {DOCKER_IP_PREFIX}{last_octet}
-                DOCKER_IP_PREFIX=$(jq -r '.docker_ip // empty' /opt/labs-control-panel/config.json 2>/dev/null)
-                if [ -z "$DOCKER_IP_PREFIX" ] || [ "$DOCKER_IP_PREFIX" = "null" ]; then
-                    DOCKER_IP_PREFIX=$(jq -r '.docker_ip // empty' /var/www/env.json 2>/dev/null)
+                docker_ip=$(printf '%s\n' "$DOCKER_IP_MAP" | awk -F'\t' -v t="$tunnel_ip" '$1 == t {print $2; exit}')
+                if [ -z "$docker_ip" ]; then
+                    echo "[WARN] No stored docker_ip for $tunnel_ip; skipping route."
+                    continue
                 fi
-                if [ -z "$DOCKER_IP_PREFIX" ] || [ "$DOCKER_IP_PREFIX" = "null" ]; then
-                    DOCKER_IP_PREFIX="172.19.0."
-                fi
-                last_octet=$(echo "$tunnel_ip" | awk -F. '{print $4}')
-                docker_ip="${DOCKER_IP_PREFIX}${last_octet}"
-                
                 # Check if the container with this Docker IP exists and is running
-                if docker network inspect "$DOCKER_NETWORK" --format '{{range .Containers}}{{.IPv4Address}} {{end}}' 2>/dev/null | grep -q "$docker_ip"; then
+                if docker network inspect "$DOCKER_NETWORK" --format '{{range .Containers}}{{.IPv4Address}} {{end}}' 2>/dev/null | grep -q "${docker_ip}/"; then
                     ip route del "$tunnel_ip/32" 2>/dev/null || true
                     ip route add "$tunnel_ip/32" via "$docker_ip" dev "$BRIDGE_IF" 2>/dev/null || true
                     echo "[INFO] Route restored: $tunnel_ip -> $docker_ip via $BRIDGE_IF"
