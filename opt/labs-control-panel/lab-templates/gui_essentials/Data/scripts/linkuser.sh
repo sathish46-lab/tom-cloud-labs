@@ -2,9 +2,9 @@
 # linkuser.sh — User setup for GUI Essentials: password, SSH, WireGuard, storage, bash config
 # $1=Username, $2=PublicKeys, $3=DockerIP
 # $6=TunnelIP, $7=ServerPublicKey
-# $8=UserEmail, $9=N8nDomain, $10=VPSDockerIP
-# $13=SecretsFile (CODE_PASS, LAB_PRIV_KEY, SU_PASS, VNC_PASS)
-# $14=TunnelCIDR (e.g. 172.31.0.0/16)
+# $8=UserEmail, $9=N8nDomain, ${10}=VPSDockerIP
+# ${13}=SecretsFile (CODE_PASS, LAB_PRIV_KEY, SU_PASS, VNC_PASS)
+# ${14}=TunnelCIDR (e.g. 172.31.0.0/16)
 
 set -e
 trap 'echo "[!] linkuser.sh failed at line $LINENO: $BASH_COMMAND"' ERR

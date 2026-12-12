@@ -2,9 +2,9 @@
 # linkuser.sh - n8n Version
 # $1=Username, $2=PublicKeys, $3=DockerIP
 # $6=TunnelIP, $7=ServerPublicKey, $8=UserEmail
-# $9=WebhookDomain, $10=VPSDockerIP
-# $13=SecretsFile (CODE_PASS, LAB_PRIV_KEY, SU_PASS, VNC_PASS)
-# $14=TunnelCIDR (e.g. 172.31.0.0/16)
+# $9=WebhookDomain, ${10}=VPSDockerIP
+# ${13}=SecretsFile (CODE_PASS, LAB_PRIV_KEY, SU_PASS, VNC_PASS)
+# ${14}=TunnelCIDR (e.g. 172.31.0.0/16)
 
 USER_NAME=$1
 PUB_KEYS=$2

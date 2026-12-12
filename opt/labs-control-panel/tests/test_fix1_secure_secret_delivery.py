@@ -139,7 +139,7 @@ class RealLinkuserTemplatesTest(unittest.TestCase):
     def tearDownClass(cls):
         _docker("rm", "-f", cls.name)
 
-    def _run_template(self, template):
+    def _run_template(self, template, vps_ip=VPS_IP):
         content = (
             f"CODE_PASS=CodePass123\n"
             f"LAB_PRIV_KEY={PRIV_KEY}\n"
@@ -151,7 +151,7 @@ class RealLinkuserTemplatesTest(unittest.TestCase):
         run = _docker(
             "exec", self.name, "bash", "-c",
             f"timeout 30 bash /tmp/{template}.sh {username} '' 10.20.144.9 '' '' "
-            f"{TUNNEL_IP} SERVERPUB test@example.com '' {VPS_IP} '' '' "
+            f"{TUNNEL_IP} SERVERPUB test@example.com '' {vps_ip} '' '' "
             f"{secret_delivery.SECRETS_PATH} {TUNNEL_CIDR}",
         )
         # Non-zero/timeout is expected (wg-quick/sudo/apache absent).
@@ -160,14 +160,17 @@ class RealLinkuserTemplatesTest(unittest.TestCase):
         conf = _docker("exec", self.name, "cat", "/etc/wireguard/wg0.conf")
         self.assertEqual(conf.returncode, 0, f"{template}: no wg0.conf\n{run.stderr}")
         self.assertIn(f"AllowedIPs = {TUNNEL_CIDR}", conf.stdout)
-        self.assertIn(f"Endpoint = {VPS_IP}:51820", conf.stdout)
+        self.assertIn(f"Endpoint = {vps_ip}:51820", conf.stdout)
         self.assertIn(f"Address = {TUNNEL_IP}/32", conf.stdout)
         self.assertNotIn("TUNNEL_PREFIX", conf.stdout)
+        # Positional 10 must be the 10th arg, not <arg1> + "0".
+        self.assertNotIn(f"Endpoint = {username}0:", conf.stdout)
 
         present = _docker("exec", self.name, "test", "-e", secret_delivery.SECRETS_PATH)
         self.assertNotEqual(present.returncode, 0, f"{template}: secrets file survived")
 
         _docker("exec", self.name, "rm", "-f", "/etc/wireguard/wg0.conf")
+        return conf.stdout
 
     def test_essentials(self):
         self._run_template("essentials")
@@ -183,6 +186,12 @@ class RealLinkuserTemplatesTest(unittest.TestCase):
 
     def test_n8n(self):
         self._run_template("n8n")
+
+    def test_vps_docker_ip_is_tenth_argument(self):
+        distinctive = "10.99.99.99"
+        for template in TEMPLATES:
+            conf = self._run_template(template, vps_ip=distinctive)
+            self.assertIn(f"Endpoint = {distinctive}:51820", conf, template)
 
 
 class TunnelCidrConfigTest(unittest.TestCase):
