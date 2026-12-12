@@ -349,5 +349,64 @@ class RouteRebuildMapTest(unittest.TestCase):
         self.assertEqual(missing[0]["tunnel"], "172.31.5.11")
 
 
+class OrphanHostRouteTest(unittest.TestCase):
+    def _mod(self):
+        sys.path.insert(0, "/opt/labs-control-panel/scripts")
+        import reconcile_docker_ips
+        return reconcile_docker_ips
+
+    def test_parses_only_tunnel_via_routes(self):
+        mod = self._mod()
+        text = (
+            "default via 172.17.0.1 dev eth0\n"
+            "172.31.0.41 via 10.20.144.28 dev br-test\n"
+            "172.31.0.42 dev wg0 scope link\n"
+        )
+        self.assertEqual(
+            mod.parse_ip_routes(text),
+            [("172.31.0.41", "10.20.144.28")],
+        )
+
+    def test_lists_orphan_and_identifies_owner(self):
+        mod = self._mod()
+        labs = [
+            {"instance_hash": "lab-a", "internal_ip": "172.31.0.41",
+             "docker_ip": "10.20.144.7"},
+            {"instance_hash": "lab-b", "internal_ip": "172.31.0.42",
+             "docker_ip": "10.20.144.28"},
+        ]
+        routes = mod.parse_ip_routes(
+            "172.31.0.41 via 10.20.144.28 dev br-test\n"
+            "172.31.0.41 via 10.20.144.7 dev br-test\n"
+            "172.31.0.99 via 10.20.144.28 dev br-test\n"
+            "172.31.0.98 via 10.20.144.29 dev br-test\n"
+            "172.30.0.99 via 10.20.144.7 dev br-test\n"
+        )
+        registry = [
+            {"ip": "10.20.144.29", "status": "claimed",
+             "instance_hash": "ghost-lab"},
+        ]
+        orphans = mod.find_orphan_routes(
+            routes, labs=labs, registry=registry,
+            running_ips={"10.20.144.7"}, tunnel_prefix="172.31.",
+        )
+        self.assertEqual(len(orphans), 3)
+        mismatch = next(item for item in orphans if item["tunnel"] == "172.31.0.41")
+        self.assertEqual(mismatch["owner_collection"], "machine_labs")
+        self.assertEqual(mismatch["owner_instance"], "lab-a")
+        self.assertEqual(mismatch["expected_docker_ip"], "10.20.144.7")
+        self.assertIn("via mismatch", mismatch["reasons"])
+        self.assertIn("via not running", mismatch["reasons"])
+
+        missing = next(item for item in orphans if item["tunnel"] == "172.31.0.99")
+        self.assertEqual(missing["owner_collection"], "machine_labs(docker_ip)")
+        self.assertEqual(missing["owner_instance"], "lab-b")
+        self.assertIn("no owning lab", missing["reasons"])
+
+        ghost = next(item for item in orphans if item["tunnel"] == "172.31.0.98")
+        self.assertEqual(ghost["owner_collection"], "docker_ip_registry")
+        self.assertEqual(ghost["owner_instance"], "ghost-lab")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

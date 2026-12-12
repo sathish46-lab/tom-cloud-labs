@@ -11,6 +11,7 @@ written. Running containers are read with ``docker network inspect``.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -52,6 +53,95 @@ def _running_ips(network):
     return sorted(set(ips))
 
 
+_ROUTE_RE = re.compile(
+    r"^\s*(\d+\.\d+\.\d+\.\d+)\s+via\s+(\d+\.\d+\.\d+\.\d+)\b"
+)
+
+
+def _host_routes():
+    """Read host routes (read-only)."""
+    try:
+        out = subprocess.run(
+            ["ip", "route", "show"], capture_output=True, text=True, timeout=10,
+        )
+        return out.stdout
+    except Exception:
+        return ""
+
+
+def parse_ip_routes(text):
+    routes = []
+    for line in (text or "").splitlines():
+        match = _ROUTE_RE.match(line)
+        if match:
+            routes.append((match.group(1), match.group(2)))
+    return routes
+
+
+def find_orphan_routes(routes, labs=(), instances=(), challenges=(),
+                       registry=(), running_ips=None, tunnel_prefix=""):
+    """Return host routes whose tunnel/docker owner is stale or missing."""
+    running = set(running_ips or [])
+    tunnel_owner = {}
+    docker_owner = {}
+
+    def add(collection, row, tunnel, docker_ip):
+        if tunnel:
+            tunnel_owner[tunnel] = (collection, row.get("instance_hash"), docker_ip)
+        if docker_ip:
+            docker_owner[docker_ip] = (collection, row.get("instance_hash"))
+
+    for lab in labs:
+        creds = lab.get("credentials") or {}
+        add("machine_labs", lab,
+            lab.get("internal_ip") or creds.get("tunnel_ip"),
+            lab.get("docker_ip") or creds.get("docker_ip"))
+    for row in instances:
+        deploy = row.get("deploy") or {}
+        creds = deploy.get("credentials") or row.get("credentials") or {}
+        add("instances", row,
+            row.get("internal_ip") or creds.get("tunnel_ip"),
+            row.get("docker_ip") or creds.get("docker_ip"))
+    for row in challenges:
+        creds = row.get("credentials") or {}
+        add("challenge_instances", row,
+            row.get("internal_ip") or creds.get("tunnel_ip"),
+            row.get("docker_ip") or creds.get("docker_ip"))
+    for row in registry:
+        ip = row.get("ip")
+        if row.get("status") == "claimed" and ip and ip not in docker_owner:
+            docker_owner[ip] = ("docker_ip_registry", row.get("instance_hash"))
+
+    orphans = []
+    for tunnel, via in routes:
+        if tunnel_prefix and not tunnel.startswith(tunnel_prefix):
+            continue
+        owner = tunnel_owner.get(tunnel)
+        via_owner = docker_owner.get(via)
+        expected = owner[2] if owner else None
+        reasons = []
+        if not owner:
+            reasons.append("no owning lab")
+        elif expected != via:
+            reasons.append("via mismatch")
+        if running and via not in running:
+            reasons.append("via not running")
+        if not reasons:
+            continue
+        orphans.append({
+            "tunnel": tunnel,
+            "via": via,
+            "owner_collection": owner[0] if owner else
+            (via_owner[0] if via_owner and via_owner[0] == "docker_ip_registry"
+             else (f"{via_owner[0]}(docker_ip)" if via_owner else "")),
+            "owner_instance": owner[1] if owner else
+            (via_owner[1] if via_owner else ""),
+            "expected_docker_ip": expected,
+            "reasons": reasons,
+        })
+    return orphans
+
+
 def _print_report(report):
     print("labs missing a registry claim: "
           f"{len(report['labs_missing_claim'])}")
@@ -75,6 +165,12 @@ def _print_report(report):
     print(f"running but unclaimed: {len(report['running_unclaimed'])}")
     for ip in report["running_unclaimed"]:
         print(f"  {ip}")
+    print(f"orphan host routes: {len(report.get('orphan_host_routes', []))}")
+    for item in report.get("orphan_host_routes", []):
+        print(f"  {item['tunnel']} via {item['via']} "
+              f"owner={item['owner_collection']}/{item['owner_instance']} "
+              f"expected={item['expected_docker_ip']} "
+              f"reasons={','.join(item['reasons'])}")
 
 
 def _print_docker_ip_sources(sources):
@@ -136,9 +232,20 @@ def main():
                   f"held by {conflict['holder']}, duplicate {conflict['instance']}")
         return 0
 
+    running = _running_ips(cfg.docker_network)
     report = docker_ip_allocator.reconcile(
-        registry, db["machine_labs"], running_ips=_running_ips(cfg.docker_network),
-        prefix=cfg.docker_ip,
+        registry, db["machine_labs"], running_ips=running, prefix=cfg.docker_ip,
+    )
+    instances = client["tom_labs_instances_db"]["instances"]
+    tunnel_prefix = ".".join(cfg.tunnel_cidr.split(".")[:2]) + "."
+    report["orphan_host_routes"] = find_orphan_routes(
+        parse_ip_routes(_host_routes()),
+        labs=db["machine_labs"].find({}),
+        instances=instances.find({}),
+        challenges=db["challenge_instances"].find({}),
+        registry=registry.find({"status": "claimed"}),
+        running_ips=running,
+        tunnel_prefix=tunnel_prefix,
     )
     _print_report(report)
     print("read-only; pass --apply to seed claims from machine_labs")
