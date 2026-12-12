@@ -169,7 +169,12 @@ def _plan_docker_repairs(db, duplicates, prefix):
             if nxt > 254:
                 repairs.append({"id": oid, "to": None})
                 continue
-            repairs.append({"id": oid, "to": f"{prefix}{nxt}"})
+            repairs.append({
+                "id": oid,
+                "to": f"{prefix}{nxt}",
+                "keep_id": dup.get("keep_id"),
+                "ip": dup.get("ip"),
+            })
             used.add(nxt)
             nxt += 1
     return repairs
@@ -239,7 +244,8 @@ def apply_repair(db, planned, docker_network_in_use=None):
             skipped.append(("docker_ip", rep["id"], f"target {rep['to']} in use on Docker network"))
             continue
         doc = db["machine_labs"].find_one(
-            {"_id": rep["id"]}, {"instance_hash": 1, "username": 1}
+            {"_id": rep["id"]},
+            {"instance_hash": 1, "username": 1, "docker_ip": 1},
         ) or {}
         db["machine_labs"].update_one(
             {"_id": rep["id"]},
@@ -261,6 +267,28 @@ def apply_repair(db, planned, docker_network_in_use=None):
                 }},
                 upsert=True,
             )
+        keep_id = rep.get("keep_id")
+        old_ip = rep.get("ip")
+        if keep_id and old_ip and old_ip != rep["to"] and doc.get("docker_ip") == old_ip:
+            keep = db["machine_labs"].find_one(
+                {"_id": keep_id}, {"instance_hash": 1, "username": 1}
+            )
+            try:
+                old_octet = int(str(old_ip).rsplit(".", 1)[1])
+            except (ValueError, IndexError):
+                old_octet = None
+            if keep and old_octet is not None:
+                db["docker_ip_registry"].update_one(
+                    {"octet": old_octet},
+                    {"$set": {
+                        "ip": old_ip,
+                        "status": "claimed",
+                        "instance_hash": keep.get("instance_hash", ""),
+                        "user": keep.get("username", ""),
+                        "claimed_at": time.time(),
+                    }},
+                    upsert=True,
+                )
         repaired += 1
     return repaired, skipped
 

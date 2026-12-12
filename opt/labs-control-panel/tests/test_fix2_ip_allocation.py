@@ -316,6 +316,34 @@ class MigrationApplyRecheckTest(unittest.TestCase):
         doc = self.db["machine_labs"].find_one({"_id": lab.inserted_id})
         self.assertEqual(doc["docker_ip"], "10.20.144.15")
 
+    def test_docker_repair_moves_old_claim_to_keeper(self):
+        keeper = self.db["machine_labs"].insert_one({
+            "docker_ip": "10.20.144.15",
+            "instance_hash": "lab-keep", "username": "tom", "status": "running",
+        })
+        duplicate = self.db["machine_labs"].insert_one({
+            "docker_ip": "10.20.144.15",
+            "credentials": {"docker_ip": "10.20.144.15"},
+            "instance_hash": "lab-dup", "username": "tom", "status": "running",
+        })
+        self.db["docker_ip_registry"].insert_one({
+            "octet": 15, "ip": "10.20.144.15", "status": "claimed",
+            "instance_hash": "lab-dup", "user": "tom",
+        })
+        repaired, skipped = ip_registry_migration.apply_repair(
+            self.db, {"docker_repairs": [{
+                "id": duplicate.inserted_id, "to": "10.20.144.3",
+                "keep_id": keeper.inserted_id, "ip": "10.20.144.15",
+            }]},
+            docker_network_in_use=lambda ip: False,
+        )
+        self.assertEqual(repaired, 1)
+        self.assertEqual(skipped, [])
+        old = self.db["docker_ip_registry"].find_one({"octet": 15})
+        self.assertEqual(old["instance_hash"], "lab-keep")
+        new = self.db["docker_ip_registry"].find_one({"octet": 3})
+        self.assertEqual(new["instance_hash"], "lab-dup")
+
     def test_docker_repair_applies_when_network_target_free(self):
         lab = self.db["machine_labs"].insert_one({
             "docker_ip": "10.20.144.15",
