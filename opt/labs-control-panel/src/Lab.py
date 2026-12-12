@@ -11,7 +11,8 @@ from src.BaseOrchestrator import BaseOrchestrator
 from src.config import Config
 from src.container_policy import validate_docker_run
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
-from src.base import build_down_traefik_config
+from src.base import build_down_traefik_config, redact_secrets
+from src import secret_delivery
 from src.tiers import resolve_tier, is_admin_or_superuser
 from src.lab_owner import actor_may_manage
 
@@ -78,6 +79,7 @@ class Lab(BaseOrchestrator):
 
     def _fail_deploy(self, instance_id, message):
         """Set deploy status to error — called on any failure during deploy()."""
+        message = redact_secrets(message)
         self.log(message, "error", "init")
         now = time.time()
         if self.is_instance and self.instances_col:
@@ -438,6 +440,20 @@ class Lab(BaseOrchestrator):
             self.log("WARNING: Could not get server WireGuard public key", "warn", "network")
             server_pub_key = "" # It will fail in linkuser without this, let's keep going but it will likely fail.
 
+        # Fail loudly instead of silently skipping the tunnel.
+        if (bool(lab_spec.get("scripts", {}).get("linkuser"))
+                and self.config.get('wireguard_mode', 'docker') != 'disabled'
+                and (not lab_priv_key or not server_pub_key)):
+            self._fail_deploy(
+                instance_id,
+                "vpn_setup_failed: WireGuard parameters missing "
+                f"(private_key={'set' if lab_priv_key else 'empty'}, "
+                f"server_pubkey={'set' if server_pub_key else 'empty'}); "
+                "tunnel not established"
+            )
+            return
+        tunnel_cidr = self.cfg.tunnel_cidr
+
         # Phase 5: CONTAINER
         self.log(f"Provisioning {lab_spec.get('lab_name', template_name)}: {mem} RAM, {cpu} CPU", "info", "container")
         tunnel_prefix = self.config.get('tunnel_ip', '172.30.0.')
@@ -580,7 +596,6 @@ class Lab(BaseOrchestrator):
         
         # Pass n8n Domain (9th argument) for Webhook URL
         n8n_domain_arg = selected_n8n_domain if selected_n8n_domain else ""
-        escaped_auth_content = auth_content.replace('"', '\\"')
 
         # Refresh scripts shipped by the template Data dir into the running
         # container before linkuser runs: the image's copy may be stale and
@@ -591,17 +606,39 @@ class Lab(BaseOrchestrator):
             self.run(f"docker cp {host_scripts_dir}/. {instance_id}:/var/labsdata/scripts/")
             self.run(f"docker exec {instance_id} find /var/labsdata/scripts -name '*.sh' -exec chmod +x {{}} +")
 
-        link_cmd = (
-            f'docker exec {instance_id} {link_script} '
-            f'{shlex.quote(username)} {shlex.quote(escaped_auth_content)} '
-            f'{shlex.quote(docker_ip)} {shlex.quote(dynamic_pass)} '
-            f'{shlex.quote(lab_priv_key)} {shlex.quote(tunnel_ip)} '
-            f'{shlex.quote(server_pub_key)} {shlex.quote(user_email)} '
-            f'{shlex.quote(n8n_domain_arg)} {shlex.quote(vps_docker_ip)} '
-            f'{shlex.quote(su_pass)}'
+        # Stream secrets into the container's tmpfs over stdin; the private key
+        # never appears in argv or a shell string.
+        secrets_content = (
+            f"CODE_PASS={dynamic_pass}\n"
+            f"LAB_PRIV_KEY={lab_priv_key}\n"
+            f"SU_PASS={su_pass}\n"
+            f"VNC_PASS=\n"
         )
-        
-        code, _ = self.run(link_cmd, capture=False)
+        code = 1
+        try:
+            staged = secret_delivery.write_container_secrets(instance_id, secrets_content)
+            if staged.returncode != 0:
+                self._fail_deploy(
+                    instance_id,
+                    "vpn_setup_failed: could not stage secrets in container "
+                    f"({(staged.stderr or staged.stdout or '').strip()})"
+                )
+                return
+            link_argv = secret_delivery.linkuser_argv(
+                instance_id, link_script,
+                username=username, pub_keys=auth_content, docker_ip=docker_ip,
+                tunnel_ip=tunnel_ip, server_pub_key=server_pub_key,
+                user_email=user_email, vps_docker_ip=vps_docker_ip,
+                tunnel_cidr=tunnel_cidr, n8n_domain=n8n_domain_arg,
+            )
+            proc = secret_delivery.run_linkuser(link_argv)
+            code = proc.returncode
+            if proc.stdout:
+                print(redact_secrets(proc.stdout), end="", flush=True)
+            if proc.stderr:
+                print(redact_secrets(proc.stderr), end="", flush=True)
+        finally:
+            secret_delivery.remove_container_secrets(instance_id)
         if code != 0:
             self._fail_deploy(instance_id, "linkuser.sh failed. Check output above for details.")
             return

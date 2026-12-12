@@ -125,11 +125,13 @@ def _redact_uri(text):
 _SECRET_RE = re.compile(
     r'(?i)(password|passwd|pass\b|secret|token|priv_key|private_key|secret_key|access_key|vnc_pass|su_pass|code_pass)\s*[:=]\s*\S+'
 )
+_WG_KEY_RE = re.compile(r'(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])')
 
 
 def _redact_secret(text):
     """Redact passwords, keys, tokens from text before logging or streaming."""
-    return _SECRET_RE.sub(lambda m: m.group(1) + '=<redacted>', str(text))
+    redacted = _SECRET_RE.sub(lambda m: m.group(1) + '=<redacted>', str(text))
+    return _WG_KEY_RE.sub('<redacted-wg-key>', redacted)
 
 
 def _mongo_uri():

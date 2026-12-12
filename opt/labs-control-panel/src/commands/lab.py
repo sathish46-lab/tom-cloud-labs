@@ -3,6 +3,7 @@ import re
 import sys
 import json
 import time
+import socket
 import secrets
 import string
 import base64
@@ -10,6 +11,8 @@ import shlex
 import subprocess
 import tempfile
 from src.router import Command
+from src.base import redact_secrets
+from src import secret_delivery
 from src.config import validate_username, validate_name
 from src.laburls import code_domain as resolve_code_domain, gui_domain as resolve_gui_domain, url as build_url
 from src.container_policy import validate_docker_run
@@ -216,6 +219,7 @@ class LabCmd(Command):
         return docker.run_command(docker_run, mapping)
 
     def _fail_deploy(self, instance_id, msg):
+        msg = redact_secrets(msg)
         self.log(msg, "error")
         self._set_deploy_field(instance_id, "status", "error")
         if self.db is not None:
@@ -283,21 +287,36 @@ class LabCmd(Command):
 
     def _detect_vps_docker_ip(self, docker_network):
         orchestrator = self.cfg.orchestrator_container
-        if not orchestrator:
-            fallback = f"{self.cfg.docker_ip}2"
-            self.log(f"No orchestrator container configured, using fallback: {fallback}", "warn")
-            return fallback
-
-        code, ip = self.run(
-            f"docker inspect {orchestrator} "
-            f"--format '{{{{.NetworkSettings.Networks.{docker_network}.IPAddress}}}}' 2>/dev/null",
-            capture=True
-        )
-        if ip and ip != "<no value>" and ip.strip():
-            return ip.strip()
-
         fallback = f"{self.cfg.docker_ip}2"
-        self.log(f"Could not detect VPS container IP, using fallback: {fallback}", "warn")
+        candidates = []
+        if orchestrator:
+            candidates.append(orchestrator)
+        own = os.environ.get("HOSTNAME") or socket.gethostname()
+        if own and own not in candidates:
+            candidates.append(own)
+
+        for name in candidates:
+            code, ip = self.run(
+                f"docker inspect {shlex.quote(name)} "
+                f"--format '{{{{.NetworkSettings.Networks.{docker_network}.IPAddress}}}}' 2>/dev/null",
+                capture=True
+            )
+            if ip and ip != "<no value>" and ip.strip():
+                if name != orchestrator:
+                    self.log(
+                        f"WARNING: config key 'orchestrator_container' = "
+                        f"'{orchestrator}' not found; using this container's own "
+                        f"identity '{name}'",
+                        "warn"
+                    )
+                return ip.strip()
+
+        self.log(
+            f"WARNING: config key 'orchestrator_container' = '{orchestrator}' "
+            f"not found and own identity '{own}' unresolved; using fallback "
+            f"{fallback}",
+            "warn"
+        )
         return fallback
 
     # ── Storage Quota ─────────────────────────────────────────
@@ -695,9 +714,25 @@ class LabCmd(Command):
         if not server_pub_key:
             self.log("WARNING: Could not get server WireGuard public key", "warn")
 
+        # Fail loudly: a lab without both keys gets no tunnel. Never report a
+        # successful deploy for a lab that silently skipped WireGuard.
+        vpn_required = bool(lab_spec.get("scripts", {}).get("linkuser"))
+        if (vpn_required
+                and self.cfg.get("wireguard_mode", "docker") != "disabled"
+                and (not lab_priv_key or not server_pub_key)):
+            self._fail_deploy(
+                instance_id,
+                "vpn_setup_failed: WireGuard parameters missing "
+                f"(private_key={'set' if lab_priv_key else 'empty'}, "
+                f"server_pubkey={'set' if server_pub_key else 'empty'}); "
+                "tunnel not established"
+            )
+            return
+
         # Detect VPS Docker IP for WireGuard endpoint
         vps_docker_ip = self._detect_vps_docker_ip(docker_network)
         self.log(f"VPS Docker IP (WireGuard endpoint): {vps_docker_ip}")
+        tunnel_cidr = self.cfg.tunnel_cidr
 
         # Phase: CONTAINER
         self.log(f"Provisioning {template_name}: {mem} RAM, {cpu} CPU")
@@ -1093,30 +1128,43 @@ service apache2 reload 2>/dev/null || true
         staged = lab_data.get("staged_preferences", {})
         vnc_pass = staged.get("vnc_pass") or lab_data.get("credentials", {}).get("vnc_pass") or dynamic_pass
 
-        secrets_fd, secrets_path = tempfile.mkstemp(prefix="labs_secrets_")
+        # Stage secrets inside the container's tmpfs over stdin. Only the
+        # in-container path is ever placed on a command line; the private key
+        # never appears in argv, shell history, or `ps`.
+        secrets_content = (
+            f"CODE_PASS={dynamic_pass}\n"
+            f"LAB_PRIV_KEY={lab_priv_key}\n"
+            f"SU_PASS={su_pass}\n"
+            f"VNC_PASS={vnc_pass}\n"
+        )
+        code, out = 1, ""
         try:
-            with os.fdopen(secrets_fd, 'w') as sf:
-                sf.write(f"CODE_PASS={dynamic_pass}\n")
-                sf.write(f"LAB_PRIV_KEY={lab_priv_key}\n")
-                sf.write(f"SU_PASS={su_pass}\n")
-                sf.write(f"VNC_PASS={vnc_pass}\n")
-            os.chmod(secrets_path, 0o600)
+            staged = secret_delivery.write_container_secrets(instance_id, secrets_content)
+            if staged.returncode != 0:
+                self._fail_deploy(
+                    instance_id,
+                    "vpn_setup_failed: could not stage secrets in container "
+                    f"({(staged.stderr or staged.stdout or '').strip()})"
+                )
+                return
 
             # SSH public keys are delivered via a 0600 temp file below (never
             # through argv or shell=True). Pass empty so linkuser.sh only
             # creates .ssh; we install authorized_keys atomically afterward.
-            link_cmd = (
-                f'docker exec {instance_id} {link_script} '
-                f'"{username}" "" "{docker_ip}" "" '
-                f'"" "{tunnel_ip}" "{server_pub_key}" '
-                f'"{user_email}" "" "{vps_docker_ip}" "" "" "{secrets_path}"'
+            link_argv = secret_delivery.linkuser_argv(
+                instance_id, link_script,
+                username=username, pub_keys="", docker_ip=docker_ip,
+                tunnel_ip=tunnel_ip, server_pub_key=server_pub_key,
+                user_email=user_email, vps_docker_ip=vps_docker_ip,
+                tunnel_cidr=tunnel_cidr,
             )
-            code, out = self.run(link_cmd)
+            proc = secret_delivery.run_linkuser(link_argv)
+            code = proc.returncode
+            out = (proc.stdout or "") + (proc.stderr or "")
+            if out:
+                print(redact_secrets(out), end="" if out.endswith("\n") else "\n", flush=True)
         finally:
-            try:
-                os.unlink(secrets_path)
-            except OSError:
-                pass
+            secret_delivery.remove_container_secrets(instance_id)
         if code != 0:
             self._fail_deploy(instance_id, "linkuser.sh failed. Check output above for details.")
             return

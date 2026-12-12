@@ -117,6 +117,19 @@ class Config:
         return self.get('tunnel_ip', '172.31.0.')
 
     @property
+    def tunnel_cidr(self):
+        """Full tunnel CIDR. Prefers an explicit `tunnel_cidr`; otherwise
+        derives /16 from the first two octets of the legacy `tunnel_ip`."""
+        explicit = self.get('tunnel_cidr')
+        if explicit:
+            return str(explicit)
+        prefix = str(self.get('tunnel_ip', '172.31.0.')).strip('.')
+        octets = prefix.split('.')
+        if len(octets) >= 2 and all(o.isdigit() for o in octets[:2]):
+            return f"{octets[0]}.{octets[1]}.0.0/16"
+        return '172.31.0.0/16'
+
+    @property
     def docker_network(self):
         return self.get('docker_network_name', 'dev_lab_frontend')
 

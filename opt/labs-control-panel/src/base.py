@@ -7,6 +7,20 @@ from src.config import Config
 SAFE_NAME_RE = re.compile(r'^[a-zA-Z0-9._-]+$')
 SAFE_IP_RE = re.compile(r'^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$')
 
+# Redaction shared by command logging and failure messages. The last pattern
+# catches any bare 44-char base64 WireGuard key (public or private) and any
+# value following a LAB_PRIV_KEY=/private_key= style assignment.
+_SECRET_RE = re.compile(
+    r'(?i)(password|passwd|pass\b|secret|token|priv_key|private_key|secret_key|access_key|vnc_pass|su_pass|code_pass)\s*[:=]\s*\S+'
+)
+_WG_KEY_RE = re.compile(r'(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])')
+
+
+def redact_secrets(text):
+    """Strip credentials and WireGuard keys from text before it is logged."""
+    redacted = _SECRET_RE.sub(lambda m: m.group(1) + '=<redacted>', str(text))
+    return _WG_KEY_RE.sub('<redacted-wg-key>', redacted)
+
 
 def build_down_traefik_config(instance_id, lab_data, tls_enabled=True):
     """Down-state Traefik config: route every lab hostname to the branded
@@ -96,6 +110,7 @@ class Base:
     # ── Logging ─────────────────────────────────────────────────
 
     def log(self, msg, level="info"):
+        msg = redact_secrets(msg)
         prefixes = {"info": "[*]", "success": "[✓]", "error": "[!]", "warn": "[!]"}
         prefix = prefixes.get(level, "[*]")
         if msg.startswith("[") and msg[1:2] in "*✓!":
