@@ -17,6 +17,7 @@ Run inside Dev_lab:
 """
 
 import base64
+import json
 import os
 import subprocess
 import sys
@@ -209,6 +210,33 @@ class TunnelCidrConfigTest(unittest.TestCase):
     def test_explicit_override(self):
         self.cfg._data = {"tunnel_cidr": "172.31.4.0/22"}
         self.assertEqual(self.cfg.tunnel_cidr, "172.31.4.0/22")
+
+    def test_noncanonical_override_is_canonicalised(self):
+        self.cfg._data = {"tunnel_cidr": "172.31.4.9/22"}
+        self.assertEqual(self.cfg.tunnel_cidr, "172.31.4.0/22")
+
+    def test_config_example_derives_canonical_cidr(self):
+        path = "/opt/labs-control-panel/config.example.json"
+        with open(path) as f:
+            self.cfg._data = json.load(f)
+        self.assertEqual(self.cfg.tunnel_cidr, "172.30.0.0/16")
+
+
+class NoVpnTemplateTest(unittest.TestCase):
+    def _spec(self, name):
+        path = f"/opt/labs-control-panel/lab-templates/{name}/config.json"
+        with open(path) as f:
+            return json.load(f)
+
+    def test_challenge_templates_do_not_require_vpn(self):
+        from src.commands.lab import vpn_required
+        for name in ("sql_injection", "flask_server_side_injection"):
+            self.assertFalse(vpn_required(self._spec(name)), name)
+
+    def test_vpn_templates_require_vpn(self):
+        from src.commands.lab import vpn_required
+        for name in ("essentials", "docker_lab", "gui_essentials", "minio", "n8n"):
+            self.assertTrue(vpn_required(self._spec(name)), name)
 
 
 if __name__ == "__main__":

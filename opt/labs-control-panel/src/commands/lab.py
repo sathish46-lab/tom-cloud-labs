@@ -20,6 +20,12 @@ from src.tiers import resolve_tier, is_admin_or_superuser
 from src.lab_owner import actor_may_manage, lookup_user_role
 from bson import ObjectId
 
+
+def vpn_required(lab_spec):
+    """A lab needs a WireGuard tunnel only when its template ships linkuser.sh."""
+    scripts = (lab_spec or {}).get("scripts") or {}
+    return bool(scripts.get("linkuser"))
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 
@@ -716,8 +722,8 @@ class LabCmd(Command):
 
         # Fail loudly: a lab without both keys gets no tunnel. Never report a
         # successful deploy for a lab that silently skipped WireGuard.
-        vpn_required = bool(lab_spec.get("scripts", {}).get("linkuser"))
-        if (vpn_required
+        vpn_needed = vpn_required(lab_spec)
+        if (vpn_needed
                 and self.cfg.get("wireguard_mode", "docker") != "disabled"
                 and (not lab_priv_key or not server_pub_key)):
             self._fail_deploy(

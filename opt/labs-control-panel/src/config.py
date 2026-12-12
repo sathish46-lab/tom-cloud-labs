@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import ipaddress
 
 
 # ── Security Validation ───────────────────────────────────────────
@@ -118,15 +119,21 @@ class Config:
 
     @property
     def tunnel_cidr(self):
-        """Full tunnel CIDR. Prefers an explicit `tunnel_cidr`; otherwise
-        derives /16 from the first two octets of the legacy `tunnel_ip`."""
+        """Full tunnel CIDR, canonicalised with ipaddress (strict=False).
+
+        Prefers an explicit `tunnel_cidr`; otherwise derives /16 from the
+        first two octets of the legacy `tunnel_ip` prefix."""
         explicit = self.get('tunnel_cidr')
         if explicit:
-            return str(explicit)
+            try:
+                return str(ipaddress.ip_network(str(explicit).strip(), strict=False))
+            except ValueError:
+                pass
         prefix = str(self.get('tunnel_ip', '172.31.0.')).strip('.')
         octets = prefix.split('.')
         if len(octets) >= 2 and all(o.isdigit() for o in octets[:2]):
-            return f"{octets[0]}.{octets[1]}.0.0/16"
+            derived = f"{octets[0]}.{octets[1]}.0.0/16"
+            return str(ipaddress.ip_network(derived, strict=False))
         return '172.31.0.0/16'
 
     @property
