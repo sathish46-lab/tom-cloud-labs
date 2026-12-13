@@ -62,7 +62,7 @@ if [ -n "$PUB_KEYS" ]; then
     chmod 700 "$USER_SSH_DIR"
     chmod 600 "$USER_SSH_DIR/authorized_keys"
     chown -R "$USER_NAME":"$USER_NAME" "$USER_SSH_DIR" 2>&1 || true
-    chmod 755 "/home/$USER_NAME" 2>&1 || true
+    chmod 755 "/home/$USER_NAME"
     
     # Disable StrictModes for shared volume mounts and restart SSH
     sed -i 's/^#\?StrictModes .*/StrictModes no/' /etc/ssh/sshd_config
