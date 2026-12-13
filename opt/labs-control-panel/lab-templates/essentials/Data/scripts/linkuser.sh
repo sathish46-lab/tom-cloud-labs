@@ -119,6 +119,7 @@ chmod 600 "$USER_HOME/.ssh/authorized_keys"
 # drop recursive traversal silently late in the walk), then recursive best-effort.
 chown "$USER_NAME":"$USER_NAME" "$USER_HOME" 2>/dev/null || true
 chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME" 2>/dev/null || true
+chmod 755 "$USER_HOME"
 
 # ── 2.A SSH host identity (single source of truth) ──
 # entry.sh generates the host keys once into /var/labsstorage/.ssh_host
