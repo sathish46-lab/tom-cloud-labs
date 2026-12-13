@@ -62,6 +62,7 @@ printf "%b" "$PUB_KEYS" > "$USER_HOME/.ssh/authorized_keys"
 chmod 700 "$USER_HOME/.ssh"
 chmod 600 "$USER_HOME/.ssh/authorized_keys"
 chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME" 2>&1 || true
+chmod 755 "$USER_HOME"
 
 # Disable StrictModes for shared volume mounts and restart SSH
 sed -i 's/^#\?StrictModes .*/StrictModes no/' /etc/ssh/sshd_config
