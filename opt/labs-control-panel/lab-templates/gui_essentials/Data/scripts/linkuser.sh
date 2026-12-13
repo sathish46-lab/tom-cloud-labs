@@ -91,6 +91,7 @@ printf "%b" "$PUB_KEYS" > "$USER_HOME/.ssh/authorized_keys"
 chmod 700 "$USER_HOME/.ssh"
 chmod 600 "$USER_HOME/.ssh/authorized_keys"
 chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME" 2>&1 || true
+chmod 755 "$USER_HOME"
 
 echo "[*] Regenerating SSH host keys..."
 rm -f /etc/ssh/ssh_host_* 2>/dev/null || true
