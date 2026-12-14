@@ -219,7 +219,7 @@ function troubleshootDomainSSL(domainName) {
 <div class="container-fluid px-4">
     <div class="row g-4 mb-4">
         <?php foreach (Session::get('user_domains') as $d): ?>
-        <?php include __DIR__ . '/../partials/_domain_card.php'; ?>
+        <?php include __DIR__ . '/domains/partials/_domain_card.php'; ?>
         <?php endforeach; ?>
     </div>
 </div>

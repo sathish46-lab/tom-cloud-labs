@@ -45,7 +45,7 @@
                 <?php 
                     // Add usage status badge
                     if (!isset($dm)) {
-                        require_once __DIR__ . '/../../lib/core/DomainManager.class.php';
+                        require_once __DIR__ . '/../../../../lib/core/DomainManager.class.php';
                         $dm = new DomainManager();
                     }
                     $usageInfo = $dm->getDomainUsage(Session::getUser()->getUserId(), $d['domain']);

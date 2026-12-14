@@ -9,7 +9,7 @@ $activeTab = $activeTab ?? 'setup';
 $mcpToolCount = 0;
 $mcpCallCount = 0;
 if (Session::getAuthStatus() === Constants::STATUS_LOGGEDIN) {
-    require_once __DIR__ . '/../../lib/core/MCPOAuth.class.php';
+    require_once __DIR__ . '/../../../../lib/core/MCPOAuth.class.php';
     $user = Session::getUser();
     $db = MCPOAuth::getDb();
 

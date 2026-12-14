@@ -418,7 +418,7 @@ if ($initialSource === 'github-advisories') {
                 $_GET['source'] = $initialSource;
                 $_GET['date_filter'] = $initialDateFilter;
             }
-            include __DIR__ . '/../partials/_news_list.php';
+            include __DIR__ . '/news/partials/_news_list.php';
             ?>
         </div>
 

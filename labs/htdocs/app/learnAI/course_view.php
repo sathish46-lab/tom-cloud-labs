@@ -65,9 +65,9 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
     }
     
     if ($chapter_id) {
-        include __DIR__ . '/../../src/template/partials/learnAI/chapter_content.php';
+        include __DIR__ . '/../../src/template/pages/learnAI/partials/chapter_content.php';
     } else {
-        include __DIR__ . '/../../src/template/partials/learnAI/course_overview.php';
+        include __DIR__ . '/../../src/template/pages/learnAI/partials/course_overview.php';
     }
     
     exit;

@@ -188,7 +188,7 @@ if ($result && $result->getInsertedCount() > 0) {
     $cover = Session::cdn3('labassets/avatar/' . $avatarFile);
 
     ob_start();
-    include __DIR__ . '/../../template/partials/_instance_card.php';
+    include __DIR__ . '/../../template/pages/instances/partials/_instance_card.php';
     $html = ob_get_clean();
 
     if (ob_get_length()) ob_clean();

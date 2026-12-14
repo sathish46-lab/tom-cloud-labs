@@ -177,7 +177,7 @@ $fmtDate = static function ($ts) {
                     </thead>
                     <tbody id="ipcReservedBody" data-total="<?= (int)$reservedTotal ?>" data-loaded="<?= count($initialRows) ?>">
                         <?php $rows = $initialRows; if ($rows): ?>
-                        <?php include __DIR__ . '/../../partials/_ip_control_rows.php'; ?>
+                        <?php include __DIR__ . '/partials/_ip_control_rows.php'; ?>
                         <?php else: ?>
                         <tr><td colspan="8" class="text-center text-body-secondary py-4">No reserved IPs — the whole pool is free.</td></tr>
                         <?php endif; ?>

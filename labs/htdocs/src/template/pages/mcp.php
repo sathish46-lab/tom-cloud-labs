@@ -10,7 +10,7 @@ $authUrl    = Session::get('mcp_authUrl', '');
 $pkce       = Session::get('mcp_pkce', null);
 $activeTab  = 'setup';
 ?>
-<?php include __DIR__ . '/../partials/_mcp_header.php'; ?>
+<?php include __DIR__ . '/mcp/partials/_mcp_header.php'; ?>
 
 <div class="mcp-page" data-mcp-ready="1">
     <div class="container-fluid px-4 mt-0 mcp-shell">

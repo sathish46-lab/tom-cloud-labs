@@ -20,4 +20,4 @@ $_GET['skip']       = (int)($_GET['skip'] ?? 0);
 $_GET['group_by_date'] = !empty($_GET['group_by_date']) ? '1' : '0';
 
 // Include the shared partial which renders HTML directly
-include __DIR__ . '/../../src/template/partials/_news_list.php';
+include __DIR__ . '/../../src/template/pages/news/partials/_news_list.php';

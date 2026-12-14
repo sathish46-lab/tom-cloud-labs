@@ -84,4 +84,4 @@ foreach ($lessonsRaw as $l) {
 }
 
 // Render using the shared grid partial
-include __DIR__ . '/../../template/partials/learnAI/lessons_grid.php';
+include __DIR__ . '/../../template/pages/learnAI/partials/lessons_grid.php';

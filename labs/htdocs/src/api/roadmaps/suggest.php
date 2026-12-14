@@ -53,4 +53,4 @@ $filter = ['$and' => [$filter, ['$or' => [['user_id' => $userId], ['visibility' 
 $roadmaps = $db->ai_roadmaps->find($filter, ['limit' => 10, 'sort' => ['created_at' => -1]])->toArray();
 
 // Render using partial
-include __DIR__ . '/../../template/partials/roadmaps/suggestions.php';
+include __DIR__ . '/../../template/pages/roadmaps/partials/suggestions.php';

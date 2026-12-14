@@ -51,7 +51,7 @@ if (Session::getAuthStatus() === Constants::STATUS_LOGGEDIN) {
     $mcpHasMore = count($mcpActivityItems) < $totalActivity;
 }
 ?>
-<?php include __DIR__ . '/../partials/_mcp_header.php'; ?>
+<?php include __DIR__ . '/mcp/partials/_mcp_header.php'; ?>
 
 <div class="mcp-page mcp-page--activity" data-mcp-ready="1">
     <div class="container-fluid px-4 mt-0 mcp-shell">

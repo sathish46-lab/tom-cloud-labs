@@ -89,7 +89,7 @@ function templates_fork_source($dbInstances, $forkedFrom) {
         $forkSource = templates_fork_source($dbInstances, $instance['forked_from'] ?? null);
         $updatedLabel = templates_relative_time($instance['updated_at'] ?? null);
     ?>
-    <?php include __DIR__ . '/../../template/partials/_instance_card.php'; ?>
+    <?php include __DIR__ . '/../../template/pages/instances/partials/_instance_card.php'; ?>
     <?php endforeach; ?>
 </div>
 <?php endif; ?>

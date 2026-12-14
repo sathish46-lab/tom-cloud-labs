@@ -88,7 +88,7 @@ if (isset($response['result']) && $response['result'] !== false) {
     if ($insertedDevice) {
         $device = $insertedDevice;
     }
-    include __DIR__ . '/../../template/partials/_device_card.php';
+    include __DIR__ . '/../../template/pages/devices/partials/_device_card.php';
     $html = ob_get_clean();
 
     echo $html;

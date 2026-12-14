@@ -48,7 +48,7 @@ try {
         if (isset($d['_id']) && is_object($d['_id'])) {
             $d['_id'] = (string)$d['_id'];
         }
-        include __DIR__ . '/../../template/partials/_domain_card.php';
+        include __DIR__ . '/../../template/pages/domains/partials/_domain_card.php';
         $html = ob_get_clean();
     } else {
         $html = '';

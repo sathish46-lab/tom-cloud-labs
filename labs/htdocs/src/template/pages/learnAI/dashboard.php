@@ -287,7 +287,7 @@ try {
                     <div class="row gy-4 row-cols-1 row-cols-md-2 row-cols-lg-3 mb-5" id="masonry-area" data-masonry='{"percentPosition": true}'>
                         <?php 
                         $lessons = array_slice($lessons, 0, 8);
-                        include __DIR__ . '/../../partials/learnAI/lessons_grid.php'; 
+                        include __DIR__ . '/partials/lessons_grid.php'; 
                         ?>
                     </div>
                 </div>

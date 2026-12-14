@@ -170,5 +170,5 @@ if ($page > 1 && empty($lessons)) {
     exit; // Return empty response for subsequent pages if no more lessons
 }
 
-include __DIR__ . '/../../template/partials/learnAI/lessons_grid.php';
+include __DIR__ . '/../../template/pages/learnAI/partials/lessons_grid.php';
 exit;

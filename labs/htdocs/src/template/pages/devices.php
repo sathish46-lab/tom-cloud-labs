@@ -42,7 +42,7 @@ $defaultIp = !empty($resources) ? end($resources)['ip_addr'] : "";
 <div class="container-fluid px-4">
     <div class="row g-4" id="devices-container">
     <?php foreach ($devices as $device): ?>
-    <?php include __DIR__ . '/../partials/_device_card.php'; ?>
+    <?php include __DIR__ . '/devices/partials/_device_card.php'; ?>
     <?php endforeach; ?>
     </div>
 </div>

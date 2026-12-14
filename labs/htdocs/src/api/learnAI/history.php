@@ -49,4 +49,4 @@ if (!empty($lessonId)) {
     } catch (Exception $e) {}
 }
 
-include __DIR__ . '/../../template/partials/learnAI/chat_history.php';
+include __DIR__ . '/../../template/pages/learnAI/partials/chat_history.php';

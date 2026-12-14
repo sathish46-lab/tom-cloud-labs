@@ -11,7 +11,7 @@
  *   ?source=, ?category=, ?severity=, ?q=, ?skip=, ?limit=, ?date_filter=
  */
 
-require_once __DIR__ . '/../../lib/labs/NewsFetcher.class.php';
+require_once __DIR__ . '/../../../../lib/labs/NewsFetcher.class.php';
 
 $source = $_GET['source'] ?? null;
 $category = $_GET['category'] ?? null;

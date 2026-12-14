@@ -170,7 +170,7 @@ $dbSizesArr = is_string($dbSizesRaw) ? json_decode($dbSizesRaw, true) : $dbSizes
 </script>
 
 <div class="learn-app-wrapper split-panel-view d-flex flex-column overflow-hidden bg-transparent">
-    <?php include __DIR__ . '/../../partials/learnAI/top_bar.php'; ?>
+    <?php include __DIR__ . '/partials/top_bar.php'; ?>
 
     <div class="split-panel-body d-flex flex-row overflow-hidden flex-grow-1 position-relative p-2 gap-0" style="min-height: 0;">
         <?php
@@ -382,11 +382,11 @@ $dbSizesArr = is_string($dbSizesRaw) ? json_decode($dbSizesRaw, true) : $dbSizes
             <div class="card h-100 border-secondary border-opacity-10 rounded-4 shadow-sm blur d-flex flex-column overflow-hidden">
                 <?php
                 if ($chapter_id) {
-                    include __DIR__ . '/../../partials/learnAI/chapter_content.php';
+                    include __DIR__ . '/partials/chapter_content.php';
                 } elseif (isset($_GET['view']) && $_GET['view'] === 'map') {
-                    include __DIR__ . '/../../partials/learnAI/course_map.php';
+                    include __DIR__ . '/partials/course_map.php';
                 } else {
-                    include __DIR__ . '/../../partials/learnAI/course_overview.php';
+                    include __DIR__ . '/partials/course_overview.php';
                 }
                 ?>
             </div>
