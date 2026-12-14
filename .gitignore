@@ -12,7 +12,6 @@
 !/.gitleaksignore
 !/.gitleaks.toml
 !/README.md
-!/opencode.json
 !/.gitlab-ci.yml
 !/session.json
 !/Dockerfile
@@ -31,6 +30,7 @@ docs/agents/
 *.log
 *.tmp
 *.cache
+opencode.json
 .env
 .env.*
 !/.env.sample
