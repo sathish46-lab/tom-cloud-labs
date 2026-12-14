@@ -84,14 +84,14 @@ echo "[✓] Sudo configured"
 rm -rf /home/kasm-user /home/kasm-default-profile 2>/dev/null || true
 echo "[✓] Cleaned up KasmVNC default directories"
 
-# ── 2. SSH Keys ───────────────────────────────────────────────
+# ── 2. SSH Keys (shared block: .ssh 700, authorized_keys 600, home owned + 755) ──
 USER_HOME="/home/$USER_NAME"
-mkdir -p "$USER_HOME/.ssh"
-printf "%b" "$PUB_KEYS" > "$USER_HOME/.ssh/authorized_keys"
-chmod 700 "$USER_HOME/.ssh"
-chmod 600 "$USER_HOME/.ssh/authorized_keys"
-chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME" 2>&1 || true
-chmod 755 "$USER_HOME"
+COMMON_SSH_HOME="$(dirname "$0")/common-ssh-home.sh"
+if [ ! -f "$COMMON_SSH_HOME" ]; then
+    echo "[!] Missing shared script: $COMMON_SSH_HOME" >&2
+    exit 1
+fi
+. "$COMMON_SSH_HOME"
 
 echo "[*] Regenerating SSH host keys..."
 rm -f /etc/ssh/ssh_host_* 2>/dev/null || true

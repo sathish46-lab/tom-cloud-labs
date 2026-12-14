@@ -1143,8 +1143,13 @@ service apache2 reload 2>/dev/null || true
 
         # Copy updated scripts into container (image may have stale copies)
         host_scripts_dir = os.path.join(self.cfg.templates_dir, template_name, "Data", "scripts")
+        shared_scripts_dir = os.path.join(self.cfg.templates_dir, "__common", "scripts")
+        if not os.path.isdir(shared_scripts_dir):
+            self._fail_deploy(instance_id, f"FATAL: shared scripts dir missing: {shared_scripts_dir}")
+            return
+        self.run(f"docker exec {instance_id} mkdir -p /var/labsdata/scripts")
+        self.run(f"docker cp {shared_scripts_dir}/. {instance_id}:/var/labsdata/scripts/")
         if os.path.isdir(host_scripts_dir):
-            self.run(f"docker exec {instance_id} mkdir -p /var/labsdata/scripts")
             self.run(f"docker cp {host_scripts_dir}/. {instance_id}:/var/labsdata/scripts/")
             self.run(f"docker exec {instance_id} find /var/labsdata/scripts -name '*.sh' -exec chmod +x {{}} +")
 
@@ -1197,9 +1202,7 @@ service apache2 reload 2>/dev/null || true
         # through argv or shell=True. Atomic: tmp + mv, mode 600, owned by the
         # lab user. linkuser.sh already created $USER_HOME/.ssh above.
         if validated_keys:
-            import hashlib
-            user_hash = hashlib.md5(user_email.encode()).hexdigest()
-            ssh_dir = f"/var/labsstorage/home/{user_hash}/.ssh"
+            ssh_dir = f"/home/{username}/.ssh"
             target = f"{ssh_dir}/authorized_keys"
             tmp_container = f"{target}.tmp.{os.getpid()}"
             fd, tmp_host = tempfile.mkstemp(prefix="labs_auth_keys_", suffix=".tmp")

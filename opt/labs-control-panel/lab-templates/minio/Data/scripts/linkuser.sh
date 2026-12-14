@@ -50,24 +50,20 @@ fi
 # Set the password (used for sudo and MinIO UI, but SSH will ignore it)
 echo "$USER_NAME:$CODE_PASS" | chpasswd
 
-# --- SSH KEY INJECTION ---
-USER_SSH_DIR="/home/$USER_NAME/.ssh"
-mkdir -p "$USER_SSH_DIR"
+# --- SSH KEY INJECTION (shared block: .ssh 700, authorized_keys 600, home 755) ---
+USER_HOME="/home/$USER_NAME"
+COMMON_SSH_HOME="$(dirname "$0")/common-ssh-home.sh"
+if [ ! -f "$COMMON_SSH_HOME" ]; then
+    echo "[!] Missing shared script: $COMMON_SSH_HOME" >&2
+    exit 1
+fi
+. "$COMMON_SSH_HOME"
 
 if [ -n "$PUB_KEYS" ]; then
-    # %b handles backslash escapes (like \n) in the keys string
-    printf "%b\n" "$PUB_KEYS" > "$USER_SSH_DIR/authorized_keys"
-    
-    # Critical Permissions for SSH Daemon
-    chmod 700 "$USER_SSH_DIR"
-    chmod 600 "$USER_SSH_DIR/authorized_keys"
-    chown -R "$USER_NAME":"$USER_NAME" "$USER_SSH_DIR" 2>&1 || true
-    chmod 755 "/home/$USER_NAME"
-    
     # Disable StrictModes for shared volume mounts and restart SSH
     sed -i 's/^#\?StrictModes .*/StrictModes no/' /etc/ssh/sshd_config
     service ssh restart || systemctl restart ssh || /etc/init.d/ssh restart || true
-    
+
     echo "[✓] SSH Public Keys deployed."
 else
     echo "[!] WARNING: No SSH keys provided. Key-only login will fail!"

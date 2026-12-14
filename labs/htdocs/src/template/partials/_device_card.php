@@ -22,20 +22,36 @@
                     </button>
                     <div class="dropdown-menu dropdown-menu-end blur">
                         <a class="dropdown-item btn-config-device blur-item" href="javascript:void(0)"
-                                onclick="openVPNConnectionModal('<?= $dbId ?>', '<?= htmlspecialchars($device['device_name']) ?>')">Config</a>
+                                data-id="<?= $dbId ?>"
+                                data-name="<?= htmlspecialchars($device['device_name']) ?>"
+                                onclick="openVPNConnectionModal(this)">Config</a>
                         <a class="dropdown-item btn-config-download blur-item" href="javascript:void(0)"
-                                onclick="downloadTunnel('<?= htmlspecialchars($device['device_name']) ?>', '<?= $dbId ?>')">Download</a>
+                                 data-name="<?= htmlspecialchars($device['device_name']) ?>"
+                                 data-id="<?= $dbId ?>"
+                                 onclick="downloadTunnel(this)">Download</a>
                         <?php if ($assignedIp): ?>
                         <?php if ($isReserved): ?>
                         <a class="dropdown-item btn-unreserve-ip blur-item" href="javascript:void(0)"
-                                onclick="toggleReserveIp('<?= $dbId ?>', '<?= $assignedIp ?>', '<?= htmlspecialchars($device['device_name'], ENT_QUOTES) ?>', 'unreserve', this)">Unreserve IP</a>
+                                 data-id="<?= $dbId ?>"
+                                 data-ip="<?= $assignedIp ?>"
+                                 data-name="<?= htmlspecialchars($device['device_name'], ENT_QUOTES) ?>"
+                                 data-action="unreserve"
+                                 onclick="toggleReserveIp(this)">Unreserve IP</a>
                         <?php else: ?>
                         <a class="dropdown-item btn-reserve-ip blur-item" href="javascript:void(0)"
-                                onclick="toggleReserveIp('<?= $dbId ?>', '<?= $assignedIp ?>', '<?= htmlspecialchars($device['device_name'], ENT_QUOTES) ?>', 'reserve', this)">Reserve IP</a>
+                                 data-id="<?= $dbId ?>"
+                                 data-ip="<?= $assignedIp ?>"
+                                 data-name="<?= htmlspecialchars($device['device_name'], ENT_QUOTES) ?>"
+                                 data-action="reserve"
+                                 onclick="toggleReserveIp(this)">Reserve IP</a>
                         <?php endif; ?>
                         <?php endif; ?>
                         <a class="dropdown-item btn-delete-device blur-item" href="javascript:void(0)"
-                                onclick="deleteDevice('<?= $dbId ?>', '<?= $device['public_key'] ?>', '<?= htmlspecialchars($device['device_name'], ENT_QUOTES) ?>', '<?= $device['assigned_ip'] ?? 'N/A' ?>')">Delete</a>
+                                 data-id="<?= $dbId ?>"
+                                 data-pubkey="<?= htmlspecialchars($device['public_key']) ?>"
+                                 data-name="<?= htmlspecialchars($device['device_name'], ENT_QUOTES) ?>"
+                                 data-ip="<?= htmlspecialchars($device['assigned_ip'] ?? 'N/A') ?>"
+                                 onclick="deleteDevice(this)">Delete</a>
                     </div>
                 </div>
             </div>

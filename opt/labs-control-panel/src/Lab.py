@@ -660,8 +660,13 @@ class Lab(BaseOrchestrator):
         # container before linkuser runs: the image's copy may be stale and
         # the platform copy is the source of truth for every deploy.
         host_scripts_dir = os.path.join(self.cfg.templates_dir, template_name, "Data", "scripts")
+        shared_scripts_dir = os.path.join(self.cfg.templates_dir, "__common", "scripts")
+        if not os.path.isdir(shared_scripts_dir):
+            self._fail_deploy(instance_id, f"FATAL: shared scripts dir missing: {shared_scripts_dir}")
+            return
+        self.run(f"docker exec {instance_id} mkdir -p /var/labsdata/scripts")
+        self.run(f"docker cp {shared_scripts_dir}/. {instance_id}:/var/labsdata/scripts/")
         if os.path.isdir(host_scripts_dir):
-            self.run(f"docker exec {instance_id} mkdir -p /var/labsdata/scripts")
             self.run(f"docker cp {host_scripts_dir}/. {instance_id}:/var/labsdata/scripts/")
             self.run(f"docker exec {instance_id} find /var/labsdata/scripts -name '*.sh' -exec chmod +x {{}} +")
 

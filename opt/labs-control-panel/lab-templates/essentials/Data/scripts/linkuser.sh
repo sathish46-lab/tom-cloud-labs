@@ -112,14 +112,13 @@ else
 fi
 chmod 775 /var/labsstorage/cron
 
-printf "%b" "$PUB_KEYS" > "$USER_HOME/.ssh/authorized_keys"
-chmod 700 "$USER_HOME/.ssh"
-chmod 600 "$USER_HOME/.ssh/authorized_keys"
-# Home ownership: explicit non-recursive chown first (some file-share backends
-# drop recursive traversal silently late in the walk), then recursive best-effort.
-chown "$USER_NAME":"$USER_NAME" "$USER_HOME" 2>/dev/null || true
-chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME" 2>/dev/null || true
-chmod 755 "$USER_HOME"
+# Shared block: mkdir .ssh, write authorized_keys, 700/600, recursive chown, home 755.
+COMMON_SSH_HOME="$(dirname "$0")/common-ssh-home.sh"
+if [ ! -f "$COMMON_SSH_HOME" ]; then
+    echo "[!] Missing shared script: $COMMON_SSH_HOME" >&2
+    exit 1
+fi
+. "$COMMON_SSH_HOME"
 
 # ── 2.A SSH host identity (single source of truth) ──
 # entry.sh generates the host keys once into /var/labsstorage/.ssh_host

@@ -21,7 +21,9 @@ function generateWGKeypair() {
     };
 }
 
-async function openVPNConnectionModal(id, name) {
+async function openVPNConnectionModal(btn) {
+    const id = btn.dataset.id;
+    const name = btn.dataset.name || '';
     // 1. Show Loading State (could use a spinner in modal if needed)
     console.log("Fetching VPN config for:", id);
 
@@ -81,7 +83,9 @@ function copyConfig() {
     copyText(activeConfigRaw, "Config Copied!");
 }
 
-async function downloadTunnel(name, deviceId) {
+async function downloadTunnel(btn) {
+    const name = btn.dataset.name || '';
+    const deviceId = btn.dataset.id;
     try {
         const response = await fetch(`/api/vpn/connection_info?id=${deviceId}`);
         const data = await response.json();
@@ -169,9 +173,11 @@ document.addEventListener('submit', async function (e) {
 let currentDeleteDeviceId = null;
 let currentDeleteDevicePubKey = null;
 
-async function deleteDevice(dbId, pubKey, deviceName, ipAddress) {
-    currentDeleteDeviceId = dbId;
-    currentDeleteDevicePubKey = pubKey;
+async function deleteDevice(btn) {
+    currentDeleteDeviceId = btn.dataset.id;
+    currentDeleteDevicePubKey = btn.dataset.pubkey;
+    const deviceName = btn.dataset.name || '';
+    const ipAddress = btn.dataset.ip || 'Unknown IP';
     
     // Update modal content
     const titleSpan = document.getElementById('deleteDeviceModalTitleName');
@@ -384,7 +390,11 @@ document.addEventListener('show.coreui.modal', function(e) {
 
 let pendingUnreserve = { deviceId: '', ipAddr: '', deviceName: '', btn: null };
 
-function toggleReserveIp(deviceId, ipAddr, deviceName, action, btn) {
+function toggleReserveIp(btn) {
+    const deviceId = btn.dataset.id;
+    const ipAddr = btn.dataset.ip;
+    const deviceName = btn.dataset.name || '';
+    const action = btn.dataset.action;
     if (action === 'unreserve') {
         pendingUnreserve = { deviceId, ipAddr, deviceName, btn };
         document.getElementById('unreserveModalIp').textContent = ipAddr;
@@ -418,7 +428,7 @@ async function doReserve(deviceId, ipAddr, deviceName, btn) {
                     badgeArea.insertBefore(badge, badgeArea.children[1] || null);
                 }
                 btn.innerHTML = "<i class='bx bx-lock me-1'></i> Unreserve IP";
-                btn.setAttribute('onclick', `toggleReserveIp('${deviceId}','${ipAddr}','${deviceName}','unreserve',this)`);
+                btn.dataset.action = 'unreserve';
                 btn.className = 'dropdown-item rounded-3 mb-1 px-2 py-1 text-warning';
             }
         }
@@ -452,7 +462,7 @@ async function confirmUnreserveAction() {
                 if (existingBadge) existingBadge.remove();
 
                 btn.innerHTML = "<i class='bx bx-lock-open me-1'></i> Reserve IP";
-                btn.setAttribute('onclick', `toggleReserveIp('${deviceId}','${ipAddr}','${deviceName}','reserve',this)`);
+                btn.dataset.action = 'reserve';
                 btn.className = 'dropdown-item rounded-3 mb-1 px-2 py-1 text-success';
             }
         }

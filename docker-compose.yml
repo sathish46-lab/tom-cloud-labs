@@ -92,6 +92,7 @@ services:
       - ./init-services.sh:/usr/local/bin/init-services.sh
       - /var/run/docker.sock:/var/docker.sock
       - ./opt/labs-control-panel:/opt/labs-control-panel
+      - ./opt/test:/opt/test
       - wireguard_conf:/etc/wireguard
       - traefik_conf:/etc/traefik
       - storage:/var/tomlabs/storage
