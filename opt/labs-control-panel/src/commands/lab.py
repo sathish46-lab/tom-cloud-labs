@@ -1151,7 +1151,7 @@ service apache2 reload 2>/dev/null || true
         self.run(f"docker cp {shared_scripts_dir}/. {instance_id}:/var/labsdata/scripts/")
         if os.path.isdir(host_scripts_dir):
             self.run(f"docker cp {host_scripts_dir}/. {instance_id}:/var/labsdata/scripts/")
-            self.run(f"docker exec {instance_id} find /var/labsdata/scripts -name '*.sh' -exec chmod +x {{}} +")
+            self.run(f"docker exec {instance_id} find /var/labsdata/scripts -type f \\( -name '*.sh' -o -name '*.py' \\) -exec chmod +x {{}} +")
 
         # Read staged preferences for passwords (user may have set these in the UI)
         staged = lab_data.get("staged_preferences", {})

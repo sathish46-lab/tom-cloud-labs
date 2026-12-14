@@ -668,7 +668,7 @@ class Lab(BaseOrchestrator):
         self.run(f"docker cp {shared_scripts_dir}/. {instance_id}:/var/labsdata/scripts/")
         if os.path.isdir(host_scripts_dir):
             self.run(f"docker cp {host_scripts_dir}/. {instance_id}:/var/labsdata/scripts/")
-            self.run(f"docker exec {instance_id} find /var/labsdata/scripts -name '*.sh' -exec chmod +x {{}} +")
+            self.run(f"docker exec {instance_id} find /var/labsdata/scripts -type f \\( -name '*.sh' -o -name '*.py' \\) -exec chmod +x {{}} +")
 
         # Stream secrets into the container's tmpfs over stdin; the private key
         # never appears in argv or a shell string.
