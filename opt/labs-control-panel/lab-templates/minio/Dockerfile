@@ -1,4 +1,6 @@
 FROM ubuntu:24.10
+ENV TZ=Asia/Kolkata
+RUN ln -sf /usr/share/zoneinfo/Asia/Kolkata /etc/localtime && echo "Asia/Kolkata" > /etc/timezone
 
 # 1. FIX: Switch to old-releases because 24.10 is EOL
 RUN sed -i 's/archive.ubuntu.com/old-releases.ubuntu.com/g' /etc/apt/sources.list.d/ubuntu.sources && \
@@ -40,6 +42,12 @@ RUN mkdir -p /mnt/data /var/labsdata/scripts
 # 6. Copy Control Panel Scripts
 COPY Data/scripts/ /var/labsdata/scripts/
 RUN chmod +x /var/labsdata/scripts/*.sh
+
+# 7. Runtime config (/var/labsdata/config) — exact perms: dir 755, files 644
+COPY Data/config/ /var/labsdata/config/
+RUN chmod 755 /var/labsdata/config && chmod 644 /var/labsdata/config/*
+RUN PHPV=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null); \
+    for sapi in apache2 cli; do d="/etc/php/${PHPV}/${sapi}/conf.d"; if [ -d "$d" ]; then printf 'date.timezone=Asia/Kolkata\nshort_open_tag=On\n' > "$d/99-labs.ini"; fi; done
 
 # Ports: 9000 (API), 9001 (Console UI), 22 (SSH), 80 (Apache), 8080 (Code)
 EXPOSE 9000 9001 22 80 8080

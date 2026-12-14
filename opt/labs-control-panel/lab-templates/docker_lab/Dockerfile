@@ -1,5 +1,7 @@
 FROM ubuntu:22.04
 ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=Asia/Kolkata
+RUN ln -sf /usr/share/zoneinfo/Asia/Kolkata /etc/localtime && echo "Asia/Kolkata" > /etc/timezone
 
 RUN rm /etc/dpkg/dpkg.cfg.d/excludes
 RUN apt-get update && \ 
@@ -77,6 +79,9 @@ RUN mkdir -p /var/labsstorage /var/run/sshd /root/.ssh
 
 WORKDIR /var/labsdata
 COPY ./Data /var/labsdata
+RUN chmod 755 /var/labsdata/config && chmod 644 /var/labsdata/config/*
+RUN PHPV=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null); \
+    for sapi in apache2 cli; do d="/etc/php/${PHPV}/${sapi}/conf.d"; if [ -d "$d" ]; then printf 'date.timezone=Asia/Kolkata\nshort_open_tag=On\n' > "$d/99-labs.ini"; fi; done
 
 # Permissions and MOTD setup
 RUN chmod +x /var/labsdata/scripts/* && \
