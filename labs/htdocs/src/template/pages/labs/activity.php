@@ -351,3 +351,4 @@
 })();
 </script>
 </div>
+<?php include __DIR__ . '/partials/server_logs.php'; ?>
