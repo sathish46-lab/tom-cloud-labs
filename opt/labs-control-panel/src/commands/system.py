@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from src.router import Command
 
 
@@ -115,7 +116,7 @@ class SystemCmd(Command):
                 if created_out and created_out.strip():
                     try:
                         created_str = created_out.strip()
-                        dt = datetime.fromisoformat(created_str.replace('Z', '+00:00'))
+                        dt = datetime.fromisoformat(created_str.replace('Z', '+00:00')).astimezone(ZoneInfo("Asia/Kolkata"))
                         ist = dt.strftime("%d %b %I:%M %p")
                         last_built = ist
                     except Exception:
