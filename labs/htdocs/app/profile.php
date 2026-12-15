@@ -13,9 +13,17 @@ if (!$isViewerLoggedIn) {
 
 $target = profile_resolve($_GET['username'] ?? '');
 
-if (!$target && !$isViewerLoggedIn) {
-    // "/account" and unknown handles mean nothing without a viewer identity.
-    header('Location: /signin');
+if (!$target) {
+    if (!$isViewerLoggedIn) {
+        // "/account" and unknown handles mean nothing without a viewer identity.
+        header('Location: /signin');
+        exit;
+    }
+    // An unknown handle is a 404 for signed-in viewers too — never a fallback
+    // to their own profile.
+    http_response_code(404);
+    Session::set('error_exception', new Exception("The requested URL was not found on this server.", 404));
+    Session::loadErrorPage();
     exit;
 }
 

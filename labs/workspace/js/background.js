@@ -1344,6 +1344,10 @@ window.updateThemeIcon = function (theme) {
     iconElement.classList.remove('bx-sun', 'bx-moon', 'bx-circle-half', 'bx-circle');
     iconElement.classList.add(iconMap[theme] || 'bx-circle');
   }
+  // Mobile profile menu carries compact Light/Dark/Auto buttons mirroring .mode-item.
+  document.querySelectorAll('.m-theme-btn').forEach(function (btn) {
+    btn.classList.toggle('active', btn.getAttribute('data-mode') === theme);
+  });
 };
 
 window.changeTheme = function (themeName) {

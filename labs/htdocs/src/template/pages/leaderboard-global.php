@@ -68,13 +68,13 @@ if ($meUser = Session::getUser()) {
         <?php foreach ($lbWinners as $i => $w): ?>
         <?php $rankNo = $i + 1; ?>
         <div class="card winner-card winner-rank-<?= $rankNo ?> blur mb-3">
-            <div class="winner-card-wrap position-relative" style="padding: 0.75rem 1rem; overflow: hidden;">
+            <div class="winner-card-wrap position-relative">
                 <h5 class="card-title-winner rank-<?= $rankNo ?>"><?= $rankNo ?></h5>
 
-                <div class="d-flex align-items-center gap-3" style="padding-left: 8%; position: relative; z-index: 1;">
+                <div class="winner-card-body d-flex align-items-center gap-3">
 
                     <!-- User Info - LEFT SIDE -->
-                    <div class="d-flex align-items-center gap-3" style="min-width: 280px; max-width: 280px;">
+                    <div class="winner-user-block d-flex align-items-center gap-3">
                         <div class="position-relative flex-shrink-0">
                             <a href="/<?= htmlspecialchars($w['username']) ?>"
                                data-coreui-toggle="tooltip" aria-label="@<?= htmlspecialchars($w['username']) ?>"
@@ -108,7 +108,7 @@ if ($meUser = Session::getUser()) {
                     </div>
 
                     <!-- Stats Grid - RIGHT SIDE -->
-                    <div class="flex-grow-1 d-flex align-items-center justify-content-between gap-2">
+                    <div class="winner-stats flex-grow-1 d-flex align-items-center justify-content-between gap-2">
 
                         <!-- CTF Challenges -->
                         <div class="text-center flex-fill">
@@ -152,7 +152,7 @@ if ($meUser = Session::getUser()) {
                         </div>
 
                         <!-- Total - RIGHT END -->
-                        <div class="text-center flex-shrink-0 ps-3 border-start" style="min-width: 120px;">
+                        <div class="winner-total text-center flex-shrink-0 ps-3 border-start">
                             <div class="mb-2">
                                 <div class="fs-4 fw-bold"><?= number_format($w['zeal']) ?> 🔥</div>
                                 <div class="text-muted small">Total Zeal</div>

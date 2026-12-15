@@ -1,9 +1,9 @@
 <header class="header header-sticky blur rounded-0 mb-0" style="border-bottom: none; height: 4rem; min-height: 4rem;">
-    <div class="container-fluid px-4 h-100">
+    <div class="container-fluid px-3 px-md-4 h-100">
         <!-- Left: Home + Back + Page Title -->
-        <div class="d-flex align-items-center gap-2 flex-shrink-0" style="z-index: 2;">
+        <div class="d-flex align-items-center gap-2 header-left-group" style="z-index: 2;">
             <!-- Mobile Sidebar Toggle -->
-            <button class="btn btn-link p-0 text-secondary hover-text-white d-flex d-md-none align-items-center justify-content-center rounded-circle border border-white border-opacity-10 text-decoration-none shadow-none" 
+            <button class="btn btn-link p-0 text-secondary hover-text-white d-flex d-md-none align-items-center justify-content-center rounded-circle border border-white border-opacity-10 text-decoration-none shadow-none flex-shrink-0" 
                     type="button" 
                     onclick="coreui.Sidebar.getInstance(document.querySelector('#sidebar')).toggle()"
                     style="width: 32px; height: 32px; transition: all 0.2s;">
@@ -11,19 +11,19 @@
             </button>
 
             <!-- Home Button -->
-            <a href="/home" hx-boost="false" data-no-boost="true" class="d-flex align-items-center justify-content-center text-secondary text-decoration-none rounded-circle"
+            <a href="/home" hx-boost="false" data-no-boost="true" class="d-none d-md-flex align-items-center justify-content-center text-secondary text-decoration-none rounded-circle flex-shrink-0"
                     style="width: 32px; height: 32px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); transition: all 0.2s; cursor: pointer;" title="Home">
                 <svg class="icon" viewBox="0 0 256 256" width="18" height="18" style="stroke: currentColor; stroke-width: 22px;"><use href="/assets/icons/duotone.svg#tom-house"></use></svg>
             </a>
 
             <!-- Back Button -->
-            <button type="button" onclick="history.back(); return false;" class="btn p-0 d-flex align-items-center justify-content-center text-secondary rounded-circle"
+            <button type="button" onclick="history.back(); return false;" class="btn p-0 d-none d-md-flex align-items-center justify-content-center text-secondary rounded-circle flex-shrink-0"
                     style="width: 32px; height: 32px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); transition: all 0.2s; cursor: pointer;" title="Go Back">
                 <svg class="icon" viewBox="0 0 256 256" width="18" height="18" style="stroke: currentColor; stroke-width: 22px;"><use href="/assets/icons/duotone.svg#tom-arrow-bend-up-left"></use></svg>
             </button>
 
             <!-- Page Title / Breadcrumb -->
-            <nav aria-label="breadcrumb" class="ms-1">
+            <nav aria-label="breadcrumb" class="ms-1 header-breadcrumb-nav">
                 <ol id="main-breadcrumb" class="breadcrumb my-0 py-0 mb-0">
                     <?php include __DIR__ . '/partials/_breadcrumb.php'; ?>
                 </ol>
@@ -94,8 +94,8 @@
                 ];
                 $firstNotifTab = $notifTabs[0] ?? 'system';
             ?>
-            <li class="nav-item dropdown px-2">
-                <button class="btn btn-link nav-link py-0 d-flex align-items-center justify-content-center position-relative"
+            <li class="nav-item dropdown px-2 notif-nav-item">
+                <button class="btn btn-link nav-link py-0 d-none d-md-flex align-items-center justify-content-center position-relative"
                     type="button" id="notif-bell" aria-expanded="false" style="height: 40px; width: 40px;"
                     onclick="notifToggleDropdown(event)">
                     <i class="bx bx-bell fs-4 text-secondary hover-text-white"></i>
@@ -170,7 +170,7 @@
             </li>
 
             <!-- Theme & Background Mega Dropdown -->
-            <li class="nav-item dropdown px-2">
+            <li class="nav-item dropdown px-2 d-none d-md-flex">
                 <button class="btn btn-link nav-link py-0 d-flex align-items-center justify-content-center theme-selector-btn"
                     type="button" data-coreui-toggle="dropdown" style="height: 40px; width: 40px;">
                     <i class="bx theme-icon-active fs-4" id="currentThemeIcon"></i>
@@ -269,9 +269,9 @@
                 </div>
             </li>
 
-            <li class="nav-item dropdown ms-2">
+            <li class="nav-item dropdown ms-2 profile-nav-item">
                 <a class="nav-link py-0 pe-0 d-flex align-items-center" data-coreui-toggle="dropdown" href="#"
-                    role="button">
+                    role="button" id="profileMenuToggle">
                     <div class="avatar avatar-md shadow-sm border border-secondary border-opacity-25 rounded-circle overflow-hidden">
                         <img class="avatar-img" 
                             src="<?= Session::getAvatar() ?>" 
@@ -280,7 +280,7 @@
                     </div>
                 </a>
 
-                <div class="dropdown-menu dropdown-menu-end shadow border-0 mt-3 p-2"
+                <div class="dropdown-menu dropdown-menu-end shadow border-0 mt-3 p-2 profile-menu"
                     style="min-width: 200px; border-radius: 12px;">
                     <div class="px-2 py-1">
                         <h6 class="fw-bold mb-1 text-lowercase ls-1" style="font-size: 0.85rem;">
@@ -297,6 +297,33 @@
                     </div>
 
                     <div class="dropdown-divider mx-n2 mb-1"></div>
+
+                    <!-- Mobile only: the header hides the bell and theme controls below 768px,
+                         so both live here instead of crowding the top bar. -->
+                    <div class="d-md-none">
+                        <button type="button" class="dropdown-item d-flex align-items-center justify-content-between px-2 py-1 rounded w-100"
+                                onclick="notifOpenFromProfile(event)">
+                            <span class="d-flex align-items-center gap-2">
+                                <i class="bx bx-bell text-secondary" style="font-size: 1rem;"></i>
+                                <span style="font-size: 0.8rem; font-weight: 500;">Notifications</span>
+                            </span>
+                            <span class="badge rounded-pill bg-danger" id="notif-badge-mobile" style="display: none; font-size: 0.6rem; min-width: 18px;">0</span>
+                        </button>
+
+                        <div class="dropdown-item profile-theme-row d-flex align-items-center justify-content-between px-2 py-1 rounded" onclick="event.stopPropagation()">
+                            <span class="d-flex align-items-center gap-2">
+                                <i class="bx bx-palette text-secondary" style="font-size: 1rem;"></i>
+                                <span style="font-size: 0.8rem; font-weight: 500;">Theme</span>
+                            </span>
+                            <div class="profile-theme-group" role="group" aria-label="Theme">
+                                <button type="button" class="btn m-theme-btn" data-mode="light" title="Light" aria-label="Light" onclick="changeTheme('light')"><i class="bx bx-sun"></i></button>
+                                <button type="button" class="btn m-theme-btn" data-mode="dark" title="Dark" aria-label="Dark" onclick="changeTheme('dark')"><i class="bx bx-moon"></i></button>
+                                <button type="button" class="btn m-theme-btn" data-mode="auto" title="Auto" aria-label="Auto" onclick="changeTheme('auto')"><i class="bx bx-circle-half"></i></button>
+                            </div>
+                        </div>
+
+                        <div class="dropdown-divider mx-n2 my-1"></div>
+                    </div>
 
                     <div class="list-group list-group-flush">
                         <div class="dropdown-item d-flex align-items-center justify-content-between px-2 py-1 rounded" onclick="event.stopPropagation()">
@@ -1060,6 +1087,11 @@ document.body.addEventListener('htmx:afterSettle', function(e) {
                 badgeEl.style.display = total > 0 ? '' : 'none';
                 badgeEl.textContent = total > 99 ? '99+' : String(total);
             }
+            var badgeMobile = document.getElementById('notif-badge-mobile');
+            if (badgeMobile) {
+                badgeMobile.style.display = total > 0 ? '' : 'none';
+                badgeMobile.textContent = total > 99 ? '99+' : String(total);
+            }
             if (unreadCountEl) unreadCountEl.textContent = String(total);
             if (markAllBtn) markAllBtn.style.display = total > 0 ? '' : 'none';
 
@@ -1104,6 +1136,21 @@ document.body.addEventListener('htmx:afterSettle', function(e) {
             window.notifCloseDropdown();
         } else {
             openDropdown();
+        }
+    };
+
+    // Mobile: the bell lives inside the profile dropdown. Open the sheet and
+    // close the profile menu so the two overlays never stack.
+    window.notifOpenFromProfile = function(ev) {
+        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+        openDropdown();
+        var toggle = document.getElementById('profileMenuToggle');
+        if (!toggle) return;
+        var inst = (window.coreui && window.coreui.Dropdown) ? window.coreui.Dropdown.getInstance(toggle) : null;
+        if (inst) {
+            inst.hide();
+        } else {
+            setTimeout(function() { toggle.click(); }, 0);
         }
     };
 

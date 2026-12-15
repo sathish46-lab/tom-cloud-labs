@@ -15,7 +15,8 @@ function profile_self_aliases(): array
 
 /**
  * Resolve the profile target from the `?username=` route param.
- * Falls back to the signed-in user when the param is an alias, unknown, or empty.
+ * Aliases ("", account, profile, me) fall back to the signed-in user; a real
+ * handle that does not exist returns null so the route can answer 404.
  */
 function profile_resolve($requested): ?array
 {
@@ -29,7 +30,7 @@ function profile_resolve($requested): ?array
     $requested = trim((string)$requested);
     $requested = str_replace(['"', "'", '<', '>', '&'], '', $requested);
 
-    if (!in_array(strtolower($requested), profile_self_aliases(), true) && $requested !== '') {
+    if (!in_array(strtolower($requested), profile_self_aliases(), true)) {
         $doc = $db->users->findOne(['username' => $requested]);
         if (!$doc) {
             $doc = $db->users->findOne(['email' => $requested]);
@@ -60,6 +61,10 @@ function profile_resolve($requested): ?array
                 return $arr;
             }
         }
+
+        // Real handle, no user (and no archive): let the caller answer 404
+        // instead of silently rendering the viewer's own profile.
+        return null;
     }
 
     $viewer = Session::getUser();

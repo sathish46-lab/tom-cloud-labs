@@ -3475,6 +3475,22 @@ try {
         });
     };
 
+        // Toggle AI Assist drawer on mobile
+        function toggleAIDrawer(force) {
+            var p3 = document.getElementById('learn-panel-3');
+            var toggleBtn = document.getElementById('ai-drawer-toggle');
+            if (!p3) return;
+            var isOpen = p3.classList.contains('ai-drawer-open');
+            var target = force !== undefined ? force : !isOpen;
+            if (target) {
+                p3.classList.add('ai-drawer-open');
+                if (toggleBtn) toggleBtn.classList.add('d-none');
+            } else {
+                p3.classList.remove('ai-drawer-open');
+                if (toggleBtn) toggleBtn.classList.remove('d-none');
+            }
+        }
+
   })();
 } catch (e) {
   console.error("[Fatal Error in learnAI.js]", e);

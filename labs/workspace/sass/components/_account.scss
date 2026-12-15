@@ -358,6 +358,16 @@
     overflow-x: auto;
     padding: 0.25rem 0.5rem;
   }
+  .acct-settings-nav .acct-tab-btn {
+    width: auto;
+    flex: 0 0 auto;
+  }
+  #accountSettingsModal .modal-body {
+    flex-direction: column;
+  }
+  #accountSettingsModal .modal-body > .flex-grow-1 {
+    max-height: none !important;
+  }
 }
 
 // Badge Soft variants

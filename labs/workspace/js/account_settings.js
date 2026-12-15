@@ -7,9 +7,20 @@
     let settingsData = null;
 
     // ── Open Account Settings ──
-    window.openAccountSettings = function() {
+    window.openAccountSettings = function(tabId) {
         const modal = new coreui.Modal(document.getElementById('accountSettingsModal'));
         modal.show();
+        if (tabId) {
+            setTimeout(function() {
+                const btn = document.querySelector('.acct-tab-btn[data-tab="' + tabId + '"]');
+                if (btn) {
+                    btn.click();
+                    setTimeout(function() {
+                        btn.scrollIntoView({ block: 'nearest', inline: 'center' });
+                    }, 320);
+                }
+            }, 150);
+        }
         // Make the backdrop semi-transparent like the notification card so the
         // card's blur actually shows the dimmed page behind it.
         const setBackdrop = function() {

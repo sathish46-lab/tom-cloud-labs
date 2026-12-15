@@ -213,7 +213,7 @@ $labIconMap = [
                 </span></span>
                 <span class="lp-label">Syllabus AI</span>
             </a>
-            <a href="/discussion/questions/foryou/all" class="lp-icon" data-tile="discussion">
+            <a href="/discussion" class="lp-icon" data-tile="discussion">
                 <span class="lp-tile-wrap"><span class="lp-tile card blur">
                     <svg class="lp-glyph" style="color:#8b5cf6"><use xlink:href="/assets/icons/duotone.svg#tom-chat-circle"></use></svg>
                 </span></span>
@@ -267,7 +267,7 @@ $labIconMap = [
                 </span></span>
                 <span class="lp-label">Network</span>
             </a>
-            <a href="/profile/ssh-keys" class="lp-icon" data-tile="sshkeys">
+            <a href="/profile" class="lp-icon" data-tile="sshkeys" hx-boost="false" onclick="if (window.openAccountSettings) { event.preventDefault(); openAccountSettings('acct-tab-ssh'); }">
                 <span class="lp-tile-wrap"><span class="lp-tile card blur">
                     <svg class="lp-glyph" style="color:#fb7185"><use xlink:href="/assets/icons/duotone.svg#tom-key"></use></svg>
                 </span></span>

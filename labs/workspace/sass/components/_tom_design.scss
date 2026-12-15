@@ -83,7 +83,48 @@
       margin-bottom: 8px; } }
 
 .winner-card-wrap {
-  overflow-x: auto; }
+  overflow-x: auto;
+  padding: 0.75rem 1rem; }
+
+.winner-card-body {
+  position: relative;
+  z-index: 1;
+  padding-left: 8%; }
+
+.winner-user-block {
+  min-width: 280px;
+  max-width: 280px; }
+
+.winner-total {
+  min-width: 120px; }
+
+@media screen and (max-width: 767.98px) {
+  .winner-card-wrap {
+    overflow-x: visible; }
+  .winner-card-body {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-left: 0;
+    row-gap: 1rem; }
+  .winner-user-block {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    justify-content: center; }
+  .winner-stats {
+    flex-wrap: wrap;
+    justify-content: center !important;
+    row-gap: 1rem; }
+  .winner-stats > .flex-fill {
+    flex: 1 1 40% !important; }
+  .winner-stats > .winner-total {
+    flex: 1 1 100% !important;
+    width: 100%;
+    border-left: 0 !important;
+    padding-left: 0 !important;
+    display: flex;
+    gap: 2rem;
+    justify-content: center; } }
 
 .card-title-winner {
   font-size: 16em;

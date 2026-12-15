@@ -255,9 +255,12 @@ if ($initialSource === 'github-advisories') {
 ?>
 <style>
 /* Filter block: centered — date tabs on top, dropdowns+search row below */
-.news-filters { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; }
-.news-filter-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: center; }
+.news-filters { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; max-width: 100%; }
+.news-filter-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: center; width: 100%; }
 .news-filter-row select, .news-filter-row input { flex: 0 0 180px; max-width: 180px; }
+@media (max-width: 575.98px) {
+    .news-filter-row select, .news-filter-row input { flex: 1 1 140px; max-width: 100%; }
+}
 .news-error { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 0.5rem; padding: 1rem 1.5rem; margin-bottom: 1rem; }
 .news-empty { text-align: center; padding: 3rem; color: var(--cui-secondary-color); }
 .news-date-section { border-bottom: 1px solid var(--cui-border-color); padding-bottom: 0.5rem; margin-bottom: 1rem; }
@@ -272,7 +275,10 @@ if ($initialSource === 'github-advisories') {
 /* news-grid layout lives in _news.scss — JS masonry; no page override */
 .date-filter-tabs {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 0.4rem;
+    max-width: 100%;
     background: rgba(var(--cui-body-bg-rgb, 33, 37, 41), 0.4);
     border-radius: 0.75rem;
     padding: 0.5rem;

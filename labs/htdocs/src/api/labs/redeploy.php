@@ -420,7 +420,7 @@ ob_start();
                     </div>
                     <div class="col-sm-8 offset-sm-4">
                         <div class="form-text small mt-2">
-                            Which of <a href="/profile/ssh-keys" class="link-primary">your SSH keys</a> land in this instance's
+                            Which of <a href="/profile" class="link-primary" hx-boost="false" onclick="if (window.openAccountSettings) { event.preventDefault(); openAccountSettings('acct-tab-ssh'); }">your SSH keys</a> land in this instance's
                             <code class="text-info bg-transparent p-0">authorized_keys</code>. Leave empty for all your enabled keys (default). Applies on next redeploy.
                         </div>
                     </div>

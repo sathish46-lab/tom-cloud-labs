@@ -258,3 +258,57 @@ body.hwa-enabled[data-coreui-theme="light"] .sidebar-inner-layer {
     display: flex;
     background: rgba(0, 0, 0, 0.2);
 }
+
+/* ── Mobile drawer (≤767.98px) ──
+   Persisted prefs can leave the drawer in sidebar-narrow-unfoldable, which on
+   touch devices can never unfold (it needs :hover). Force the full labelled
+   nav while the drawer is open so it reads as a proper off-canvas menu. */
+@media (max-width: 767.98px) {
+    #sidebar.sidebar-narrow-unfoldable .sidebar-inner-layer {
+        width: 100% !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+    }
+
+    #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-link,
+    #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-group-toggle {
+        margin: 0 !important;
+        padding: 0.55rem 1rem !important;
+        justify-content: flex-start !important;
+        color: var(--glass-text, rgba(255, 255, 255, 0.85)) !important;
+        font-size: 0.9rem !important;
+    }
+
+    #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-link .nav-icon,
+    #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-group-toggle .nav-icon {
+        margin: 0 0.75rem 0 0 !important;
+        width: 1.25rem !important;
+        height: 1.25rem !important;
+        font-size: 1.25rem !important;
+    }
+
+    #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-group-items .nav-link {
+        padding-left: 2.5rem !important;
+    }
+
+    #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-group-toggle::after {
+        display: inline-block !important;
+    }
+
+    #sidebar.sidebar-narrow-unfoldable .sidebar-header,
+    #sidebar.sidebar-narrow-unfoldable .sidebar-footer .header-toggler {
+        padding: 0.75rem 1rem !important;
+    }
+
+    #sidebar.sidebar-narrow-unfoldable .sidebar-brand-full {
+        display: flex !important;
+    }
+
+    #sidebar.sidebar-narrow-unfoldable .sidebar-brand-narrow {
+        display: none !important;
+    }
+
+    #sidebar.sidebar-narrow-unfoldable #sidebar-stats-container {
+        display: block !important;
+    }
+}

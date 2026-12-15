@@ -297,13 +297,19 @@ def claim(collection, prefix, instance_id, username, prev_ip="",
     collection.create_index("octet", unique=True, background=True)
     seed_pool(collection, prefix, low, high)
 
-    used = {octet for _name, octet in parse_network_containers(network_text)}
+    entries = parse_network_containers(network_text)
+    used = {octet for _name, octet in entries}
+    owners = {octet: name for name, octet in entries}
 
     prev = str(prev_ip or "")
     if prev.startswith(prefix):
         try:
             prev_octet = int(prev[len(prefix):])
         except ValueError:
+            prev_octet = None
+        # Never reuse an address a different live container currently holds;
+        # fall through to a fresh, collision-free allocation instead.
+        if prev_octet is not None and prev_octet in used and owners.get(prev_octet) != instance_id:
             prev_octet = None
         if prev_octet is not None:
             row = collection.find_one_and_update(

@@ -3,6 +3,7 @@ import re
 import subprocess
 import pymongo
 from src.config import Config
+from src.ip_allocator import parse_network_containers
 
 SAFE_NAME_RE = re.compile(r'^[a-zA-Z0-9._-]+$')
 SAFE_IP_RE = re.compile(r'^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$')
@@ -171,6 +172,36 @@ class Base:
             fmt = f"{{{{.NetworkSettings.Networks.{network}.IPAddress}}}}"
         code, out = self.run(f"docker inspect {container} --format '{fmt}' 2>/dev/null", capture=True)
         return out if out and out != "<no value>" else None
+
+    def docker_network_containers(self, network=None):
+        """Return [(name, last_octet)] for live endpoints on ``network``."""
+        network = network or self.cfg.docker_network
+        if not network or not SAFE_NAME_RE.match(str(network)):
+            return []
+        code, out = self.run(
+            f"docker network inspect {network} "
+            f"-f '{{{{range .Containers}}}}{{{{.Name}}}} {{{{.IPv4Address}}}} {{{{end}}}}' 2>/dev/null",
+            capture=True,
+        )
+        return parse_network_containers(out)
+
+    def docker_ip_in_use(self, ip, network=None, exclude=None):
+        """True if a different live container already holds ``ip``.
+
+        ``exclude`` is the container that is allowed to own the address (the
+        instance being redeployed). This is the authoritative collision check:
+        it reflects Docker's real state, not the registry DB.
+        """
+        if not ip or not SAFE_IP_RE.match(str(ip)):
+            return False
+        try:
+            octet = int(str(ip).rsplit(".", 1)[1])
+        except (ValueError, IndexError):
+            return False
+        for name, live_octet in self.docker_network_containers(network):
+            if live_octet == octet and name != (exclude or ""):
+                return True
+        return False
 
     # ── Network helpers ─────────────────────────────────────────
 

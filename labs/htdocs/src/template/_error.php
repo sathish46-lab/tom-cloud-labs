@@ -19,9 +19,9 @@ try { $isAdmin = AuthMiddleware::isAdmin(); } catch (Throwable $ignored) {}
     background: rgba(255, 255, 255, 0.85);
     border: 1px solid rgba(0, 0, 0, 0.1);
     border-radius: 16px;
-    padding: 3rem;
+    padding: clamp(1.25rem, 4vw, 3rem);
     max-width: 900px;
-    margin: 4rem auto;
+    margin: clamp(1.5rem, 6vw, 4rem) auto;
     color: #333;
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
     backdrop-filter: blur(10px);
@@ -42,16 +42,16 @@ html[data-coreui-theme="dark"] .error-card {
     margin-bottom: 2rem;
     border-bottom: 1px solid rgba(0, 0, 0, 0.1);
     padding-bottom: 2rem;
-}
-html[data-coreui-theme="dark"] .error-header {
+}html[data-coreui-theme="dark"] .error-header {
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .error-title {
-    font-size: 4rem;
+    font-size: clamp(2.5rem, 12vw, 4rem);
     font-weight: 700;
     margin: 0;
     color: #1e293b;
+    line-height: 1;
 }
 html[data-coreui-theme="dark"] .error-title {
     color: #f1f5f9;
@@ -80,6 +80,7 @@ html[data-coreui-theme="dark"] .error-subtitle p {
     color: #94a3b8;
     font-size: 0.85rem;
     margin-top: 1rem;
+    overflow-wrap: anywhere;
 }
 html[data-coreui-theme="dark"] .req-id {
     color: #cbd5e1;
@@ -90,6 +91,13 @@ html[data-coreui-theme="dark"] .req-id {
     font-size: 0.85rem;
     line-height: 1.6;
     overflow-x: auto;
+    margin-top: 2rem;
+}
+.error-actions {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-top: 1.5rem;
 }
 .trace-headline {
     color: #334155;
@@ -151,6 +159,14 @@ html[data-coreui-theme="dark"] .trace-line-num {
 html[data-coreui-theme="dark"] .raw-trace {
     color: #8b949e;
 }
+
+@media (max-width: 576px) {
+    .error-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1rem;
+    }
+}
 </style>
 
 <div class="error-card">
@@ -164,13 +180,13 @@ html[data-coreui-theme="dark"] .raw-trace {
         </div>
     </div>
 
-    <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-top:1.5rem;">
+    <div class="error-actions">
         <a href="/home" class="btn btn-primary btn-sm rounded-pill px-4" data-no-boost="true">Back to Labs</a>
         <a href="javascript:location.reload()" class="btn btn-outline-secondary btn-sm rounded-pill px-4">Try again</a>
     </div>
 
     <?php if ($isAdmin && $e): ?>
-    <div class="error-trace-container" style="margin-top:2rem;">
+    <div class="error-trace-container">
         <div class="trace-headline">
             Caused by: <?= htmlspecialchars(get_class($e)) ?>: <span class="trace-message"><?= htmlspecialchars($e->getMessage()) ?></span>
         </div>

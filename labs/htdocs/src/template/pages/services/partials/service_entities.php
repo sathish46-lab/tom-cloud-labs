@@ -9,7 +9,7 @@ $uk = $m['users']['user_key'];
 $c = $m['create'];
 $extra = $c['extra'] ?? null;
 ?>
-<div class="container-fluid px-2 bg-transparent">
+<div class="container-fluid px-3 bg-transparent">
     <!-- Entity Content -->
     <div class="row g-4" style="align-items: start;">
 

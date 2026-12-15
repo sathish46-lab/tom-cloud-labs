@@ -304,6 +304,50 @@ class LabCmd(Command):
         if released:
             self.log(f"Released {released} stale Docker IP(s)", "info")
 
+    def _claim_free_docker_ip(self, instance_id, username, docker_ip_col,
+                              docker_network, avoid_ips=None):
+        """Claim the lowest available Docker IP not held by any live container."""
+        avoid_ips = {ip for ip in (avoid_ips or []) if ip}
+        live_octets = {octet for _name, octet in self.docker_network_containers(docker_network)}
+        used_octets = {1, 2} | live_octets
+        attempts = 5
+        while attempts > 0:
+            attempts -= 1
+            row = docker_ip_col.find_one_and_update(
+                {
+                    "status": "available",
+                    "octet": {"$nin": sorted(used_octets)},
+                    "ip": {"$nin": sorted(avoid_ips)},
+                },
+                {"$set": {
+                    "status": "claimed",
+                    "instance_hash": instance_id,
+                    "user": username,
+                    "claimed_at": time.time(),
+                }},
+                sort=[("octet", 1)],
+                return_document=True,
+            )
+            if row is None:
+                return None
+            ip = row.get("ip")
+            try:
+                octet = int(str(ip).rsplit(".", 1)[1])
+            except (ValueError, IndexError):
+                octet = None
+            if (not ip
+                    or not str(ip).startswith(self.cfg.docker_ip)
+                    or octet in used_octets
+                    or ip in avoid_ips):
+                docker_ip_col.update_one(
+                    {"_id": row["_id"]},
+                    {"$set": {"status": "retired", "instance_hash": "",
+                              "user": "", "claimed_at": 0}},
+                )
+                continue
+            return ip
+        return None
+
     # ── Detect VPS Docker IP ────────────────────────────────────
 
     def _services_ip_for(self, docker_ip):
@@ -833,17 +877,8 @@ class LabCmd(Command):
             # (gateway, the orchestrator itself, other engines' labs -- these
             # share the same daemon in this setup). Matches are re-released
             # when the container is gone, so this stays self-healing.
-            code, used_out = self.run(
-                f"docker network inspect {docker_network} "
-                f"-f '{{{{range .Containers}}}}{{{{.IPv4Address}}}} {{{{end}}}}' 2>/dev/null",
-                capture=True
-            )
-            used_octets = {1, 2}
-            for addr in (used_out or "").split():
-                try:
-                    used_octets.add(int(addr.rsplit(".", 1)[1].split("/")[0]))
-                except (ValueError, IndexError):
-                    pass
+            live_octets = {octet for _name, octet in self.docker_network_containers(docker_network)}
+            used_octets = {1, 2} | live_octets
             docker_ip_col.update_many(
                 {"octet": {"$in": sorted(used_octets)}, "status": "available"},
                 {"$set": {"status": "reserved"}},
@@ -881,7 +916,22 @@ class LabCmd(Command):
                     {"$set": {"status": "available", "instance_hash": "", "user": "",
                               "claimed_at": 0}},
                 )
-                if prev_ip and str(prev_ip).startswith(self.cfg.docker_ip) and _ip_ok(prev_ip):
+                prev_octet = None
+                if prev_ip and str(prev_ip).startswith(self.cfg.docker_ip):
+                    try:
+                        prev_octet = int(str(prev_ip).rsplit(".", 1)[1])
+                    except (ValueError, IndexError):
+                        prev_octet = None
+                # Sticky reuse is only safe when no *different* live container
+                # already holds that address; otherwise fall through to a fresh
+                # free allocation below.
+                prev_reusable = (
+                    bool(prev_ip)
+                    and str(prev_ip).startswith(self.cfg.docker_ip)
+                    and _ip_ok(prev_ip)
+                    and prev_octet not in live_octets
+                )
+                if prev_reusable:
                     row = docker_ip_col.find_one_and_update(
                         {"ip": prev_ip, "status": {"$in": ["available", "reserved"]}},
                         {"$set": {
@@ -904,7 +954,7 @@ class LabCmd(Command):
                         claimed = row
                         break
                 row = docker_ip_col.find_one_and_update(
-                    {"status": "available"},
+                    {"status": "available", "octet": {"$nin": sorted(used_octets)}},
                     {"$set": {
                         "status": "claimed",
                         "instance_hash": instance_id,
@@ -924,6 +974,12 @@ class LabCmd(Command):
                     {"_id": row["_id"]},
                     {"$set": {"status": "retired", "instance_hash": "", "user": ""}},
                 )
+            # Re-assert the live-octet reservation after stale-claim releases
+            # so no "available" row points at an address a live container holds.
+            docker_ip_col.update_many(
+                {"octet": {"$in": sorted(live_octets)}, "status": "available"},
+                {"$set": {"status": "reserved"}},
+            )
             if claimed:
                 docker_ip = claimed["ip"]
                 self._set_deploy_field(instance_id, "docker_ip", docker_ip)
@@ -959,6 +1015,35 @@ class LabCmd(Command):
         docker_cmd = self._build_run_cmd(lab_spec, mapping)
 
         result = self._run_container(instance_id, template_name, docker_cmd, username, mapping)
+
+        # Safety net for the inspect -> docker run race: if Docker rejects the
+        # run because the address was taken by another container, free it and
+        # retry with a fresh, verified-free IP (bounded).
+        retries = 3
+        attempted_ips = set()
+        while (not result and retries > 0
+               and self.docker_ip_in_use(docker_ip, docker_network, exclude=instance_id)):
+            retries -= 1
+            attempted_ips.add(docker_ip)
+            self.log(f"Docker IP {docker_ip} is held by another container; "
+                     f"reallocating a free IP...", "info")
+            docker_ip_col.update_one(
+                {"ip": docker_ip, "instance_hash": instance_id},
+                {"$set": {"status": "reserved", "instance_hash": "",
+                          "user": "", "claimed_at": 0}},
+            )
+            self.docker_stop(instance_id)
+            new_ip = self._claim_free_docker_ip(
+                instance_id, username, docker_ip_col, docker_network, attempted_ips
+            )
+            if not new_ip:
+                break
+            docker_ip = new_ip
+            self._set_deploy_field(instance_id, "docker_ip", docker_ip)
+            self.log(f"Reassigned Docker IP (eth0): {docker_ip}", "info")
+            mapping["ip"] = docker_ip
+            docker_cmd = self._build_run_cmd(lab_spec, mapping)
+            result = self._run_container(instance_id, template_name, docker_cmd, username, mapping)
 
         if not result:
             self._fail_deploy(instance_id, "Container failed to start")

@@ -391,16 +391,16 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                 
                 <div class="card-body p-3 d-flex flex-column position-relative z-2">
                     <!-- Greeting row -->
-                <div class="d-flex align-items-center justify-content-start mb-2">
-                        <div class="d-flex align-items-center gap-3">
+                <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                        <div class="d-flex align-items-center gap-3 min-w-0">
                             <img src="<?= $avatar ?>" alt="Profile" class="rounded-circle flex-shrink-0" style="width: 44px; height: 44px; object-fit: cover;">
-                            <div>
+                            <div class="min-w-0">
                                 <h6 class="fw-bold mb-0"><?= $greetingText ?></h6>
                                 <small class="text-body-secondary"><?= $finishedQuizzes ?> lessons in progress — keep going!</small>
                             </div>
                         </div>
-                        <a href="/profile" class="btn btn-sm btn-secondary rounded-pill flex-shrink-0 d-none d-md-inline-flex align-items-center gap-1 px-3 profile-pill">
-                            <i class='bx bx-user'></i> Profile
+                        <a href="/profile" class="btn btn-sm btn-secondary rounded-pill flex-shrink-0 d-inline-flex align-items-center gap-1 px-3 text-nowrap profile-pill" title="Your profile" aria-label="Your profile">
+                            <i class='bx bx-user'></i> <span class="d-none d-sm-inline">Profile</span>
                         </a>
                     </div>
 

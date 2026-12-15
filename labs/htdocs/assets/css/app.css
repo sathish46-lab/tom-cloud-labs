@@ -16191,6 +16191,120 @@ body::before {
   font-weight: 600;
 }
 
+/* Long page titles must truncate instead of widening the layout viewport.
+   flex-basis 0 keeps icons + crumbs + right controls on one line: without it
+   the long crumb's max-content forces the right group to wrap. */
+.header-left-group {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.header-breadcrumb-nav {
+  min-width: 0;
+}
+
+#main-breadcrumb {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+#main-breadcrumb .breadcrumb-item {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* Ancestors stay readable; the current page takes the truncation. On phones
+   the middle levels are hidden, so this only ever trims the last segment. */
+#main-breadcrumb .breadcrumb-item:not(.active) {
+  flex-shrink: 0;
+}
+
+#main-breadcrumb .breadcrumb-item.active {
+  flex-shrink: 1;
+}
+
+#main-breadcrumb .breadcrumb-item > a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Phones: keep only the root crumb + current page (middle levels get
+   ellipsized to unreadable stubs). "Services / Database" stays legible. */
+@media (max-width: 575.98px) {
+  #main-breadcrumb .breadcrumb-item:not(.active):not(:first-child) {
+    display: none;
+  }
+}
+/* Banner header rows (page title + actions) stack instead of overflowing. */
+.banner .container-fluid > .d-flex.justify-content-between {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* ── Mobile header (≤767.98px) ──
+   One row only: sidebar toggle · breadcrumb · search · profile.
+   The bell and theme move into the profile menu (see _sitenav.php). */
+@media (max-width: 767.98px) {
+  .header-nav > .notif-nav-item {
+    width: 0;
+    padding: 0 !important;
+    overflow: visible;
+  }
+  #notif-dropdown {
+    top: 4.25rem !important;
+    left: 0.5rem !important;
+    right: 0.5rem !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-height: 76vh !important;
+  }
+  .profile-menu {
+    width: min(17rem, 100vw - 1rem);
+    min-width: 0 !important;
+  }
+  /* One compact row: "Theme" label + segmented Light/Dark/Auto control. */
+  .profile-theme-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    cursor: default;
+  }
+  .profile-theme-group {
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 0.25rem;
+  }
+  .profile-theme-group .m-theme-btn {
+    min-width: 2.5rem;
+    height: 2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font-size: 0.95rem;
+    line-height: 1;
+    border-radius: 0.5rem;
+    border: 1px solid var(--cui-border-color, rgba(255, 255, 255, 0.2));
+    background: transparent;
+    color: var(--cui-body-color);
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .profile-theme-group .m-theme-btn:hover,
+  .profile-theme-group .m-theme-btn:focus-visible {
+    border-color: var(--cui-primary);
+    color: var(--cui-primary);
+  }
+  .profile-theme-group .m-theme-btn.active {
+    background: var(--cui-primary) !important;
+    border-color: var(--cui-primary) !important;
+    color: #fff !important;
+  }
+  .profile-theme-group .m-theme-btn.active i {
+    color: #fff !important;
+  }
+}
 /* Global Muted Text Contrast */
 .text-muted,
 .text-body-secondary {
@@ -21944,6 +22058,51 @@ body.hwa-enabled[data-coreui-theme=light] .sidebar-inner-layer {
   background: rgba(0, 0, 0, 0.2);
 }
 
+/* ── Mobile drawer (≤767.98px) ──
+   Persisted prefs can leave the drawer in sidebar-narrow-unfoldable, which on
+   touch devices can never unfold (it needs :hover). Force the full labelled
+   nav while the drawer is open so it reads as a proper off-canvas menu. */
+@media (max-width: 767.98px) {
+  #sidebar.sidebar-narrow-unfoldable .sidebar-inner-layer {
+    width: 100% !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+  }
+  #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-link,
+  #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-group-toggle {
+    margin: 0 !important;
+    padding: 0.55rem 1rem !important;
+    justify-content: flex-start !important;
+    color: var(--glass-text, rgba(255, 255, 255, 0.85)) !important;
+    font-size: 0.9rem !important;
+  }
+  #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-link .nav-icon,
+  #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-group-toggle .nav-icon {
+    margin: 0 0.75rem 0 0 !important;
+    width: 1.25rem !important;
+    height: 1.25rem !important;
+    font-size: 1.25rem !important;
+  }
+  #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-group-items .nav-link {
+    padding-left: 2.5rem !important;
+  }
+  #sidebar.sidebar-narrow-unfoldable .sidebar-nav .nav-group-toggle::after {
+    display: inline-block !important;
+  }
+  #sidebar.sidebar-narrow-unfoldable .sidebar-header,
+  #sidebar.sidebar-narrow-unfoldable .sidebar-footer .header-toggler {
+    padding: 0.75rem 1rem !important;
+  }
+  #sidebar.sidebar-narrow-unfoldable .sidebar-brand-full {
+    display: flex !important;
+  }
+  #sidebar.sidebar-narrow-unfoldable .sidebar-brand-narrow {
+    display: none !important;
+  }
+  #sidebar.sidebar-narrow-unfoldable #sidebar-stats-container {
+    display: block !important;
+  }
+}
 .bg-success {
   background-color: #2eb85c !important;
   color: #fff !important;
@@ -23444,6 +23603,16 @@ html[data-coreui-theme=dark] .banner code {
     border-bottom: 1px solid rgba(var(--cui-border-color-rgb, 0, 0, 0), 0.1);
     overflow-x: auto;
     padding: 0.25rem 0.5rem;
+  }
+  .acct-settings-nav .acct-tab-btn {
+    width: auto;
+    flex: 0 0 auto;
+  }
+  #accountSettingsModal .modal-body {
+    flex-direction: column;
+  }
+  #accountSettingsModal .modal-body > .flex-grow-1 {
+    max-height: none !important;
   }
 }
 .badge-soft-secondary, .badge-soft-primary, .badge-soft-success,
@@ -29615,8 +29784,58 @@ body.hwa-enabled .lp-spot-overlay {
 }
 .winner-card-wrap {
   overflow-x: auto;
+  padding: 0.75rem 1rem;
 }
 
+.winner-card-body {
+  position: relative;
+  z-index: 1;
+  padding-left: 8%;
+}
+
+.winner-user-block {
+  min-width: 280px;
+  max-width: 280px;
+}
+
+.winner-total {
+  min-width: 120px;
+}
+
+@media screen and (max-width: 767.98px) {
+  .winner-card-wrap {
+    overflow-x: visible;
+  }
+  .winner-card-body {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-left: 0;
+    row-gap: 1rem;
+  }
+  .winner-user-block {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    justify-content: center;
+  }
+  .winner-stats {
+    flex-wrap: wrap;
+    justify-content: center !important;
+    row-gap: 1rem;
+  }
+  .winner-stats > .flex-fill {
+    flex: 1 1 40% !important;
+  }
+  .winner-stats > .winner-total {
+    flex: 1 1 100% !important;
+    width: 100%;
+    border-left: 0 !important;
+    padding-left: 0 !important;
+    display: flex;
+    gap: 2rem;
+    justify-content: center;
+  }
+}
 .card-title-winner {
   font-size: 16em;
   position: absolute;

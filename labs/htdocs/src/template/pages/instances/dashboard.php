@@ -44,14 +44,14 @@ if (strpos($_SERVER['REQUEST_URI'] ?? '', '/instances/trash') !== false) {
 ?>
 <div class="blur mb-3 rounded-0">
     <div class="container-fluid px-3 py-3">
-        <div class="d-flex align-items-center justify-content-between mb-3">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-3">
             <div class="d-flex align-items-center gap-3">
                 <div class="bg-body-secondary theme-text p-2 rounded-3 d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
                     <i class='bx bx-cube-alt fs-3'></i>
                 </div>
                 <div>
                     <h2 class="fw-bold theme-text m-0 d-flex align-items-center gap-2">
-                        Instances <span class="text-secondary opacity-50 fw-light">—— Developer Area</span>
+                        Instances <span class="text-secondary opacity-50 fw-light d-none d-md-inline">—— Developer Area</span>
                     </h2>
                     <p class="text-secondary opacity-75 mt-1 mb-0 fs-6">
                         Author labs, build them into images, deploy running copies, share with your team.
@@ -59,7 +59,7 @@ if (strpos($_SERVER['REQUEST_URI'] ?? '', '/instances/trash') !== false) {
                 </div>
             </div>
             
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center flex-wrap gap-2">
                 <button class="btn instance-action-btn instance-action-primary d-flex align-items-center gap-2 rounded-pill px-4 fw-bold">
                     <i class='bx bx-plus-circle'></i> Create template
                 </button>

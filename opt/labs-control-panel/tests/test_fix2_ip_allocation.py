@@ -202,6 +202,36 @@ class DockerClaimConcurrencyTest(unittest.TestCase):
         )
 
 
+    def test_sticky_claim_skips_address_held_by_live_container(self):
+        # Registry row is free again (stale cleanup) but Docker still shows a
+        # *different* container on the octet: a redeploy must not collide.
+        self.assertEqual(
+            claim_docker_ip(self.col, "10.99.250.", "owner", "tester", low=3, high=5),
+            "10.99.250.3",
+        )
+        release_docker_ip(self.col, "owner")
+        got = claim_docker_ip(
+            self.col, "10.99.250.", "newlab", "tester",
+            prev_ip="10.99.250.3",
+            network_text="owner 10.99.250.3/20 ",
+            low=3, high=5,
+        )
+        self.assertEqual(got, "10.99.250.4")
+
+    def test_sticky_claim_reuses_address_held_by_same_container(self):
+        self.assertEqual(
+            claim_docker_ip(self.col, "10.99.250.", "owner", "tester", low=3, high=5),
+            "10.99.250.3",
+        )
+        got = claim_docker_ip(
+            self.col, "10.99.250.", "owner", "tester",
+            prev_ip="10.99.250.3",
+            network_text="owner 10.99.250.3/20 ",
+            low=3, high=5,
+        )
+        self.assertEqual(got, "10.99.250.3")
+
+
 class _CollectionDB:
     """Minimal db[collection] mapping for apply_repair, backed by throwaways."""
 

@@ -199,6 +199,17 @@ RewriteRule ^roadmaps$ app/roadmaps/dashboard.php [L,QSA]
 RewriteRule ^roadmaps/new/?$ app/roadmaps/new.php [L,QSA]
 RewriteRule ^roadmaps/([a-z0-9-]+)/?$ app/roadmaps/roadmap_view.php?slug=$1 [L,QSA]
 
+# Coming Soon modules — placeholders for features not built yet.
+# Must stay before the /<username> profile catch-all below.
+RewriteRule ^events/?$   app/coming-soon.php?module=events   [L,QSA]
+RewriteRule ^recent/?$   app/coming-soon.php?module=recent   [L,QSA]
+RewriteRule ^code/?$     app/coming-soon.php?module=code     [L,QSA]
+RewriteRule ^syllabus/?$ app/coming-soon.php?module=syllabus [L,QSA]
+RewriteRule ^clubs/?$    app/coming-soon.php?module=clubs    [L,QSA]
+RewriteRule ^clans/?$    app/coming-soon.php?module=clans    [L,QSA]
+RewriteRule ^lucky/?$    app/coming-soon.php?module=lucky    [L,QSA]
+RewriteRule ^discussion(/.*)?$ app/coming-soon.php?module=discussions [L,QSA]
+
 # Root-level pages — extensionless URLs (e.g. /about → about.php)
 RewriteCond %{ENV:REDIRECT_STATUS} ^$
 RewriteCond %{REQUEST_URI} !\.php$
