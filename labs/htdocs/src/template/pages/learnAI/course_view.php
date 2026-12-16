@@ -663,78 +663,120 @@ html[data-coreui-theme="light"] pre code.hljs .hljs-addition { color: #22863a !i
 html[data-coreui-theme="light"] pre code.hljs .hljs-deletion { color: #b31d28 !important; background-color: #ffeef0 !important; }
 .hide-scrollbar::-webkit-scrollbar { display: none; }
 
-/* Responsive Adjustments — mobile: all three panels full-width stacked */
+/* Responsive Adjustments — mobile: all three panels side-by-side,
+   Panel 1 narrow compact sidebar, Panel 2 flexible content, Panel 3 AI card */
 @media (max-width: 991.98px) {
     .learn-app-wrapper { height: auto !important; min-height: 100vh; overflow: auto !important; }
     body { overflow: auto !important; }
-    .flex-row { flex-direction: column !important; }
-    .split-panel-body { flex-direction: column !important; flex-wrap: wrap !important; gap: 0 !important; }
-    #learn-panel-1, #learn-panel-2, #learn-panel-3 {
-        width: 100% !important;
+    .flex-row { flex-direction: row !important; flex-wrap: nowrap !important; }
+    .split-panel-body { flex-direction: row !important; flex-wrap: nowrap !important; gap: 0 !important; }
+    #learn-panel-1 {
+        width: 70px !important;
+        min-width: 70px !important;
+        max-width: 70px !important;
         height: auto !important;
+        flex: 0 0 70px !important;
+        flex-grow: 0 !important;
+        flex-shrink: 0 !important;
+        flex-basis: 70px !important;
+        display: flex !important;
+        visibility: visible !important;
+    }
+    #learn-panel-2 {
+        width: auto !important;
         min-width: 0 !important;
-        max-width: 100% !important;
+        height: auto !important;
+        flex: 1 1 0% !important;
         flex-grow: 1 !important;
         flex-shrink: 1 !important;
-        flex-basis: 100% !important;
+        flex-basis: 0% !important;
         display: flex !important;
+        visibility: visible !important;
     }
-    #learn-panel-2 { width: auto !important; min-width: 0 !important; }
+    #learn-panel-3 {
+        width: auto !important;
+        min-width: 0 !important;
+        height: auto !important;
+        flex: 0 0 auto !important;
+        flex-grow: 0 !important;
+        flex-shrink: 1 !important;
+        flex-basis: auto !important;
+        display: flex !important;
+        visibility: visible !important;
+    }
     #learn-panel-1.auto-compact, #learn-panel-1[data-state="collapsed"] {
-        width: 100% !important; flex-basis: 100% !important;
+        width: 70px !important; min-width: 70px !important; max-width: 70px !important;
+        flex-basis: 70px !important;
     }
     #learn-panel-1 .outline-compact { display: flex !important; }
     #learn-panel-1 .outline-full { display: none !important; }
     .pane-resizer { display: none !important; }
-    #learn-panel-3 { display: flex !important; }
 }
 </style>
 <script>
-// Force mobile stack layout for LearnAI three-panel view.
+// Force mobile side-by-side layout for LearnAI three-panel view.
 // Runs after window load so it overrides inline styles set by learnAI.js restorePaneWidths().
+// Matches the sample site: Panel 1 narrow compact sidebar, Panel 2 flexible content,
+// Panel 3 AI card — all visible side-by-side on mobile.
 (function() {
     if (!(window.matchMedia && window.matchMedia('(max-width: 991.98px)').matches)) return;
-    function applyMobileStack() {
+    function applyMobileLayout() {
         var p1 = document.getElementById('learn-panel-1');
         var p2 = document.getElementById('learn-panel-2');
         var p3 = document.getElementById('learn-panel-3');
         var body = document.querySelector('.split-panel-body') || document.querySelector('.learn-app-wrapper');
         if (body) {
-            body.style.setProperty('flex-direction', 'column', 'important');
-            body.style.setProperty('flex-wrap', 'wrap', 'important');
+            body.style.setProperty('flex-direction', 'row', 'important');
+            body.style.setProperty('flex-wrap', 'nowrap', 'important');
             body.style.setProperty('gap', '0', 'important');
         }
-        [p1, p2, p3].forEach(function(p) {
-            if (!p) return;
-            p.style.setProperty('width', '100%', 'important');
-            p.style.setProperty('min-width', '0', 'important');
-            p.style.setProperty('max-width', '100%', 'important');
-            p.style.setProperty('height', 'auto', 'important');
-            p.style.setProperty('flex-grow', '1', 'important');
-            p.style.setProperty('flex-shrink', '1', 'important');
-            p.style.setProperty('flex-basis', '100%', 'important');
-            p.style.setProperty('display', 'flex', 'important');
-            p.style.setProperty('visibility', 'visible', 'important');
-        });
-        if (p3) p3.style.setProperty('display', 'flex', 'important');
-        var gutters = document.querySelectorAll('.gutter-horizontal, .pane-resizer');
-        gutters.forEach(function(g) { g.style.setProperty('display', 'none', 'important'); });
-        // Force outline compact view on mobile (small sidebar)
         if (p1) {
             p1.setAttribute('data-state', 'collapsed');
             p1.classList.add('auto-compact');
             p1.style.setProperty('width', '70px', 'important');
+            p1.style.setProperty('min-width', '70px', 'important');
+            p1.style.setProperty('max-width', '70px', 'important');
+            p1.style.setProperty('height', 'auto', 'important');
+            p1.style.setProperty('flex', '0 0 70px', 'important');
+            p1.style.setProperty('flex-grow', '0', 'important');
+            p1.style.setProperty('flex-shrink', '0', 'important');
             p1.style.setProperty('flex-basis', '70px', 'important');
+            p1.style.setProperty('display', 'flex', 'important');
+            p1.style.setProperty('visibility', 'visible', 'important');
             var compact = p1.querySelector('.outline-compact');
             var full = p1.querySelector('.outline-full');
             if (compact) { compact.style.setProperty('display', 'flex', 'important'); compact.classList.remove('d-none'); }
             if (full) { full.style.setProperty('display', 'none', 'important'); full.classList.add('d-none'); }
         }
+        if (p2) {
+            p2.style.setProperty('width', 'auto', 'important');
+            p2.style.setProperty('min-width', '0', 'important');
+            p2.style.setProperty('height', 'auto', 'important');
+            p2.style.setProperty('flex', '1 1 0%', 'important');
+            p2.style.setProperty('flex-grow', '1', 'important');
+            p2.style.setProperty('flex-shrink', '1', 'important');
+            p2.style.setProperty('flex-basis', '0%', 'important');
+            p2.style.setProperty('display', 'flex', 'important');
+            p2.style.setProperty('visibility', 'visible', 'important');
+        }
+        if (p3) {
+            p3.style.setProperty('width', 'auto', 'important');
+            p3.style.setProperty('min-width', '0', 'important');
+            p3.style.setProperty('height', 'auto', 'important');
+            p3.style.setProperty('flex', '0 0 auto', 'important');
+            p3.style.setProperty('flex-grow', '0', 'important');
+            p3.style.setProperty('flex-shrink', '1', 'important');
+            p3.style.setProperty('flex-basis', 'auto', 'important');
+            p3.style.setProperty('display', 'flex', 'important');
+            p3.style.setProperty('visibility', 'visible', 'important');
+        }
+        var gutters = document.querySelectorAll('.gutter-horizontal, .pane-resizer');
+        gutters.forEach(function(g) { g.style.setProperty('display', 'none', 'important'); });
     }
     if (document.readyState === 'loading') {
-        window.addEventListener('load', applyMobileStack);
+        window.addEventListener('load', applyMobileLayout);
     } else {
-        setTimeout(applyMobileStack, 0);
+        setTimeout(applyMobileLayout, 0);
     }
 })();
 </script>
