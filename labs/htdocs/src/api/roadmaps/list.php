@@ -36,7 +36,13 @@ if ($render === 'json') {
             $query = ['visibility' => 'public']; break;
         case 'continue':
             $query = ['user_id' => $userId, 'progress' => ['$gt' => 0, '$lt' => 100]]; break;
-        case 'liked': case 'my_likes':
+        case 'my_likes': case 'liked':
+            $likedRoadmapIds = $db->ai_roadmap_likes->distinct('roadmap_id', ['user_id' => $userId]);
+            $likedObjectIds = array_map(function($id) {
+                return is_object($id) ? $id : new MongoDB\BSON\ObjectId($id);
+            }, $likedRoadmapIds);
+            $query = ['_id' => ['$in' => $likedObjectIds]];
+            break;
         case 'editor': case 'interacted':
             $query = ['$or' => [['user_id' => $userId], ['visibility' => 'public']]]; break;
         default:
@@ -111,7 +117,13 @@ switch ($filter) {
         $query = ['visibility' => 'public']; break;
     case 'continue':
         $query = ['user_id' => $userId, 'progress' => ['$gt' => 0, '$lt' => 100]]; break;
-    case 'liked': case 'my_likes':
+    case 'my_likes': case 'liked':
+        $likedRoadmapIds = $db->ai_roadmap_likes->distinct('roadmap_id', ['user_id' => $userId]);
+        $likedObjectIds = array_map(function($id) {
+            return is_object($id) ? $id : new MongoDB\BSON\ObjectId($id);
+        }, $likedRoadmapIds);
+        $query = ['_id' => ['$in' => $likedObjectIds]];
+        break;
     case 'editor': case 'interacted':
         $query = ['$or' => [['user_id' => $userId], ['visibility' => 'public']]]; break;
     default:

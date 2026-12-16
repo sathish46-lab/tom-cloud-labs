@@ -11,10 +11,26 @@ $levelFilter = $_GET['level'] ?? '';
 
 // Restore saved preference from DB if no GET params
 if (empty($filter) || empty($levelFilter)) {
-    $savedPref = $db->global_settings->findOne(['user_id' => $currentUserId, 'key' => 'roadmap_filter']);
-    if ($savedPref) {
-        if (empty($filter)) $filter = $savedPref['value'] ?? 'all';
-        if (empty($levelFilter)) $levelFilter = $savedPref['level'] ?? 'all';
+    $savedPref = $db->users->findOne(['email' => $user->getEmail()]);
+    if ($savedPref && isset($savedPref['ui_preferences']['roadmap_filter'])) {
+        $rawValue = $savedPref['ui_preferences']['roadmap_filter'];
+        // Normalize: MongoDB may return stdClass object or array
+        if (is_object($rawValue) && !is_array($rawValue)) {
+            $rawValue = (array) $rawValue;
+        }
+        if (is_string($rawValue)) {
+            $decoded = json_decode($rawValue, true);
+            if (is_array($decoded) && isset($decoded['filter'])) {
+                if (empty($filter)) $filter = $decoded['filter'];
+                if (empty($levelFilter)) $levelFilter = $decoded['level'] ?? 'all';
+            } else {
+                if (empty($filter)) $filter = $rawValue;
+                if (empty($levelFilter)) $levelFilter = 'all';
+            }
+        } elseif (is_array($rawValue) && isset($rawValue['filter'])) {
+            if (empty($filter)) $filter = $rawValue['filter'];
+            if (empty($levelFilter)) $levelFilter = $rawValue['level'] ?? 'all';
+        }
     } else {
         if (empty($filter)) $filter = 'all';
         if (empty($levelFilter)) $levelFilter = 'all';
@@ -30,6 +46,13 @@ switch ($filter) {
         break;
     case 'public': case 'explore':
         $query = ['visibility' => 'public'];
+        break;
+    case 'my_likes': case 'liked':
+        $likedRoadmapIds = $db->ai_roadmap_likes->distinct('roadmap_id', ['user_id' => $currentUserId]);
+        $likedObjectIds = array_map(function($id) {
+            return is_object($id) ? $id : new MongoDB\BSON\ObjectId($id);
+        }, $likedRoadmapIds);
+        $query = ['_id' => ['$in' => $likedObjectIds]];
         break;
     default:
         $query = ['$or' => [['user_id' => $currentUserId], ['visibility' => 'public']]];
@@ -389,7 +412,7 @@ function rmFilterLevel(level) {
 
 function rmSavePreference() {
     var fd = new FormData();
-    fd.append('preference_id', 'roadmap_filters');
+    fd.append('preference_id', 'roadmap_filter');
     fd.append('value', JSON.stringify({ filter: rmCurrentFilter, level: rmCurrentLevel }));
     fetch('/api/user/preference_save', { method: 'POST', body: fd }).catch(function() {});
 }
