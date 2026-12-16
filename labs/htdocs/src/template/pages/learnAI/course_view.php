@@ -690,41 +690,51 @@ html[data-coreui-theme="light"] pre code.hljs .hljs-deletion { color: #b31d28 !i
 }
 </style>
 <script>
-// Force mobile stack layout for LearnAI three-panel view (overrides inline styles set by JS)
+// Force mobile stack layout for LearnAI three-panel view.
+// Runs after window load so it overrides inline styles set by learnAI.js restorePaneWidths().
 (function() {
     if (!(window.matchMedia && window.matchMedia('(max-width: 991.98px)').matches)) return;
-    var p1 = document.getElementById('learn-panel-1');
-    var p2 = document.getElementById('learn-panel-2');
-    var p3 = document.getElementById('learn-panel-3');
-    var body = document.querySelector('.split-panel-body') || document.querySelector('.learn-app-wrapper');
-    if (body) {
-        body.style.setProperty('flex-direction', 'column', 'important');
-        body.style.setProperty('flex-wrap', 'wrap', 'important');
-        body.style.setProperty('gap', '0', 'important');
+    function applyMobileStack() {
+        var p1 = document.getElementById('learn-panel-1');
+        var p2 = document.getElementById('learn-panel-2');
+        var p3 = document.getElementById('learn-panel-3');
+        var body = document.querySelector('.split-panel-body') || document.querySelector('.learn-app-wrapper');
+        if (body) {
+            body.style.setProperty('flex-direction', 'column', 'important');
+            body.style.setProperty('flex-wrap', 'wrap', 'important');
+            body.style.setProperty('gap', '0', 'important');
+        }
+        [p1, p2, p3].forEach(function(p) {
+            if (!p) return;
+            p.style.setProperty('width', '100%', 'important');
+            p.style.setProperty('min-width', '0', 'important');
+            p.style.setProperty('max-width', '100%', 'important');
+            p.style.setProperty('height', 'auto', 'important');
+            p.style.setProperty('flex-grow', '1', 'important');
+            p.style.setProperty('flex-shrink', '1', 'important');
+            p.style.setProperty('flex-basis', '100%', 'important');
+            p.style.setProperty('display', 'flex', 'important');
+            p.style.setProperty('visibility', 'visible', 'important');
+        });
+        if (p3) p3.style.setProperty('display', 'flex', 'important');
+        var gutters = document.querySelectorAll('.gutter-horizontal, .pane-resizer');
+        gutters.forEach(function(g) { g.style.setProperty('display', 'none', 'important'); });
+        // Force outline compact view on mobile (small sidebar)
+        if (p1) {
+            p1.setAttribute('data-state', 'collapsed');
+            p1.classList.add('auto-compact');
+            p1.style.setProperty('width', '70px', 'important');
+            p1.style.setProperty('flex-basis', '70px', 'important');
+            var compact = p1.querySelector('.outline-compact');
+            var full = p1.querySelector('.outline-full');
+            if (compact) { compact.style.setProperty('display', 'flex', 'important'); compact.classList.remove('d-none'); }
+            if (full) { full.style.setProperty('display', 'none', 'important'); full.classList.add('d-none'); }
+        }
     }
-    [p1, p2, p3].forEach(function(p) {
-        if (!p) return;
-        p.style.setProperty('width', '100%', 'important');
-        p.style.setProperty('min-width', '0', 'important');
-        p.style.setProperty('max-width', '100%', 'important');
-        p.style.setProperty('height', 'auto', 'important');
-        p.style.setProperty('flex-grow', '1', 'important');
-        p.style.setProperty('flex-shrink', '1', 'important');
-        p.style.setProperty('flex-basis', '100%', 'important');
-        p.style.setProperty('display', 'flex', 'important');
-        p.style.setProperty('visibility', 'visible', 'important');
-    });
-    if (p3) p3.style.setProperty('display', 'flex', 'important');
-    var gutters = document.querySelectorAll('.gutter-horizontal, .pane-resizer');
-    gutters.forEach(function(g) { g.style.setProperty('display', 'none', 'important'); });
-    // Force outline compact view on mobile
-    if (p1) {
-        p1.setAttribute('data-state', 'collapsed');
-        p1.classList.add('auto-compact');
-        var compact = p1.querySelector('.outline-compact');
-        var full = p1.querySelector('.outline-full');
-        if (compact) { compact.style.setProperty('display', 'flex', 'important'); compact.classList.remove('d-none'); }
-        if (full) { full.style.setProperty('display', 'none', 'important'); full.classList.add('d-none'); }
+    if (document.readyState === 'loading') {
+        window.addEventListener('load', applyMobileStack);
+    } else {
+        setTimeout(applyMobileStack, 0);
     }
 })();
 </script>
