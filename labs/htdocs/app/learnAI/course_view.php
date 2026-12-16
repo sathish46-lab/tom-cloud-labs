@@ -14,7 +14,14 @@ if (!$lesson_id) {
     exit;
 }
 
-Session::$pageTitle = $chapter_id ? "Chapter Content | Learn AI" : "Lesson Details | Learn AI";
+$db = DatabaseConnection::getDefaultDatabase();
+$lesson = $db->ai_lessons->findOne(['_id' => new MongoDB\BSON\ObjectId($lesson_id)]);
+$chapter = null;
+if ($chapter_id) {
+    $chapter = $db->ai_chapters->findOne(['_id' => new MongoDB\BSON\ObjectId($chapter_id)]);
+}
+$pageTitlePart = $lesson ? ($lesson['title'] ?? 'Lesson Details') : 'Lesson Details';
+Session::$pageTitle = 'Learn | ' . $pageTitlePart;
 Session::set('is_learn_ai', true);
 // Session::set('footer', true);
 Session::addCustomJs('/js/learnAI/layout.js');

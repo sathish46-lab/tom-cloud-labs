@@ -23,6 +23,8 @@ if ($lesson && strcasecmp($lesson['visibility'] ?? 'Public', 'Private') === 0 &&
     exit;
 }
 
+Session::$pageTitle = 'Learn | ' . ($lesson['title'] ?? 'Lesson Details');
+
 $isAiAssistUnlocked = $isAuthor;
 if (!$isAuthor && $user && $lesson) {
     try {
@@ -664,7 +666,9 @@ html[data-coreui-theme="light"] pre code.hljs .hljs-deletion { color: #b31d28 !i
 .hide-scrollbar::-webkit-scrollbar { display: none; }
 
 /* Responsive Adjustments — mobile: all three panels side-by-side,
-   Panel 1 narrow compact sidebar, Panel 2 flexible content, Panel 3 AI card */
+   Panel 1 narrow compact sidebar, Panel 2 flexible content, Panel 3 AI card.
+   !important on panel width/flex to override SCSS defaults; JS gutter-resize
+   uses setProperty(..., 'important') so it can still adjust panels live. */
 @media (max-width: 991.98px) {
     .learn-app-wrapper { height: auto !important; min-height: 100vh; overflow: auto !important; }
     body { overflow: auto !important; }
@@ -697,7 +701,7 @@ html[data-coreui-theme="light"] pre code.hljs .hljs-deletion { color: #b31d28 !i
         width: auto !important;
         min-width: 0 !important;
         height: auto !important;
-        flex: 0 0 auto !important;
+        flex: 0 1 auto !important;
         flex-grow: 0 !important;
         flex-shrink: 1 !important;
         flex-basis: auto !important;
@@ -710,7 +714,6 @@ html[data-coreui-theme="light"] pre code.hljs .hljs-deletion { color: #b31d28 !i
     }
     #learn-panel-1 .outline-compact { display: flex !important; }
     #learn-panel-1 .outline-full { display: none !important; }
-    .pane-resizer { display: none !important; }
 }
 </style>
 <script>
@@ -763,15 +766,14 @@ html[data-coreui-theme="light"] pre code.hljs .hljs-deletion { color: #b31d28 !i
             p3.style.setProperty('width', 'auto', 'important');
             p3.style.setProperty('min-width', '0', 'important');
             p3.style.setProperty('height', 'auto', 'important');
-            p3.style.setProperty('flex', '0 0 auto', 'important');
+            p3.style.setProperty('flex', '0 1 auto', 'important');
             p3.style.setProperty('flex-grow', '0', 'important');
             p3.style.setProperty('flex-shrink', '1', 'important');
             p3.style.setProperty('flex-basis', 'auto', 'important');
             p3.style.setProperty('display', 'flex', 'important');
             p3.style.setProperty('visibility', 'visible', 'important');
         }
-        var gutters = document.querySelectorAll('.gutter-horizontal, .pane-resizer');
-        gutters.forEach(function(g) { g.style.setProperty('display', 'none', 'important'); });
+        // Gutters stay visible on mobile so panels can be resized by dragging.
     }
     if (document.readyState === 'loading') {
         window.addEventListener('load', applyMobileLayout);
