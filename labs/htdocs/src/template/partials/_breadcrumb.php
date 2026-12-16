@@ -1,5 +1,5 @@
 <?php
-$titleParts = explode(' / ', Session::$pageTitle);
+$titleParts = array_map('trim', preg_split('/\s*\|\s*|\s*\/\s*/', Session::$pageTitle));
 $labHash = Session::get('full_instance_hash');
 $challengeHash = Session::get('challenge_instance_hash');
 
@@ -98,15 +98,28 @@ foreach ($titleParts as $index => $part) {
         $url = "/challenges/achievements/$challengeHash";
     } elseif (stripos($lowerPart, 'leader') !== false && $challengeHash) {
         $url = "/challenges/leaderboard/$challengeHash";
+    } elseif (stripos($lowerPart, 'learn') !== false) {
+        $url = '/learn';
+    } elseif (stripos($lowerPart, 'roadmaps') !== false || stripos($lowerPart, 'roadmap') !== false) {
+        $url = '/roadmaps';
     }
 
-    $href = $url ? $url : '#';
-    $boostAttr = ($href === '/' || $href === '/home' || stripos($href, '/logout') !== false) ? ' hx-boost="false"' : '';
+    $href = $url ? $url : (($isLast) ? ($_SERVER['REQUEST_URI'] ?? '/') : '#');
+    $boostAttr = ' hx-boost="false"';
+    $isDeadLink = ($href === '#');
     
     if ($isLast) {
-        echo '<li class="breadcrumb-item active"><a href="' . $href . '"' . $boostAttr . ' class="text-decoration-none fw-semibold" style="color: var(--cui-body-color); font-size: 0.85rem;">' . htmlspecialchars($displayPart) . '</a></li>';
+        if ($isDeadLink) {
+            echo '<li class="breadcrumb-item active" aria-current="page"><span class="text-decoration-none fw-semibold" style="color: var(--cui-body-color); font-size: 0.85rem; cursor: default;">' . htmlspecialchars($displayPart) . '</span></li>';
+        } else {
+            echo '<li class="breadcrumb-item active" aria-current="page"><a href="' . $href . '"' . $boostAttr . ' class="text-decoration-none fw-semibold" style="color: var(--cui-body-color); font-size: 0.85rem;">' . htmlspecialchars($displayPart) . '</a></li>';
+        }
     } else {
-        echo '<li class="breadcrumb-item"><a href="' . $href . '"' . $boostAttr . ' class="text-decoration-none fw-medium" style="color: var(--cui-secondary-color); font-size: 0.85rem;">' . htmlspecialchars($displayPart) . '</a></li>';
+        if ($isDeadLink) {
+            echo '<li class="breadcrumb-item"><span class="text-decoration-none fw-medium" style="color: var(--cui-secondary-color); font-size: 0.85rem; cursor: default;">' . htmlspecialchars($displayPart) . '</span></li>';
+        } else {
+            echo '<li class="breadcrumb-item"><a href="' . $href . '"' . $boostAttr . ' class="text-decoration-none fw-medium" style="color: var(--cui-secondary-color); font-size: 0.85rem;">' . htmlspecialchars($displayPart) . '</a></li>';
+        }
     }
 }
 ?>

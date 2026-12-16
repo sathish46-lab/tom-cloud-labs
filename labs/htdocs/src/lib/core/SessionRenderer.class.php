@@ -45,13 +45,14 @@ class SessionRenderer {
 
             // Build htmx-page-bootstrap JSON for breadcrumb + page metadata
             $pageTitle = Session::$pageTitle ?? 'Dashboard';
-            $titleParts = array_map('trim', explode(' / ', $pageTitle));
+            $titleParts = array_map('trim', preg_split('/\s*\|\s*|\s*\/\s*/', $pageTitle));
             $labHash = Session::get('full_instance_hash');
             $challengeHash = Session::get('challenge_instance_hash');
             $breadcrumbs = [];
             $pathSoFar = '';
             $hasLabsContext = false;
             $hasChallengesContext = false;
+            $count = count($titleParts);
 
             foreach ($titleParts as $index => $part) {
                 $lowerPart = strtolower($part);
@@ -107,11 +108,14 @@ class SessionRenderer {
                     $url = "/challenges/achievements/$challengeHash";
                 } elseif (stripos($lowerPart, 'leader') !== false && $challengeHash) {
                     $url = "/challenges/leaderboard/$challengeHash";
+                } elseif (stripos($lowerPart, 'learn') !== false) {
+                    $url = '/learn';
+                } elseif (stripos($lowerPart, 'roadmaps') !== false || stripos($lowerPart, 'roadmap') !== false) {
+                    $url = '/roadmaps';
                 }
 
                 if ($url === null) {
-                    $pathSoFar .= '/' . $lowerPart;
-                    $url = $pathSoFar;
+                    $url = ($index === $count - 1) ? ($_SERVER['REQUEST_URI'] ?? '/') : '#';
                 }
 
                 $breadcrumbs[] = ['name' => $part, 'uri' => $url];

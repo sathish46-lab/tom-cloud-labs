@@ -821,10 +821,20 @@ document.body.addEventListener('htmx:afterSettle', function(e) {
         var html = '';
         data.breadcrumbs.forEach(function(crumb, i) {
             var isLast = (i === data.breadcrumbs.length - 1);
+            var isDead = (crumb.uri === '#');
+            var lastUri = data.uri || window.location.pathname;
             if (isLast) {
-                html += '<li class="breadcrumb-item active" aria-current="page"><span class="fw-semibold" style="color: var(--cui-body-color); font-size: 0.85rem;">' + crumb.name + '</span></li>';
+                if (isDead) {
+                    html += '<li class="breadcrumb-item active" aria-current="page"><a href="' + lastUri + '" hx-boost="false" class="text-decoration-none fw-semibold" style="color: var(--cui-body-color); font-size: 0.85rem;">' + crumb.name + '</a></li>';
+                } else {
+                    html += '<li class="breadcrumb-item active" aria-current="page"><a href="' + lastUri + '" hx-boost="false" class="text-decoration-none fw-semibold" style="color: var(--cui-body-color); font-size: 0.85rem;">' + crumb.name + '</a></li>';
+                }
             } else {
-                html += '<li class="breadcrumb-item"><a href="' + crumb.uri + '" class="text-decoration-none fw-medium" style="color: var(--cui-secondary-color); font-size: 0.85rem;">' + crumb.name + '</a></li>';
+                if (isDead) {
+                    html += '<li class="breadcrumb-item"><span class="text-decoration-none fw-medium" style="color: var(--cui-secondary-color); font-size: 0.85rem; cursor: default;">' + crumb.name + '</span></li>';
+                } else {
+                    html += '<li class="breadcrumb-item"><a href="' + crumb.uri + '" hx-boost="false" class="text-decoration-none fw-medium" style="color: var(--cui-secondary-color); font-size: 0.85rem;">' + crumb.name + '</a></li>';
+                }
             }
         });
         bc.innerHTML = html;
