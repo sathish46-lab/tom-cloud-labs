@@ -319,6 +319,25 @@ try {
             let currentFilterTab = 'all';
             let currentFilterLevel = 'All Levels';
 
+            // Read filter state from rendered DOM (PHP applies correct filter).
+            // This is authoritative and works on both full load and HTMX navigation
+            // (where window.TOM_CONFIG may be stale from a previous page).
+            const allFilterBtns = document.querySelectorAll('.lesson-filter-btn[data-filter]');
+            allFilterBtns.forEach(btn => {
+                const style = btn.getAttribute('style') || '';
+                if (style.includes('var(--cui-primary-rgb)') && style.includes('color: var(--cui-primary)')) {
+                    currentFilterTab = btn.getAttribute('data-filter') || 'all';
+                }
+            });
+            const levelBtnEl = document.getElementById('lessonLevelDropdownBtn');
+            if (levelBtnEl) {
+                const txt = levelBtnEl.textContent.trim();
+                if (txt && txt !== 'All Levels') {
+                    currentFilterLevel = txt;
+                }
+            }
+
+            // Fallback to TOM_CONFIG (only used if DOM doesn't reflect it)
             const filterPrefs = (window.TOM_CONFIG && window.TOM_CONFIG.ui_preferences && window.TOM_CONFIG.ui_preferences.learn_ai_filters) || null;
             if (filterPrefs) {
                 let fPref = filterPrefs;
@@ -996,10 +1015,10 @@ try {
             if (targetId === 'learn-panel-1') {
                 // On mobile, allow full width — no min clamp
                 if (window.matchMedia && window.matchMedia('(max-width: 991.98px)').matches) {
-                    target.style.width = newWidth + 'px';
-                    target.style.flexBasis = newWidth + 'px';
-                    target.style.flexGrow = '0';
-                    target.style.flexShrink = '0';
+                    target.style.setProperty('width', newWidth + 'px', 'important');
+                    target.style.setProperty('flexBasis', newWidth + 'px', 'important');
+                    target.style.setProperty('flexGrow', '0', 'important');
+                    target.style.setProperty('flexShrink', '0', 'important');
                     this.setOutlineState(target, newWidth > 175 ? 'expanded' : 'collapsed');
                     return;
                 }
@@ -1023,10 +1042,10 @@ try {
             } else if (targetId === 'learn-panel-3') {
                 // On mobile, allow full width — no min clamp
                 if (window.matchMedia && window.matchMedia('(max-width: 991.98px)').matches) {
-                    target.style.width = newWidth + 'px';
-                    target.style.flexBasis = newWidth + 'px';
-                    target.style.flexGrow = '0';
-                    target.style.flexShrink = '0';
+                    target.style.setProperty('width', newWidth + 'px', 'important');
+                    target.style.setProperty('flexBasis', newWidth + 'px', 'important');
+                    target.style.setProperty('flexGrow', '0', 'important');
+                    target.style.setProperty('flexShrink', '0', 'important');
                     return;
                 }
                 var minW = 300;
