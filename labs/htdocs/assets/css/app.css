@@ -15693,12 +15693,6 @@ body {
   background-color: rgba(231, 76, 60, 0.1) !important;
   color: #e74c3c !important;
 }
-[data-coreui-theme=light] span.badge:not([class*=bg-]) {
-  color: #ffffff !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.5px;
-  padding: 4px 10px !important;
-}
 [data-coreui-theme=light] {
   /* Badge-neon: transparent outline badges — darker colors for light theme */
 }

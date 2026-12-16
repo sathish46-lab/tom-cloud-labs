@@ -67,13 +67,6 @@
     color: #e74c3c !important;
   }
 
-  span.badge:not([class*="bg-"]) {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.5px;
-    padding: 4px 10px !important;
-  }
-
   /* Badge-neon: transparent outline badges — darker colors for light theme */
   .badge-neon-success {
     color: #1a9c54 !important;
