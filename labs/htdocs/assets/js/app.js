@@ -24470,10 +24470,10 @@ try {
             if (targetId === 'learn-panel-1') {
                 // On mobile, allow full width — no min clamp
                 if (window.matchMedia && window.matchMedia('(max-width: 991.98px)').matches) {
-                    target.style.width = newWidth + 'px';
-                    target.style.flexBasis = newWidth + 'px';
-                    target.style.flexGrow = '0';
-                    target.style.flexShrink = '0';
+                    target.style.setProperty('width', newWidth + 'px', 'important');
+                    target.style.setProperty('flexBasis', newWidth + 'px', 'important');
+                    target.style.setProperty('flexGrow', '0', 'important');
+                    target.style.setProperty('flexShrink', '0', 'important');
                     this.setOutlineState(target, newWidth > 175 ? 'expanded' : 'collapsed');
                     return;
                 }
@@ -24497,10 +24497,10 @@ try {
             } else if (targetId === 'learn-panel-3') {
                 // On mobile, allow full width — no min clamp
                 if (window.matchMedia && window.matchMedia('(max-width: 991.98px)').matches) {
-                    target.style.width = newWidth + 'px';
-                    target.style.flexBasis = newWidth + 'px';
-                    target.style.flexGrow = '0';
-                    target.style.flexShrink = '0';
+                    target.style.setProperty('width', newWidth + 'px', 'important');
+                    target.style.setProperty('flexBasis', newWidth + 'px', 'important');
+                    target.style.setProperty('flexGrow', '0', 'important');
+                    target.style.setProperty('flexShrink', '0', 'important');
                     return;
                 }
                 var minW = 300;
