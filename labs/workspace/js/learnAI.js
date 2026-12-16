@@ -840,6 +840,10 @@ try {
         },
 
         restorePaneWidths: function () {
+            // On mobile, let CSS media query handle stacking — do not apply saved split sizes
+            if (window.matchMedia && window.matchMedia('(max-width: 991.98px)').matches) {
+                return;
+            }
             var prefs = (window.TOM_CONFIG && window.TOM_CONFIG.ui_preferences) || {};
 
             ['outlineSidebar', 'courseSidebar', 'paneAI'].forEach(function(id) {
@@ -990,6 +994,15 @@ try {
             var isP3Visible = p3 && !p3.classList.contains('d-none') && p3.offsetWidth > 0;
 
             if (targetId === 'learn-panel-1') {
+                // On mobile, allow full width — no min clamp
+                if (window.matchMedia && window.matchMedia('(max-width: 991.98px)').matches) {
+                    target.style.width = newWidth + 'px';
+                    target.style.flexBasis = newWidth + 'px';
+                    target.style.flexGrow = '0';
+                    target.style.flexShrink = '0';
+                    this.setOutlineState(target, newWidth > 175 ? 'expanded' : 'collapsed');
+                    return;
+                }
                 var minW = 70;
                 var p3W = isP3Visible ? p3.offsetWidth : 0;
                 var maxW = totalW - 300 - p3W - 16;
@@ -1008,6 +1021,14 @@ try {
 
                 this.setOutlineState(target, newWidth > 175 ? 'expanded' : 'collapsed');
             } else if (targetId === 'learn-panel-3') {
+                // On mobile, allow full width — no min clamp
+                if (window.matchMedia && window.matchMedia('(max-width: 991.98px)').matches) {
+                    target.style.width = newWidth + 'px';
+                    target.style.flexBasis = newWidth + 'px';
+                    target.style.flexGrow = '0';
+                    target.style.flexShrink = '0';
+                    return;
+                }
                 var minW = 300;
                 var p1W = p1 ? p1.offsetWidth : 70;
                 var maxW = totalW - 300 - p1W - 16;
