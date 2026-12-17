@@ -133,12 +133,12 @@ class REST {
 
             include $file;
 
-            // Dynamically call the endpoint function
+            // Dynamically call the endpoint function if it exists (new-style).
+            // If the file is a legacy standalone script that calls api_json()
+            // directly, just let it run — it will send its own response.
             if (function_exists($func)) {
                 $this->$func();
-            } else {
-                $this->response($this->json(['error' => 'endpoint_not_callable']), 404);
-            }
+            } // else: standalone script already sent its own response via api_json()
         }
     }
 
