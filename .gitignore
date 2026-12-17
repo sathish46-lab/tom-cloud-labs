@@ -13,6 +13,11 @@
 !/.gitleaks.toml
 !/README.md
 !/.gitlab-ci.yml
+!/package.json
+!/package-lock.json
+!/.prettierrc.json
+!/.php-cs-fixer.dist.php
+!/php-cs-fixer.phar
 !/session.json
 !/Dockerfile
 !/docker-compose.yml
@@ -92,6 +97,8 @@ vpn-api/**/logs/
 # Ignore editor files
 # =========================
 .vscode/
+!/.vscode/
+!/.vscode/*.json
 .idea/
 *.swp
 

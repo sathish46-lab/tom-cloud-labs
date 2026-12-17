@@ -1,0 +1,13 @@
+{
+    "editor.formatOnSave": true,
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "[php]": {
+        "editor.defaultFormatter": "FriendsOfPHP.php-cs-fixer",
+        "editor.formatOnSave": true
+    },
+    "php-cs-fixer.onsave": true,
+    "php-cs-fixer.path": "${workspaceFolder}/php-cs-fixer.phar",
+    "php-cs-fixer.config": ".php-cs-fixer.dist.php",
+    "prettier.requireConfig": false,
+    "prettier.resolveGlobalModules": true
+}
