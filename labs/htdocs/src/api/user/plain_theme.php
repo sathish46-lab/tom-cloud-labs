@@ -84,7 +84,7 @@ $user = AuthMiddleware::requireAuth();
             <div id="picker-palettes" class="picker-mode d-none">
                 <label class="small fw-bold text-white d-block mb-3 opacity-50 tracking-widest uppercase" style="font-size: 9px;">Web Palettes</label>
                 <div class="palette-grid">
-                    <?php 
+                    <?php
                     $webColors = ['#F44336','#E91E63','#9C27B0','#673AB7','#3F51B5','#2196F3','#03A9F4','#00BCD4','#009688','#4CAF50','#8BC34A','#CDDC39','#FFEB3B','#FFC107','#FF9800','#FF5722','#795548','#9E9E9E','#607D8B','#000000','#FFFFFF'];
                     foreach($webColors as $c): ?>
                         <div class="palette-item" style="background: <?= $c ?>" onclick="TomBG.setPlainColor('<?= $c ?>')"></div>
@@ -96,7 +96,7 @@ $user = AuthMiddleware::requireAuth();
             <div id="picker-pencils" class="picker-mode d-none">
                 <label class="small fw-bold text-white d-block mb-3 opacity-50 tracking-widest uppercase" style="font-size: 9px;">Professional Pencils</label>
                 <div class="pencils-container">
-                    <?php 
+                    <?php
                     $pencils = [
                         '#064e3b', '#0a1914', '#022c22', '#010d12', '#1e293b', '#334155', '#475569', '#64748b', '#94a3b8', '#cbd5e1', '#f8fafc',
                         '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', '#10b981', '#06b6d4',

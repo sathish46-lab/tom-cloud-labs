@@ -6,7 +6,6 @@
  * @user sathish
  * @date January 3rd, 2026 22:03:43
  */
-
 class ObjectNotSupportedException extends Exception {
 
     protected $message = "The type of data you supplied is not supported.";

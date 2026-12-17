@@ -303,7 +303,7 @@ try {
         </div>
         <div class="card-body p-4">
             <div class="row g-4">
-                <?php foreach ($knownLabs as $labKey => $labName): 
+                <?php foreach ($knownLabs as $labKey => $labName):
                     $adminIconMap = [
                         'essentials' => 'bxl-tux',
                         'docker_lab' => 'bxl-docker',
@@ -351,7 +351,7 @@ try {
                         'minio'      => 'S3 compatible object storage server for storing unstructured data.'
                     ];
                     $lDesc = $labDescriptions[$labKey] ?? 'Configure default features for this lab environment.';
-                    
+
                     $adminIconMap = [
                         'essentials' => 'bxl-tux',
                         'docker_lab' => 'bxl-docker',
@@ -376,19 +376,19 @@ try {
                 </div>
                 
                 <div class="row g-3">
-                <?php 
+                <?php
                     $applicableFeatures = [
                         'essentials' => ['always_on', 'http_proxies', 'startup_script', 'expose_web'],
                         'docker_lab' => ['always_on', 'http_proxies', 'startup_script', 'expose_web'],
                         'minio'      => ['always_on', 'startup_script'],
                         'n8n'        => ['always_on', 'startup_script']
                     ];
-                    
-                    foreach ($featuresList as $featKey => $featLabel): 
+
+                    foreach ($featuresList as $featKey => $featLabel):
                         $currentLabSupported = \TomLabs\Labs\LabFeatures::getSupportedFeatures($labKey);
                         $isChecked = in_array($featKey, $currentLabSupported, true);
                         $isApplicable = in_array($featKey, $applicableFeatures[$labKey] ?? []);
-                        
+
                         $featureDetails = [
                             'always_on' => ['icon' => 'bx-power-off', 'desc' => 'Keep the lab running indefinitely without automatic shutdown.'],
                             'http_proxies' => ['icon' => 'bx-globe', 'desc' => 'Allow custom HTTP port proxying for web services.'],

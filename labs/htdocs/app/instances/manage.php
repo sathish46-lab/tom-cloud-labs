@@ -58,4 +58,3 @@ if (!empty($_GET['tab']) && $isAjax) {
 
 Session::$pageTitle = "Instances - " . htmlspecialchars($instance['name'] ?? $hash) . " | Tom Labs";
 Session::loadMaster('instances/manage.php', ['slug' => $hash]);
-

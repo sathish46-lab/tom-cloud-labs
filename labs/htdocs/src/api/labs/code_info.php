@@ -105,7 +105,7 @@ try {
 
     // Render modal content
     echo '<div class="p-1">';
-    
+
     // Description
     echo '<p class="text-white-50 small mb-3">' . htmlspecialchars($config['description']) . '</p>';
 

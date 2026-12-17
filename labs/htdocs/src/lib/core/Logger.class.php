@@ -11,17 +11,17 @@
  *   {"timestamp":"2025-01-15T10:30:00+05:30","level":"info","message":"User logged in","context":{"user_id":123},"request_id":"abc123","ip":"1.2.3.4","uri":"/api/login","method":"POST"}
  */
 class Logger {
-    
+
     const LEVEL_DEBUG   = 'debug';
     const LEVEL_INFO    = 'info';
     const LEVEL_WARNING = 'warning';
     const LEVEL_ERROR   = 'error';
     const LEVEL_CRITICAL = 'critical';
-    
+
     private static ?string $requestId = null;
     private static ?string $logFile = null;
     private static string $minLevel = self::LEVEL_DEBUG;
-    
+
     private static array $levelPriority = [
         self::LEVEL_DEBUG   => 0,
         self::LEVEL_INFO    => 1,
@@ -29,25 +29,25 @@ class Logger {
         self::LEVEL_ERROR   => 3,
         self::LEVEL_CRITICAL => 4,
     ];
-    
+
     /**
      * Initialize logger (call once per request).
      */
     public static function init(): void {
         self::$requestId = self::generateRequestId();
-        
+
         // Determine log file from config
         if (class_exists('Session') && method_exists('Session', 'getEnvironment')) {
             $env = Session::getEnvironment();
         } else {
             $env = 'local';
         }
-        
+
         $configLog = '';
         if (function_exists('get_config')) {
             $configLog = get_config('app_log') ?? '';
         }
-        
+
         if (!empty($configLog)) {
             self::$logFile = $configLog;
         } elseif ($env === 'production') {
@@ -55,14 +55,14 @@ class Logger {
         } else {
             self::$logFile = sys_get_temp_dir() . '/labs_app.log';
         }
-        
+
         // Ensure log directory exists
         $dir = dirname(self::$logFile);
         if (!is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
     }
-    
+
     /**
      * Get or generate request ID.
      */
@@ -72,28 +72,28 @@ class Logger {
         }
         return self::$requestId;
     }
-    
+
     /**
      * Set minimum log level.
      */
     public static function setMinLevel(string $level): void {
         self::$minLevel = $level;
     }
-    
+
     // --- Convenience methods ---
-    
+
     public static function debug(string $message, array $context = []): void {
         self::log(self::LEVEL_DEBUG, $message, $context);
     }
-    
+
     public static function info(string $message, array $context = []): void {
         self::log(self::LEVEL_INFO, $message, $context);
     }
-    
+
     public static function warning(string $message, array $context = []): void {
         self::log(self::LEVEL_WARNING, $message, $context);
     }
-    
+
     public static function error(string $message, array $context = [], ?Throwable $exception = null): void {
         if ($exception !== null) {
             $context['exception'] = [
@@ -106,7 +106,7 @@ class Logger {
         }
         self::log(self::LEVEL_ERROR, $message, $context);
     }
-    
+
     public static function critical(string $message, array $context = [], ?Throwable $exception = null): void {
         if ($exception !== null) {
             $context['exception'] = [
@@ -119,7 +119,7 @@ class Logger {
         }
         self::log(self::LEVEL_CRITICAL, $message, $context);
     }
-    
+
     /**
      * Core log method — writes structured JSON.
      */
@@ -130,12 +130,12 @@ class Logger {
         if ($currentPriority < $minPriority) {
             return;
         }
-        
+
         // Initialize if needed
         if (self::$logFile === null) {
             self::init();
         }
-        
+
         // Auto-detect user
         $userId = null;
         if (class_exists('Session')) {
@@ -146,7 +146,7 @@ class Logger {
                 $userId = $_SESSION['username'];
             }
         }
-        
+
         $entry = [
             'timestamp' => (new DateTime())->format('c'),
             'level' => $level,
@@ -158,28 +158,28 @@ class Logger {
             'uri' => $_SERVER['REQUEST_URI'] ?? '',
             'method' => $_SERVER['REQUEST_METHOD'] ?? '',
         ];
-        
+
         // Remove null values for cleaner logs
         $entry = array_filter($entry, fn($v) => $v !== null);
-        
+
         $json = json_encode($entry, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        
+
         // Write to file (atomic append)
         @error_log($json . "\n", 3, self::$logFile);
-        
+
         // Also write to stderr in CLI
         if (php_sapi_name() === 'cli') {
             fwrite(STDERR, $json . "\n");
         }
     }
-    
+
     /**
      * Generate a unique request ID for tracing.
      */
     private static function generateRequestId(): string {
         return bin2hex(random_bytes(8));
     }
-    
+
     /**
      * Get client IP address.
      */

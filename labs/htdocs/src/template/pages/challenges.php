@@ -4,7 +4,7 @@
  * Location: /src/template/pages/challenges.php
  */
 $user = Session::getUser();
-$userId = (int)$user->getUserId();
+$userId = (int) $user->getUserId();
 
 // Load dynamic challenges configuration from JSON
 $jsonPath = __DIR__ . '/../../config/challenges.json';
@@ -19,7 +19,10 @@ $db = DatabaseConnection::getDefaultDatabase();
 $username = $user->getUsername();
 
 // Fetch running challenges to correctly label "Running" vs "Instance Down"
-$runningInstancesCursor = $db->challenge_instances->find(['username' => $username, 'status' => 'running']);
+$runningInstancesCursor = $db->challenge_instances->find([
+    'username' => $username,
+    'status' => 'running',
+]);
 $runningInstances = [];
 $runningHashes = [];
 foreach ($runningInstancesCursor as $ri) {
@@ -34,9 +37,14 @@ $allInstancesCursor = $db->challenge_instances->find(['username' => $username]);
 $challengeProgress = [];
 foreach ($allInstancesCursor as $instance) {
     $key = str_replace('_', '-', $instance['challenge_id'] ?? '');
-    if (!$key) continue;
+    if (!$key) {
+        continue;
+    }
     $completed = $instance['challenges_completed'] ?? 0;
-    if (!isset($challengeProgress[$key]) || $completed > $challengeProgress[$key]) {
+    if (
+        !isset($challengeProgress[$key]) ||
+        $completed > $challengeProgress[$key]
+    ) {
         $challengeProgress[$key] = $completed;
     }
 }
@@ -53,9 +61,13 @@ $percent = $total > 0 ? ($running / $total) * 100 : 0;
 ?>
 
 <?php if (isset($_GET['ajax'])) {
-    while (ob_get_level()) ob_end_clean();
+    while (ob_get_level()) {
+        ob_end_clean();
+    }
 } ?>
-<script>window.savedChallengeFilters = <?= json_encode($_SESSION['challenge_filters'] ?? []) ?>;</script>
+<script>window.savedChallengeFilters = <?= json_encode(
+    $_SESSION['challenge_filters'] ?? [],
+) ?>;</script>
 
 <?php if (!isset($_GET['ajax'])): ?>
 <div class="blur mb-3 rounded-0 p-4">
@@ -184,121 +196,169 @@ $percent = $total > 0 ? ($running / $total) * 100 : 0;
 
 <div class="container-fluid px-3">
     <div id="challengesGrid" class="row g-3 pb-5 position-relative">
-        <?php $cardIndex = 0; foreach ($challenges as $c): ?>
         <?php
-            // STEP 1: Visibility - If 'card' parameter is false, hide the card completely
-            $isVisible = isset($c['card']) ? (bool)$c['card'] : true;
-            if (!$isVisible) {
-                continue;
-            }
+        $cardIndex = 0;
+        foreach ($challenges as $c): ?>
+        <?php
+        // STEP 1: Visibility - If 'card' parameter is false, hide the card completely
+        $isVisible = isset($c['card']) ? (bool) $c['card'] : true;
+        if (!$isVisible) {
+            continue;
+        }
 
-            // STEP 2: Activation - Check combined release date/time and the 'challenge' enable flag
-            $releaseDateStr = isset($c['release_date']) ? $c['release_date'] : '';
-            $releaseTimeStr = isset($c['release_time']) ? $c['release_time'] : '12:00 AM';
-            $releaseTime = strtotime($releaseDateStr . ' ' . $releaseTimeStr);
-            if ($releaseTime === false) {
-                $releaseTime = 0;
-            }
-            
-            $isReleased = ($releaseTime <= time());
-            $isChallengeActive = isset($c['challenge']) ? (bool)$c['challenge'] : true;
-            
-            // Fully unlocked / deployable only if the release time has passed AND challenge flag is enabled
-            $isUnlocked = ($isReleased && $isChallengeActive);
+        // STEP 2: Activation - Check combined release date/time and the 'challenge' enable flag
+        $releaseDateStr = isset($c['release_date']) ? $c['release_date'] : '';
+        $releaseTimeStr = isset($c['release_time'])
+            ? $c['release_time']
+            : '12:00 AM';
+        $releaseTime = strtotime($releaseDateStr . ' ' . $releaseTimeStr);
+        if ($releaseTime === false) {
+            $releaseTime = 0;
+        }
 
-            $labId = $c['lab_id'];
-            $normalizedId = str_replace('_', '-', $labId);
-            $completedTasks = $challengeProgress[$normalizedId] ?? 0;
-            
-            // Get total tasks for this challenge from DB or JSON
-            $tasksCursor = $db->challenge_tasks->find(['lab_id' => $labId]);
-            $totalTasksForLab = count($tasksCursor ? $tasksCursor->toArray() : []);
-            if ($totalTasksForLab === 0) {
-                $totalTasksForLab = count($tasksData[$labId] ?? $tasksData[$normalizedId] ?? []);
-            }
-            if ($totalTasksForLab === 0) {
-                $totalTasksForLab = 1; // Default to 1 to avoid division by zero
-            }
+        $isReleased = $releaseTime <= time();
+        $isChallengeActive = isset($c['challenge'])
+            ? (bool) $c['challenge']
+            : true;
 
-            $isCompleted = ($completedTasks >= $totalTasksForLab && $totalTasksForLab > 0);
-            $isPartial = ($completedTasks > 0 && $completedTasks < $totalTasksForLab);
+        // Fully unlocked / deployable only if the release time has passed AND challenge flag is enabled
+        $isUnlocked = $isReleased && $isChallengeActive;
 
-            // Compute ribbon styles dynamically
-            if ($isUnlocked) {
-                if ($isCompleted) {
-                    $ribbonText1 = $c['ribbon_text1'] ?? 'FINISHED';
-                    $ribbonClass = 'live-ribbon'; // Green
-                } else if ($isPartial) {
-                    $ribbonText1 = $c['ribbon_text1'] ?? 'PARTIAL';
-                    $ribbonClass = 'event-retired-ribbon'; // Orange
-                } else {
-                    $ribbonText1 = $c['ribbon_text1'] ?? 'ACTIVE';
-                    $ribbonClass = $c['ribbon_class'] ?? 'event-ended-ribbon'; // Red
-                }
+        $labId = $c['lab_id'];
+        $normalizedId = str_replace('_', '-', $labId);
+        $completedTasks = $challengeProgress[$normalizedId] ?? 0;
+
+        // Get total tasks for this challenge from DB or JSON
+        $tasksCursor = $db->challenge_tasks->find(['lab_id' => $labId]);
+        $totalTasksForLab = count($tasksCursor ? $tasksCursor->toArray() : []);
+        if ($totalTasksForLab === 0) {
+            $totalTasksForLab = count(
+                $tasksData[$labId] ?? ($tasksData[$normalizedId] ?? []),
+            );
+        }
+        if ($totalTasksForLab === 0) {
+            $totalTasksForLab = 1; // Default to 1 to avoid division by zero
+        }
+
+        $isCompleted =
+            $completedTasks >= $totalTasksForLab && $totalTasksForLab > 0;
+        $isPartial = $completedTasks > 0 && $completedTasks < $totalTasksForLab;
+
+        // Compute ribbon styles dynamically
+        if ($isUnlocked) {
+            if ($isCompleted) {
+                $ribbonText1 = $c['ribbon_text1'] ?? 'FINISHED';
+                $ribbonClass = 'live-ribbon'; // Green
+            } elseif ($isPartial) {
+                $ribbonText1 = $c['ribbon_text1'] ?? 'PARTIAL';
+                $ribbonClass = 'event-retired-ribbon'; // Orange
             } else {
-                $ribbonText1 = $c['ribbon_text1'] ?? (!$isReleased ? 'Upcoming' : 'Not Active');
-                $ribbonClass = $c['ribbon_class'] ?? 'event-retired-ribbon';
+                $ribbonText1 = $c['ribbon_text1'] ?? 'ACTIVE';
+                $ribbonClass = $c['ribbon_class'] ?? 'event-ended-ribbon'; // Red
             }
-            
-            $ribbonText2 = $c['ribbon_text2'] ?? 'Yukthi';
-            
-            // Grayscale layout if locked
-            $cardLockedClass = $isUnlocked ? '' : 'opacity-75 grayscale-locked';
-            
-            $isRunning = in_array($c['lab_id'], $runningInstances);
-            $instanceHash = $isRunning ? ($runningHashes[$c['lab_id']] ?? 'N/A') : 'Not Running';
-            $statusText = $isUnlocked ? ($isRunning ? 'Running' : 'Instance Down') : (!$isReleased ? 'Coming Soon' : 'Not Active');
-            $statusColorClass = $isRunning ? 'text-success' : 'text-white-50';
+        } else {
+            $ribbonText1 =
+                $c['ribbon_text1'] ??
+                (!$isReleased ? 'Upcoming' : 'Not Active');
+            $ribbonClass = $c['ribbon_class'] ?? 'event-retired-ribbon';
+        }
 
-            $cardTitle = strtolower(htmlspecialchars($c['name'] ?? ''));
-            $cardTagsArray = array_map(function($t){ return strtolower($t['text']); }, $c['tags'] ?? []);
-            $cardTags = htmlspecialchars(implode(' ', $cardTagsArray));
-            $cardStatus = $isCompleted ? 'completed' : ($isPartial ? 'partial' : 'new');
-            $cardPlan = (isset($c['points']) && $c['points'] > 0) ? 'premium' : 'free';
-            $cardIsRetired = $isUnlocked ? 'false' : 'true';
+        $ribbonText2 = $c['ribbon_text2'] ?? 'Yukthi';
 
-            // Server-Side Filtering Logic
-            $sessFilters = $_SESSION['challenge_filters'] ?? [];
-            $qSearch = strtolower(trim($sessFilters['q'] ?? ''));
-            $fPlans = !empty($sessFilters['plan']) ? explode(',', $sessFilters['plan']) : [];
-            $fFilters = !empty($sessFilters['filter']) ? explode(',', $sessFilters['filter']) : [];
-            $fSorts = !empty($sessFilters['sort']) ? explode(',', $sessFilters['sort']) : [];
-            $fLevels = !empty($sessFilters['level']) ? explode(',', $sessFilters['level']) : [];
+        // Grayscale layout if locked
+        $cardLockedClass = $isUnlocked ? '' : 'opacity-75 grayscale-locked';
 
+        $isRunning = in_array($c['lab_id'], $runningInstances);
+        $instanceHash = $isRunning
+            ? $runningHashes[$c['lab_id']] ?? 'N/A'
+            : 'Not Running';
+        $statusText = $isUnlocked
+            ? ($isRunning
+                ? 'Running'
+                : 'Instance Down')
+            : (!$isReleased
+                ? 'Coming Soon'
+                : 'Not Active');
+        $statusColorClass = $isRunning ? 'text-success' : 'text-white-50';
 
-            $showCard = true;
-            
-            if ($qSearch !== '') {
-                if (strpos($cardTitle, $qSearch) === false && strpos($cardTags, $qSearch) === false) {
-                    $showCard = false;
-                }
-            }
-            if ($showCard && !empty($fPlans) && !in_array($cardPlan, $fPlans)) {
+        $cardTitle = strtolower(htmlspecialchars($c['name'] ?? ''));
+        $cardTagsArray = array_map(function ($t) {
+            return strtolower($t['text']);
+        }, $c['tags'] ?? []);
+        $cardTags = htmlspecialchars(implode(' ', $cardTagsArray));
+        $cardStatus = $isCompleted
+            ? 'completed'
+            : ($isPartial
+                ? 'partial'
+                : 'new');
+        $cardPlan =
+            isset($c['points']) && $c['points'] > 0 ? 'premium' : 'free';
+        $cardIsRetired = $isUnlocked ? 'false' : 'true';
+
+        // Server-Side Filtering Logic
+        $sessFilters = $_SESSION['challenge_filters'] ?? [];
+        $qSearch = strtolower(trim($sessFilters['q'] ?? ''));
+        $fPlans = !empty($sessFilters['plan'])
+            ? explode(',', $sessFilters['plan'])
+            : [];
+        $fFilters = !empty($sessFilters['filter'])
+            ? explode(',', $sessFilters['filter'])
+            : [];
+        $fSorts = !empty($sessFilters['sort'])
+            ? explode(',', $sessFilters['sort'])
+            : [];
+        $fLevels = !empty($sessFilters['level'])
+            ? explode(',', $sessFilters['level'])
+            : [];
+
+        $showCard = true;
+
+        if ($qSearch !== '') {
+            if (
+                strpos($cardTitle, $qSearch) === false &&
+                strpos($cardTags, $qSearch) === false
+            ) {
                 $showCard = false;
             }
-            if ($showCard && !empty($fFilters)) {
-                $filterMatch = false;
-                foreach ($fFilters as $ff) {
-                    if ($ff === 'retired' && $cardIsRetired === 'true') $filterMatch = true;
-                    if (strpos($cardTags, $ff) !== false) $filterMatch = true;
+        }
+        if ($showCard && !empty($fPlans) && !in_array($cardPlan, $fPlans)) {
+            $showCard = false;
+        }
+        if ($showCard && !empty($fFilters)) {
+            $filterMatch = false;
+            foreach ($fFilters as $ff) {
+                if ($ff === 'retired' && $cardIsRetired === 'true') {
+                    $filterMatch = true;
                 }
-                if (!$filterMatch) $showCard = false;
+                if (strpos($cardTags, $ff) !== false) {
+                    $filterMatch = true;
+                }
             }
-            if ($showCard && !empty($fSorts) && !in_array($cardStatus, $fSorts)) {
+            if (!$filterMatch) {
                 $showCard = false;
             }
-            if ($showCard && !empty($fLevels)) {
-                $levelMatch = false;
-                foreach ($fLevels as $fl) {
-                    if (strpos($cardTags, $fl) !== false) $levelMatch = true;
+        }
+        if ($showCard && !empty($fSorts) && !in_array($cardStatus, $fSorts)) {
+            $showCard = false;
+        }
+        if ($showCard && !empty($fLevels)) {
+            $levelMatch = false;
+            foreach ($fLevels as $fl) {
+                if (strpos($cardTags, $fl) !== false) {
+                    $levelMatch = true;
                 }
-                if (!$levelMatch) $showCard = false;
             }
+            if (!$levelMatch) {
+                $showCard = false;
+            }
+        }
 
-            if (!$showCard) continue;
-            
-            $delay = $cardIndex * 0.1; // 100ms stagger between cards
-            $cardIndex++;
+        if (!$showCard) {
+            continue;
+        }
+
+        $delay = $cardIndex * 0.1; // 100ms stagger between cards
+        $cardIndex++;
         ?>
         <div class="col-12 col-md-6 col-xl-4 challenge-card-wrapper card-assemble"
              style="animation-delay: <?= $delay ?>s;"
@@ -312,36 +372,62 @@ $percent = $total > 0 ? ($running / $total) * 100 : 0;
                 <span class="<?= $ribbonClass ?> shadow-lg">
                     <span>
                         <?= htmlspecialchars($ribbonText1) ?><br>
-                        <small class="text-nowrap"><?= htmlspecialchars($ribbonText2) ?></small>
+                        <small class="text-nowrap"><?= htmlspecialchars(
+                            $ribbonText2,
+                        ) ?></small>
                     </span>
                 </span>
 
                 <!-- Cover Image & Content (Dynamic Height Layout to prevent badges hiding under card footer) -->
                 <div class="position-relative overflow-hidden" style="border-radius: 12px 12px 0 0;">
                     <!-- Cover Image Background (Absolute behind content) -->
-                    <img class="card-img labs-index-cover position-absolute top-0 start-0 w-100 h-100" src="<?= $c['image'] ?>" alt="<?= $c['name'] ?>" onerror="this.src='https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=2070&auto=format&fit=crop';">
+                    <img class="card-img labs-index-cover position-absolute top-0 start-0 w-100 h-100" src="<?= $c[
+                        'image'
+                    ] ?>" alt="<?= $c[
+    'name'
+] ?>" onerror="this.src='https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=2070&auto=format&fit=crop';">
                     
                     <!-- Content Overlay (Normal Relative Flow to dynamically expand height) -->
                     <div class="position-relative d-flex flex-column justify-content-between p-3 w-100" style="background: linear-gradient(to bottom, rgba(0, 0, 0, 0.1) 0%, rgba(0, 0, 0, 0.8) 100%); z-index: 2;">
                         <div class="d-flex flex-column gap-1 w-100">
                             <!-- Row 1: Title -->
-                            <h4 class="card-title text-white fw-bold mb-0 shadow-text"><?= htmlspecialchars($c['name']) ?></h4>
+                            <h4 class="card-title text-white fw-bold mb-0 shadow-text"><?= htmlspecialchars(
+                                $c['name'],
+                            ) ?></h4>
                             
                             <!-- Row 2: Status (Left) + Points (Right) aligned horizontally -->
                             <div class="d-flex justify-content-between align-items-center w-100 mt-1">
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="<?= $statusColorClass ?> small fw-bold" style="font-size: 0.8rem;"><?= $statusText ?></span>
                                     <div class="d-flex gap-2 ms-1">
-                                        <i class='bx bx-info-circle text-white-50 pointer transition-all hover-text-white' style="font-size: 0.9rem;" data-coreui-toggle="tooltip" title="<?= $isRunning ? 'Hash: ' . htmlspecialchars($instanceHash) : 'Instance Not Running' ?>" <?= $isRunning ? "data-copy=\"".htmlspecialchars($instanceHash)."\"" : "onclick=\"TomNotify.show('Start the lab to view its hash.', 'Notice', 'warning');\"" ?>></i>
-                                        <i class='bx bx-copy text-white-50 pointer transition-all hover-text-white' style="font-size: 0.9rem;" data-coreui-toggle="tooltip" title="Copy Lab ID" data-copy="<?= htmlspecialchars($c['lab_id']) ?>"></i>
-                                        <i class='bx bx-share-alt text-white-50 pointer transition-all hover-text-white' style="font-size: 0.9rem;" data-coreui-toggle="tooltip" title="Share Lab" data-copy="<?= htmlspecialchars((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . '/challenges/dashboard/' . $c['lab_id']) ?>"></i>
+                                        <i class='bx bx-info-circle text-white-50 pointer transition-all hover-text-white' style="font-size: 0.9rem;" data-coreui-toggle="tooltip" title="<?= $isRunning
+                                            ? 'Hash: ' .
+                                                htmlspecialchars($instanceHash)
+                                            : 'Instance Not Running' ?>" <?= $isRunning
+    ? "data-copy=\"" . htmlspecialchars($instanceHash) . "\""
+    : "onclick=\"TomNotify.show('Start the lab to view its hash.', 'Notice', 'warning');\"" ?>></i>
+                                        <i class='bx bx-copy text-white-50 pointer transition-all hover-text-white' style="font-size: 0.9rem;" data-coreui-toggle="tooltip" title="Copy Lab ID" data-copy="<?= htmlspecialchars(
+                                            $c['lab_id'],
+                                        ) ?>"></i>
+                                        <i class='bx bx-share-alt text-white-50 pointer transition-all hover-text-white' style="font-size: 0.9rem;" data-coreui-toggle="tooltip" title="Share Lab" data-copy="<?= htmlspecialchars(
+                                            (isset($_SERVER['HTTPS']) &&
+                                            $_SERVER['HTTPS'] === 'on'
+                                                ? 'https'
+                                                : 'http') .
+                                                '://' .
+                                                $_SERVER['HTTP_HOST'] .
+                                                '/challenges/dashboard/' .
+                                                $c['lab_id'],
+                                        ) ?>"></i>
                                     </div>
                                 </div>
                                 
                                 <div class="points-display text-end">
                                     <div class="d-flex align-items-center gap-1 justify-content-end">
                                         <i class='bx bxs-hot text-white' style="font-size: 1.25rem;"></i>
-                                        <h3 class="m-0 text-white fw-bold shadow-text" style="font-size: 1.6rem; line-height: 1;"><?= $c['points'] ?></h3>
+                                        <h3 class="m-0 text-white fw-bold shadow-text" style="font-size: 1.6rem; line-height: 1;"><?= $c[
+                                            'points'
+                                        ] ?></h3>
                                     </div>
                                 </div>
                             </div>
@@ -349,7 +435,11 @@ $percent = $total > 0 ? ($running / $total) * 100 : 0;
                             <!-- Row 3: Badges -->
                             <div class="d-flex gap-1 overflow-hidden mt-1" style="white-space: nowrap;">
                                 <?php foreach ($c['tags'] as $tag): ?>
-                                    <span class="badge <?= $tag['class'] ?> rounded-pill"><?= htmlspecialchars($tag['text']) ?></span>
+                                    <span class="badge <?= $tag[
+                                        'class'
+                                    ] ?> rounded-pill"><?= htmlspecialchars(
+     $tag['text'],
+ ) ?></span>
                                 <?php endforeach; ?>
                             </div>
                         </div>
@@ -368,30 +458,43 @@ $percent = $total > 0 ? ($running / $total) * 100 : 0;
                     <?php if ($isUnlocked): ?>
                         <div class="btn-group w-100 fused-btn-group rounded-pill overflow-hidden" role="group">
                             <a class="btn btn-success d-flex align-items-center justify-content-center gap-2 py-2 fw-bold" 
-                               href="/challenges/dashboard/<?= $c['lab_id'] ?>" style="font-size: 0.75rem; border: none;">
+                               href="/challenges/dashboard/<?= $c[
+                                   'lab_id'
+                               ] ?>" style="font-size: 0.75rem; border: none;">
                                 <i class='bx bxs-dashboard'></i> Dashboard
                             </a>
                             <a class="btn btn-danger d-flex align-items-center justify-content-center gap-2 py-2 fw-bold" 
-                               href="/challenges/challenges/<?= $c['lab_id'] ?>" style="font-size: 0.75rem; border: none;">
+                               href="/challenges/challenges/<?= $c[
+                                   'lab_id'
+                               ] ?>" style="font-size: 0.75rem; border: none;">
                                 <i class='bx bxs-bug'></i> Challenges
                             </a>
                             <a class="btn btn-info d-flex align-items-center justify-content-center gap-2 py-2 fw-bold" 
-                               href="/challenges/leaderboard/<?= $c['lab_id'] ?>" style="font-size: 0.75rem; border: none;">
+                               href="/challenges/leaderboard/<?= $c[
+                                   'lab_id'
+                               ] ?>" style="font-size: 0.75rem; border: none;">
                                 <i class='bx bx-line-chart'></i> Leaderboard
                             </a>
                         </div>
-                    <?php else: ?>
+                    <?php
+                        // Formats date/time in 12-hour AM/PM based Indian Standard Time
+
+                        else: ?>
                         <button class="btn btn-secondary w-100 rounded-pill py-2 fw-bold disabled d-flex align-items-center justify-content-center gap-2" 
                                 style="font-size: 0.75rem; border: none; background: rgba(255, 255, 255, 0.05); color: rgba(255, 255, 255, 0.45);">
                             <i class='bx bxs-lock-alt'></i> 
                             <?php if (!$isReleased): ?>
                                 <?php
-                                    // Formats date/time in 12-hour AM/PM based Indian Standard Time
-                                    $dateObj = new DateTime("@" . $releaseTime);
-                                    $dateObj->setTimezone(new DateTimeZone('Asia/Kolkata'));
-                                    $formattedReleaseTime = $dateObj->format('h:i A, M d, Y') . ' IST';
+                                $dateObj = new DateTime('@' . $releaseTime);
+                                $dateObj->setTimezone(
+                                    new DateTimeZone('Asia/Kolkata'),
+                                );
+                                $formattedReleaseTime =
+                                    $dateObj->format('h:i A, M d, Y') . ' IST';
                                 ?>
-                                Releasing: <?= htmlspecialchars($formattedReleaseTime) ?>
+                                Releasing: <?= htmlspecialchars(
+                                    $formattedReleaseTime,
+                                ) ?>
                             <?php else: ?>
                                 Challenge Locked
                             <?php endif; ?>
@@ -400,11 +503,14 @@ $percent = $total > 0 ? ($running / $total) * 100 : 0;
                 </div>
             </div>
         </div>
-        <?php endforeach; ?>
+        <?php endforeach;
+        ?>
     </div>
 </div>
 
-<?php if (isset($_GET['ajax'])) exit; ?>
+<?php if (isset($_GET['ajax'])) {
+    exit();
+} ?>
 
 <!-- Badge Explanation Modal -->
 <div class="modal fade" id="badgeExplanationModal" tabindex="-1" aria-labelledby="badgeExplanationModalLabel" aria-hidden="true">

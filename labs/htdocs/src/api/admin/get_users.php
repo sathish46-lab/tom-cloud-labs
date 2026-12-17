@@ -37,14 +37,14 @@ $users = [];
 foreach ($usersCursor as $u) {
     $uObj = new User($u['email']);
     $email = $u['email'];
-    
+
     // Generate Gravatar
     $gravatarHash = md5(strtolower(trim($email)));
     $avatar = $u['avatar'] ?? "https://www.gravatar.com/avatar/{$gravatarHash}?d=identicon&s=150";
-    
+
     $lastLoginTs = isset($u['last_login']) ? (is_numeric($u['last_login']) ? (int)$u['last_login'] : strtotime($u['last_login'])) : 0;
     $createdTs = isset($u['created_at']) ? (is_numeric($u['created_at']) ? (int)$u['created_at'] : strtotime($u['created_at'])) : 0;
-    
+
     $firstName = trim((string)($u['first_name'] ?? ''));
     $lastName  = trim((string)($u['last_name'] ?? ''));
     $displayName = $uObj->getFullName()

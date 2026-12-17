@@ -61,7 +61,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
     $chapter = null;
     $chapters = [];
     $modules = [];
-    
+
     if ($chapter_id) {
         $chapter = $db->ai_chapters->findOne(['_id' => new MongoDB\BSON\ObjectId($chapter_id)]);
     } else {
@@ -70,13 +70,13 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
             $modules[$chap['module_name']][] = $chap;
         }
     }
-    
+
     if ($chapter_id) {
         include __DIR__ . '/../../src/template/pages/learnAI/partials/chapter_content.php';
     } else {
         include __DIR__ . '/../../src/template/pages/learnAI/partials/course_overview.php';
     }
-    
+
     exit;
 }
 

@@ -19,8 +19,8 @@ $labTemplates = [
 $labsList = [];
 foreach ($labTemplates as $tmpl) {
     // 1. FIXED: Use the specific template ID so each lab has a unique hash
-    $hash = $user->getLabHash($tmpl['id']); 
-    
+    $hash = $user->getLabHash($tmpl['id']);
+
     $data = $db->machine_labs->findOne(['instance_hash' => $hash]);
 
     $status = 'offline';
@@ -56,6 +56,6 @@ Session::set('total_labs', count($labsList));
 
 // 2. Set variables for the template
 Session::set('labs_list', $labsList);
-Session::set('footer', false); 
+Session::set('footer', false);
 Session::$pageTitle = "Lab";
 Session::loadMaster();

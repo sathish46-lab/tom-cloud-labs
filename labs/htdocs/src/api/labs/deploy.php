@@ -23,18 +23,18 @@ if ($runId === '') {
 try {
     $db = DatabaseConnection::getDefaultDatabase();
     $col = $db->machine_labs;
-    
+
     $ipManager = new IPManager();
-    
+
     $rabbit = new RabbitClient();
     $log_topic = "logs." . $instanceHash;
-    
+
     // Flat structure: query by instance_hash directly
     $inst = $col->findOne(['instance_hash' => $instanceHash]);
     $existing = $inst ?: null;
 
     // 1. CAPTURE NEW UI FIELDS
-    $user_domains = $_POST['domains'] ?? []; 
+    $user_domains = $_POST['domains'] ?? [];
     $expose_web = (isset($_POST['expose_web']) && filter_var($_POST['expose_web'], FILTER_VALIDATE_BOOLEAN));
 
     if (!empty($user_domains)) {
@@ -42,7 +42,7 @@ try {
     }
     $code_domain = (!empty($_POST['code_domain'])) ? $_POST['code_domain'] : ($instanceHash . ".tomweb.shop");
     $gui_domain = (!empty($_POST['gui_domain_selector'])) ? $_POST['gui_domain_selector'] : ("gui-" . $instanceHash . ".tomweb.shop");
-    
+
     // HTTP Proxies
     $httpProxies = $existing['http_proxies'] ?? [];
     if (\TomLabs\Labs\LabFeatures::supports($labName, 'http_proxies')) {
@@ -60,7 +60,7 @@ try {
             }
         }
     }
-    
+
     // ssh_key_selection: array of key ObjectIds (24-hex), max 20, deduped.
     // Empty / absent => null => all enabled keys (default). Anything else => 400.
     $ssh_key_selection = null;
@@ -81,7 +81,7 @@ try {
         }
         $ssh_key_selection = count($cleaned) > 0 ? array_keys($cleaned) : null;
     }
-    
+
     if (!$existing || empty($existing['internal_ip'])) {
         // First deploy — reserve IP
         $selectedIp = $_POST['internal_ip'] ?? null;
@@ -98,7 +98,7 @@ try {
                 'username'      => $user->getUsername(),
                 'instance_hash' => $instanceHash,
                 'lab_type'      => $labName,
-                'internal_ip'   => $internalIp, 
+                'internal_ip'   => $internalIp,
                 'tunnel_ip'     => $internalIp,
                 'domains'       => $user_domains,
                 'code_domain'   => $code_domain,
@@ -126,11 +126,11 @@ try {
             ]],
             ['upsert' => true]
         );
-        
-        if (!$updateResult) { 
-            throw new Exception('Failed to create lab record'); 
+
+        if (!$updateResult) {
+            throw new Exception('Failed to create lab record');
         }
-        
+
     } else {
         // Redeploy — check if user selected different IP
         $selectedIp = $_POST['internal_ip'] ?? null;
@@ -146,7 +146,7 @@ try {
         $col->updateOne(
             ['instance_hash' => $instanceHash, 'username' => $user->getUsername()],
             ['$set' => [
-                'domains'      => $user_domains, 
+                'domains'      => $user_domains,
                 'expose_web'   => $expose_web,
                 'code_domain'  => $code_domain,
                 'gui_domain'   => $gui_domain,
@@ -178,7 +178,7 @@ try {
     // UPDATE DOMAIN INVENTORY STATUS
     $domainsCol = $db->domains;
     $domainsCol->updateMany(
-        ['user_id' => $user->getUserId()], 
+        ['user_id' => $user->getUserId()],
         ['$set' => ['in_use' => false]]
     );
 
@@ -192,8 +192,8 @@ try {
     // Trigger Python Orchestrator via QUEUE
     $work = [
         'action' => 'deploy',
-        'lab' => $labName, 
-        'hash' => $instanceHash, 
+        'lab' => $labName,
+        'hash' => $instanceHash,
         'user' => $user->getUsername(),
         'vsc_domain' => $code_domain,
         'run_id' => $runId,

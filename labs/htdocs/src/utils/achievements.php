@@ -13,7 +13,6 @@
  *
  * `metrics` keys are produced by achievements_metrics().
  */
-
 function achievements_metrics(array $user, $db): array
 {
     $email = (string)($user['email'] ?? '');

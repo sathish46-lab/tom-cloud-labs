@@ -136,10 +136,10 @@
         <hr class="opacity-10 my-3">
 
         <!-- 3. Dynamic Learning Sections from MongoDB -->
-        <?php 
+        <?php
         use TomLabs\Labs\Quiz;
         $sections = Quiz::getAllCategories();
-        
+
         foreach ($sections as $sectionName => $categories): ?>
         <div class="mb-5">
             <h4 class="fw-bold theme-text mb-3"><?= $sectionName ?></h4>

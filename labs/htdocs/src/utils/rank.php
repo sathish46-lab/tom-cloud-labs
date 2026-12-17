@@ -7,7 +7,6 @@
  * tier's floor. Titles are absolute (not percentile based) so they stay stable
  * while the user base changes.
  */
-
 const RANK_TIERS = [
     ['name' => 'Ninja Initiate',    'base' => 0],
     ['name' => 'Shadow Shinobi',    'base' => 150],

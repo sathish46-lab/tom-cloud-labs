@@ -6,7 +6,6 @@
  * @user root
  * @date January 7th, 2026 01:00:54
  */
-
 class UnsupportedDomainException extends Exception {
 
     protected $message = "The type of data you supplied is not supported.";

@@ -16,7 +16,7 @@ $isRetired    = Session::get('challenge_is_retired');
 $isRunning    = ($status === 'running' || $status === 'completed');
 
 $host      = $_SERVER['HTTP_HOST'] ?? 'localhost';
-$shareUrl  = "https://{$host}/challenges/challenges/{$labId}"; 
+$shareUrl  = "https://{$host}/challenges/challenges/{$labId}";
 
 $dbInstance = DatabaseConnection::getDefaultDatabase();
 $userProgress = $dbInstance->challenge_instances->findOne(['instance_hash' => $instanceHash]) ?? [];
@@ -82,7 +82,7 @@ $initS = str_pad($timeLeft % 60, 2, "0", STR_PAD_LEFT);
                         <?php elseif ($isRetired): ?>
                             <span class="badge bg-warning-gradient border border-white border-opacity-10 rounded-pill px-2 py-1"><?= htmlspecialchars($eventName) ?></span>
                         <?php endif; ?>
-                        <?php foreach (($tags ?? []) as $tag): 
+                        <?php foreach (($tags ?? []) as $tag):
                             if (is_array($tag)) {
                                 $tagText = $tag['text'] ?? '';
                                 $colorClass = $tag['class'] ?? 'bg-primary';

@@ -17,7 +17,7 @@ api_json(['error' => 'Missing job_id'], 400);
 
 try {
     $job = Quiz::getJobStatus($jobId);
-    
+
     if (!$job) {
 api_json(['error' => 'Job not found'], 400);
     }

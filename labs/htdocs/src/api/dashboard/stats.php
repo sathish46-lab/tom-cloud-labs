@@ -17,11 +17,11 @@ $activeLabs = $db->machine_labs->countDocuments([
     'status' => 'running'
 ]);
 
-$labsLimit = 5; 
+$labsLimit = 5;
 
 // 3. Get domain count
 $domainCount = $db->domains->countDocuments([
-    'user_id' => (string)$userId 
+    'user_id' => (string)$userId
 ]);
 
 if ($domainCount === 0) {
@@ -44,7 +44,7 @@ $allStats = file_exists($cacheFile) ? json_decode(file_get_contents($cacheFile),
 $labsList = [];
 foreach ($deployedLabs as $lab) {
     $hash = $lab['instance_hash'] ?? '';
-    
+
     // Retrieve real-time metrics for this specific lab from memory cache
     $metrics = ['status' => 'offline'];
     if (isset($allStats[$hash])) {

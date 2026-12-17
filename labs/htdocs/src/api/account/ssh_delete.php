@@ -12,11 +12,14 @@ if ($data === null || !is_array($data)) {
     $data = $_POST;
 }
 
-$keyId = $data['key_id'] ?? $data['id'] ?? null;
+$keyId = $data['key_id'] ?? ($data['id'] ?? null);
 
 // Validate presence and type
 if (!$keyId || !is_string($keyId) || trim($keyId) === '') {
-    api_json(['status' => 'error', 'error' => 'Missing or invalid key ID'], 400);
+    api_json(
+        ['status' => 'error', 'error' => 'Missing or invalid key ID'],
+        400,
+    );
 }
 
 // Validate ObjectId format by attempting construction.
@@ -30,19 +33,25 @@ try {
 $db = DatabaseConnection::getDefaultDatabase();
 
 // Verify the key exists, belongs to this user, and is not already deleted.
-    // Query by username (not user_id) because user_id is missing on older keys.
-    // This prevents IDOR (deleting another user's key) and double-delete errors.
-    $existingKey = $db->ssh_keys->findOne(
-        [
-            '_id' => $keyObjectId,
-            'username' => $user->getUsername(),
-            'status' => ['$ne' => 'deleted'],
-        ],
-        ['_id' => 1, 'public_key' => 1, 'title' => 1]
-    );
+// Query by username (not user_id) because user_id is missing on older keys.
+// This prevents IDOR (deleting another user's key) and double-delete errors.
+$existingKey = $db->ssh_keys->findOne(
+    [
+        '_id' => $keyObjectId,
+        'username' => $user->getUsername(),
+        'status' => ['$ne' => 'deleted'],
+    ],
+    ['_id' => 1, 'public_key' => 1, 'title' => 1],
+);
 
 if (!$existingKey) {
-    api_json(['status' => 'error', 'error' => 'SSH key not found or already revoked'], 404);
+    api_json(
+        [
+            'status' => 'error',
+            'error' => 'SSH key not found or already revoked',
+        ],
+        404,
+    );
 }
 
 // Soft-delete: mark as deleted with audit trail. Never physically remove
@@ -54,20 +63,29 @@ $updateResult = $db->ssh_keys->updateOne(
             'status' => 'deleted',
             'deleted_at' => new MongoDB\BSON\UTCDateTime(),
             'deleted_by' => $user->getEmail(),
-        ]
-    ]
+        ],
+    ],
 );
 
 if (!$updateResult->getModifiedCount()) {
-    api_json(['status' => 'error', 'error' => 'Failed to revoke key; no changes applied'], 500);
+    api_json(
+        [
+            'status' => 'error',
+            'error' => 'Failed to revoke key; no changes applied',
+        ],
+        500,
+    );
 }
 
 // Re-sync all containers so the deleted key is removed from authorized_keys.
 // escapeshellarg prevents shell injection; username is validated by AuthMiddleware.
-shell_exec("sudo labsctl syncuser " . escapeshellarg($user->getUsername()));
+shell_exec('sudo labsctl syncuser ' . escapeshellarg($user->getUsername()));
 
-api_json([
-    'status' => 'success',
-    'message' => 'SSH key revoked successfully',
-    'key_id' => (string)$keyId,
-], 200);
+api_json(
+    [
+        'status' => 'success',
+        'message' => 'SSH key revoked successfully',
+        'key_id' => (string) $keyId,
+    ],
+    200,
+);

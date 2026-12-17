@@ -42,14 +42,14 @@
                     <span class="badge bg-warning rounded-pill fw-bold text-lowercase">unverified</span>
                 <?php endif; ?>
                 
-                <?php 
+                <?php
                     // Add usage status badge
                     if (!isset($dm)) {
                         require_once __DIR__ . '/../../../../lib/core/DomainManager.class.php';
                         $dm = new DomainManager();
                     }
                     $usageInfo = $dm->getDomainUsage(Session::getUser()->getUserId(), $d['domain']);
-                    if ($usageInfo && isset($usageInfo['status']) && $usageInfo['status'] === 'running'): 
+                    if ($usageInfo && isset($usageInfo['status']) && $usageInfo['status'] === 'running'):
                 ?>
                     <span class="badge bg-primary rounded-pill fw-bold text-lowercase">in use</span>
                 <?php else: ?>
@@ -100,8 +100,8 @@
                     <span class="ms-1"><?= (strtolower($d['type']) == 'tom') ? 'Tom Lab' : 'Custom' ?></span>
                 </div>
                 
-                <?php 
-                    if ($usageInfo && isset($usageInfo['status']) && $usageInfo['status'] === 'running'): 
+                <?php
+                    if ($usageInfo && isset($usageInfo['status']) && $usageInfo['status'] === 'running'):
                 ?>
                     <div class="mb-1">
                         <b >Currently Used:</b> 

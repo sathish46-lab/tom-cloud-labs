@@ -1,7 +1,7 @@
 <?php
 
 class DatabaseConnection {
-    public static $client = null; 
+    public static $client = null;
     private static $db = null;
 
     /**
@@ -9,22 +9,22 @@ class DatabaseConnection {
      */
     public static function getClient() {
     if (self::$client === null) {
-        $uri = get_config('database_file'); 
-        
+        $uri = get_config('database_file');
+
         // T3: Add connection timeout to prevent hanging on unreachable MongoDB
         // Append timeout options to URI if not already present
         if (strpos($uri, 'serverSelectionTimeoutMS') === false) {
             $separator = (strpos($uri, '?') !== false) ? '&' : '?';
             $uri .= $separator . 'serverSelectionTimeoutMS=5000&connectTimeoutMS=5000';
         }
-        
+
         try {
             self::$client = new MongoDB\Client($uri);
-            
-            // PROFESSIONAL CONNECTION TEST: 
+
+            // PROFESSIONAL CONNECTION TEST:
             // Avoids deprecated Driver constants by using a raw command
             self::$client->selectDatabase('admin')->command(['ping' => 1]);
-            
+
         } catch (Exception $e) {
             error_log("DB CONNECTION ERROR: " . $e->getMessage());
             // Throw so the global exception handler in load.php can render
@@ -100,7 +100,7 @@ class DatabaseConnection {
     }
     public static function getNextSequence($name) {
     $db = self::getDefaultDatabase();
-    
+
     // Initialize if it doesn't exist
     $db->counters->updateOne(
         ['_id' => $name],

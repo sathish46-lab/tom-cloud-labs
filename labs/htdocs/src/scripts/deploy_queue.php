@@ -20,12 +20,12 @@ require_once __DIR__ . '/../load.php';
 class DeployQueue {
     private $db;
     private $collection;
-    
+
     public function __construct() {
         $this->db = DatabaseConnection::getDefaultDatabase();
         $this->collection = $this->db->deploy_queue;
     }
-    
+
     /**
      * Enqueue labs for deployment
      */
@@ -33,21 +33,21 @@ class DeployQueue {
         $labs = $this->findLabs($filters);
         $enqueued = 0;
         $skipped = 0;
-        
+
         foreach ($labs as $lab) {
             $hash = $lab['instance_hash'];
-            
+
             // Skip if already queued or deploying
             $existing = $this->collection->findOne([
                 'instance_hash' => $hash,
                 'status' => ['$in' => ['queued', 'processing']]
             ]);
-            
+
             if ($existing) {
                 $skipped++;
                 continue;
             }
-            
+
             $job = [
                 'instance_hash' => $hash,
                 'user_id' => $lab['user_id'] ?? null,
@@ -63,18 +63,18 @@ class DeployQueue {
                 'retries' => 0,
                 'max_retries' => $options['max_retries'] ?? 2
             ];
-            
+
             $this->collection->insertOne($job);
             $enqueued++;
         }
-        
+
         return [
             'enqueued' => $enqueued,
             'skipped' => $skipped,
             'total' => count($labs)
         ];
     }
-    
+
     /**
      * Process queue with throttle
      */
@@ -82,7 +82,7 @@ class DeployQueue {
         $processed = 0;
         $failed = 0;
         $started = time();
-        
+
         while ((time() - $started) < $timeout) {
             // Get next queued job
             $job = $this->collection->findOneAndUpdate(
@@ -93,12 +93,12 @@ class DeployQueue {
                 ]],
                 ['sort' => ['created_at' => 1]]
             );
-            
+
             if (!$job) {
                 // No more jobs
                 break;
             }
-            
+
             // Check throttle
             $processing = $this->collection->countDocuments(['status' => 'processing']);
             if ($processing > $throttle) {
@@ -111,10 +111,10 @@ class DeployQueue {
                 );
                 continue;
             }
-            
+
             // Execute deploy
             $result = $this->executeDeploy($job);
-            
+
             if ($result['success']) {
                 $this->collection->updateOne(
                     ['_id' => $job['_id']],
@@ -128,7 +128,7 @@ class DeployQueue {
             } else {
                 $retries = ($job['retries'] ?? 0) + 1;
                 $maxRetries = $job['max_retries'] ?? 2;
-                
+
                 if ($retries < $maxRetries) {
                     // Retry
                     $this->collection->updateOne(
@@ -153,20 +153,20 @@ class DeployQueue {
                 }
             }
         }
-        
+
         return [
             'processed' => $processed,
             'failed' => $failed,
             'remaining' => $this->collection->countDocuments(['status' => 'queued'])
         ];
     }
-    
+
     /**
      * Execute deploy using labsctl
      */
     private function executeDeploy(array $job): array {
         $hash = $job['instance_hash'];
-        
+
         // Act as the lab's own DB owner (never as a caller-controlled identity)
         // so the owner gate on `labsctl deploy` passes.
         $labDoc = $this->db->machine_labs->findOne(['instance_hash' => $hash]);
@@ -180,19 +180,19 @@ class DeployQueue {
                 'error' => 'no lab owner for instance ' . $hash,
             ];
         }
-        
+
         // Call labsctl deploy
         $cmd = "labsctl deploy --hash=" . escapeshellarg($hash) . " --user=" . escapeshellarg($username) . " 2>&1";
         $output = [];
         $exitCode = 0;
-        
+
         exec($cmd, $output, $exitCode);
-        
+
         $outputStr = implode("\n", $output);
-        
+
         // Update instance status in DB
         $this->updateInstanceStatus($hash, $exitCode === 0 ? 'deploying' : 'error');
-        
+
         return [
             'success' => $exitCode === 0,
             'exit_code' => $exitCode,
@@ -200,7 +200,7 @@ class DeployQueue {
             'error' => $exitCode !== 0 ? $outputStr : null
         ];
     }
-    
+
     /**
      * Update instance status in machine_labs
      */
@@ -213,32 +213,32 @@ class DeployQueue {
             ]]
         );
     }
-    
+
     /**
      * Find labs matching filters
      */
     private function findLabs(array $filters): array {
         $query = [];
-        
+
         if (!empty($filters['status'])) {
             $query['status'] = $filters['status'];
         }
-        
+
         if (!empty($filters['email'])) {
             $query['email'] = ['$regex' => $filters['email'], '$options' => 'i'];
         }
-        
+
         if (!empty($filters['user_id'])) {
             $query['user_id'] = (int)$filters['user_id'];
         }
-        
+
         if (!empty($filters['hash'])) {
             $query['instance_hash'] = $filters['hash'];
         }
-        
+
         return $this->db->machine_labs->find($query)->toArray();
     }
-    
+
     /**
      * Get queue status
      */
@@ -254,24 +254,24 @@ class DeployQueue {
             ])->toArray()
         ];
     }
-    
+
     /**
      * Health check: compare DB status vs actual container state
      */
     public function healthCheck(): array {
         $labs = $this->db->machine_labs->find([])->toArray();
         $results = [];
-        
+
         foreach ($labs as $lab) {
             $hash = $lab['instance_hash'];
             $dbStatus = $lab['status'] ?? 'unknown';
-            
+
             // Check actual container state
             $containerStatus = $this->getContainerStatus($hash);
-            
+
             $mismatch = false;
             $expectedStatus = $dbStatus;
-            
+
             // Determine expected status based on container state
             if ($containerStatus === 'running') {
                 $expectedStatus = 'running';
@@ -280,11 +280,11 @@ class DeployQueue {
             } elseif ($containerStatus === 'not_found') {
                 $expectedStatus = 'not_deployed';
             }
-            
+
             if ($dbStatus !== $expectedStatus) {
                 $mismatch = true;
             }
-            
+
             $results[] = [
                 'instance_hash' => $hash,
                 'email' => $lab['email'] ?? null,
@@ -295,24 +295,24 @@ class DeployQueue {
                 'mismatch' => $mismatch
             ];
         }
-        
+
         return $results;
     }
-    
+
     /**
      * Get actual Docker container status
      */
     private function getContainerStatus(string $hash): string {
         $cmd = "docker inspect --format='{{.State.Status}}' instance_{$hash} 2>/dev/null";
         exec($cmd, $output, $exitCode);
-        
+
         if ($exitCode !== 0 || empty($output)) {
             return 'not_found';
         }
-        
+
         return trim($output[0]);
     }
-    
+
     /**
      * Reconcile mismatched states
      */
@@ -320,22 +320,22 @@ class DeployQueue {
         $health = $this->healthCheck();
         $fixed = 0;
         $skipped = 0;
-        
+
         foreach ($health as $lab) {
             if (!$lab['mismatch']) {
                 continue;
             }
-            
+
             $hash = $lab['instance_hash'];
             $current = $lab['db_status'];
             $expected = $lab['expected_status'];
-            
+
             if ($dryRun) {
                 echo "[DRY RUN] {$hash}: {$current} → {$expected}\n";
                 $fixed++;
                 continue;
             }
-            
+
             // Update DB to match actual state
             $this->db->machine_labs->updateOne(
                 ['instance_hash' => $hash],
@@ -345,7 +345,7 @@ class DeployQueue {
                     'reconciled_at' => new MongoDB\BSON\UTCDateTime()
                 ]]
             );
-            
+
             // If container was running but DB said stopped, mark as deployed
             if ($expected === 'running') {
                 $this->db->machine_labs->updateOne(
@@ -356,27 +356,27 @@ class DeployQueue {
                     ]]
                 );
             }
-            
+
             $fixed++;
         }
-        
+
         return [
             'checked' => count($health),
             'mismatches' => count(array_filter($health, fn($h) => $h['mismatch'])),
             'fixed' => $fixed
         ];
     }
-    
+
     /**
      * Cancel pending jobs
      */
     public function cancel(array $filters = []): int {
         $query = ['status' => 'queued'];
-        
+
         if (!empty($filters['hash'])) {
             $query['instance_hash'] = $filters['hash'];
         }
-        
+
         $result = $this->collection->updateMany(
             $query,
             ['$set' => [
@@ -384,7 +384,7 @@ class DeployQueue {
                 'cancelled_at' => new MongoDB\BSON\UTCDateTime()
             ]]
         );
-        
+
         return $result->getModifiedCount();
     }
 }
@@ -400,14 +400,14 @@ switch ($cmd) {
         $result = $queue->enqueue(['status' => $status], $reason);
         echo json_encode($result, JSON_PRETTY_PRINT) . "\n";
         break;
-        
+
     case 'process':
         $throttle = (int)($argv[2] ?? 3);
         $timeout = (int)($argv[3] ?? 300);
         $result = $queue->process($throttle, $timeout);
         echo json_encode($result, JSON_PRETTY_PRINT) . "\n";
         break;
-        
+
     case 'status':
         $status = $queue->getStatus();
         echo "Queue Status:\n";
@@ -423,7 +423,7 @@ switch ($cmd) {
             }
         }
         break;
-        
+
     case 'health':
         $health = $queue->healthCheck();
         $mismatches = 0;
@@ -436,18 +436,18 @@ switch ($cmd) {
         }
         echo "\nChecked: " . count($health) . ", Mismatches: {$mismatches}\n";
         break;
-        
+
     case 'reconcile':
         $dryRun = in_array('--dry-run', $argv);
         $result = $queue->reconcile($dryRun);
         echo json_encode($result, JSON_PRETTY_PRINT) . "\n";
         break;
-        
+
     case 'cancel':
         $count = $queue->cancel();
         echo "Cancelled {$count} job(s)\n";
         break;
-        
+
     default:
         echo <<<HELP
 Deploy Queue Manager

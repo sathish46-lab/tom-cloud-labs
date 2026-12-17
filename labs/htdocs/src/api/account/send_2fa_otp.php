@@ -25,7 +25,7 @@ try {
 
     // Send Email
     $sent = \Auth\Mailer::send2faOtp($email, $username, $otp, $context);
-    
+
     if ($sent) {
         api_json(['status' => 'success'], 200);
     } else {

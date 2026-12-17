@@ -56,11 +56,11 @@
                 </div>
             </div>
             <div class="d-flex gap-1 flex-wrap mb-2">
-                <?php 
+                <?php
                     $type = strtolower($device['device_type'] ?? 'mobile');
                     $typeClass = 'bg-primary';
                     $typeIcon = 'bx-mobile-alt';
-                    
+
                     if ($type === 'laptop') { $typeClass = 'bg-info'; $typeIcon = 'bx-laptop'; }
                     elseif ($type === 'desktop') { $typeClass = 'bg-success'; $typeIcon = 'bx-desktop'; }
                     elseif ($type === 'tablet') { $typeClass = 'bg-warning'; $typeIcon = 'bx-tab'; }
@@ -75,7 +75,7 @@
                     <i class='bx bx-lock me-1'></i> Reserved
                 </span>
                 <?php endif; ?>
-                <?php 
+                <?php
                     $status = strtolower($device['status'] ?? 'offline');
                     $statusClass = ($status === 'online') ? 'bg-success' : 'bg-danger';
                     $statusIcon = ($status === 'online') ? 'bx-wifi' : 'bx-wifi-off';

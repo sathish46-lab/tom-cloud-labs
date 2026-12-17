@@ -6,7 +6,6 @@
  * Also lists and clears active rate limit counters stored under
  * /dev/shm/ratelimit and /dev/shm/ratelimit_actions.
  */
-
 $sessionPath = rtrim(session_save_path() ?: sys_get_temp_dir(), '/') . '/';
 $sessionFiles = is_dir($sessionPath) ? glob($sessionPath . 'sess_*') : [];
 $sessionCount = is_array($sessionFiles) ? count($sessionFiles) : 0;

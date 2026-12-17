@@ -56,7 +56,7 @@ foreach ($lessonsRaw as $l) {
         }
         $l['likes_count'] = $likesCount;
         $l['liked_by_current'] = $likedByCurrent;
-        
+
         $promptUnlocked = $isAuthor;
         if (!$promptUnlocked && $currentUserId > 0) {
             try {

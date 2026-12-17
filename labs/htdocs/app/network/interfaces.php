@@ -32,7 +32,7 @@ if (strpos($wgCheck, 'Unable to access interface') !== false || strpos($wgCheck,
     $wgStatus = 'down';
 } elseif (strpos($wgCheck, 'interface: wg0') !== false || strpos($wgCheck, 'public key') !== false) {
     $wgStatus = 'up';
-    
+
     // Count peers
     if (preg_match_all('/peer:\s/', $wgCheck, $m)) {
         $activePeers = count($m[0]);

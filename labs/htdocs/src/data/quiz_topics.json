@@ -27,18 +27,66 @@
             "title": "Cybersecurity",
             "desc": "Protecting systems, networks, and programs from digital attacks.",
             "subtopics": [
-                { "id": "1a79243e-4f74-44fb-a63e-11fea9aada7c", "title": "Firewalls and VPNs", "desc": "Tools for network security and privacy." },
-                { "id": "2b80354f-5g85-55gc-b74f-22gfb9bbdb8d", "title": "Intrusion Detection Systems (IDS)", "desc": "Monitoring and detecting malicious activities." },
-                { "id": "3c91465g-6h96-66hd-c85g-33hgc0ccdc9e", "title": "Secure Network Design", "desc": "Designing networks for maximum security." },
-                { "id": "4d02576h-7i07-77ie-d96h-44ihd1dde0af", "title": "Malware Analysis", "desc": "Identifying and understanding malicious software." },
-                { "id": "5e13687i-8j18-88jf-e07i-55jie2eef1bg", "title": "Cryptography", "desc": "Securing communication with codes." },
-                { "id": "6f24798j-9k29-99kg-f18j-66kjf3ffg2ch", "title": "Ethical Hacking", "desc": "Legal exploitation of systems to improve security." },
-                { "id": "7g35809k-0l30-00lh-g29k-77lkg4ggh3di", "title": "Security Policies and Procedures", "desc": "Guidelines and actions for maintaining security." },
-                { "id": "8h46910l-1m31-11mi-h30l-88mlh5hhi4ej", "title": "Incident Response", "desc": "Responding to security incidents effectively." },
-                { "id": "9i57021m-2n32-22nj-i41m-99nmi6iij5fk", "title": "Risk Management", "desc": "Identifying, evaluating, and mitigating risks." },
-                { "id": "0j68132n-3o33-33ok-j52n-00onj7jjk6gl", "title": "Cloud Security", "desc": "Protecting cloud-based data and applications." },
-                { "id": "1k79243o-4p34-44pl-k63o-11pok8kkl7hm", "title": "Penetration Testing", "desc": "Evaluating system security by simulating attacks." },
-                { "id": "2l80354p-5q35-55qm-l74p-22qpl9llm8in", "title": "Data Loss Prevention", "desc": "Methods to protect sensitive data from leaving network." }
+                {
+                    "id": "1a79243e-4f74-44fb-a63e-11fea9aada7c",
+                    "title": "Firewalls and VPNs",
+                    "desc": "Tools for network security and privacy."
+                },
+                {
+                    "id": "2b80354f-5g85-55gc-b74f-22gfb9bbdb8d",
+                    "title": "Intrusion Detection Systems (IDS)",
+                    "desc": "Monitoring and detecting malicious activities."
+                },
+                {
+                    "id": "3c91465g-6h96-66hd-c85g-33hgc0ccdc9e",
+                    "title": "Secure Network Design",
+                    "desc": "Designing networks for maximum security."
+                },
+                {
+                    "id": "4d02576h-7i07-77ie-d96h-44ihd1dde0af",
+                    "title": "Malware Analysis",
+                    "desc": "Identifying and understanding malicious software."
+                },
+                {
+                    "id": "5e13687i-8j18-88jf-e07i-55jie2eef1bg",
+                    "title": "Cryptography",
+                    "desc": "Securing communication with codes."
+                },
+                {
+                    "id": "6f24798j-9k29-99kg-f18j-66kjf3ffg2ch",
+                    "title": "Ethical Hacking",
+                    "desc": "Legal exploitation of systems to improve security."
+                },
+                {
+                    "id": "7g35809k-0l30-00lh-g29k-77lkg4ggh3di",
+                    "title": "Security Policies and Procedures",
+                    "desc": "Guidelines and actions for maintaining security."
+                },
+                {
+                    "id": "8h46910l-1m31-11mi-h30l-88mlh5hhi4ej",
+                    "title": "Incident Response",
+                    "desc": "Responding to security incidents effectively."
+                },
+                {
+                    "id": "9i57021m-2n32-22nj-i41m-99nmi6iij5fk",
+                    "title": "Risk Management",
+                    "desc": "Identifying, evaluating, and mitigating risks."
+                },
+                {
+                    "id": "0j68132n-3o33-33ok-j52n-00onj7jjk6gl",
+                    "title": "Cloud Security",
+                    "desc": "Protecting cloud-based data and applications."
+                },
+                {
+                    "id": "1k79243o-4p34-44pl-k63o-11pok8kkl7hm",
+                    "title": "Penetration Testing",
+                    "desc": "Evaluating system security by simulating attacks."
+                },
+                {
+                    "id": "2l80354p-5q35-55qm-l74p-22qpl9llm8in",
+                    "title": "Data Loss Prevention",
+                    "desc": "Methods to protect sensitive data from leaving network."
+                }
             ]
         },
         {

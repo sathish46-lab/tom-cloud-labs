@@ -8,7 +8,6 @@ require_once __DIR__ . '/ServiceValidationException.class.php';
  * @user sathish
  * @date October 17th, 2026 13:58:41
  */
-
 class UsernamePasswordRequiredException extends ServiceValidationException {
 
     protected $message = "Username and password are required.";

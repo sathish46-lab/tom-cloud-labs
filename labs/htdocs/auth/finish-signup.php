@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['username'])) {
                 unset($_SESSION['token_touch']);
                 // Re-sync BOTH PHPSESSID variants to the regenerated id.
                 Session::refreshAuthCookies();
-                
+
                 header("Location: /home");
                 exit;
             }

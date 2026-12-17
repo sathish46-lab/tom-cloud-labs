@@ -86,15 +86,15 @@ foreach ($labs as $idx => $lab) {
     $email = $lab['email'] ?? 'unknown';
     $labType = $lab['lab_type'] ?? 'essentials';
     $num = $idx + 1;
-    
+
     echo "[{$num}/{$total}] {$hash} ({$email}) - {$labType}";
-    
+
     if ($dryRun) {
         echo " [DRY RUN]\n";
         $success++;
         continue;
     }
-    
+
     try {
         // Update status to trigger redeployment
         $col->updateOne(
@@ -106,7 +106,7 @@ foreach ($labs as $idx => $lab) {
                 'deploy.redeploy_reason' => 'bulk_security_redeploy'
             ]]
         );
-        
+
         // Queue for deployment via RabbitMQ (same as deploy.php)
         try {
             $rabbit = new RabbitClient();
@@ -124,7 +124,7 @@ foreach ($labs as $idx => $lab) {
             echo " [QUEUED (DB)]\n";
             $success++;
         }
-        
+
     } catch (Exception $e) {
         echo " [FAILED: " . $e->getMessage() . "]\n";
         $failed++;

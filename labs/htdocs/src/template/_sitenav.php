@@ -33,7 +33,7 @@
         <!-- Right: Nav Items -->
 
         <ul class="header-nav ms-auto mb-0 align-items-center list-unstyled d-flex flex-shrink-0">
-            <?php 
+            <?php
                 $navUser = Session::getUser();
                 $navStats = $navUser ? \TomLabs\Labs\Quiz::getUserStats($navUser->getEmail()) : ['zeal' => 0, 'jolt' => 10];
             ?>
@@ -212,7 +212,7 @@
                                     <span class="theme-bg-label">Plain</span>
                                 </div>
                                 <?php endif; ?>
-                                <?php foreach ($tomThemes as $id => $theme): 
+                                <?php foreach ($tomThemes as $id => $theme):
                                     if (in_array($id, $appearanceDisabled, true)) continue;
                                     $label = ($id === 'robo') ? 'Lab' : (($id === 'ninja') ? 'War' : (($id === 'robotower') ? 'Tower' : (($id === 'spiderman') ? 'Spidey' : (($id === 'ironman') ? 'Iron Man' : ucfirst($id)))));
                                     $thumb = $theme['assets'][0]; // Use the first layer as thumb
@@ -242,7 +242,7 @@
                                     <span class="theme-bg-label">Plain</span>
                                 </div>
                                 <?php endif; ?>
-                                <?php foreach ($tomThemes as $id => $theme): 
+                                <?php foreach ($tomThemes as $id => $theme):
                                     if (in_array($id, $appearanceDisabled, true)) continue;
                                     $label = ($id === 'robo') ? 'Lab' : (($id === 'ninja') ? 'War' : (($id === 'robotower') ? 'Tower' : (($id === 'spiderman') ? 'Spidey' : (($id === 'ironman') ? 'Iron Man' : ucfirst($id)))));
                                     $thumb = $theme['assets'][0];

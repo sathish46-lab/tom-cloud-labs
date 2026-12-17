@@ -9,7 +9,6 @@
  * Templates are included inside SessionRenderer's function scope, so this
  * file fetches its own data — same pattern as admin/user_view.php.
  */
-
 $udId = (string)($_GET['id'] ?? '');
 $udDb = DatabaseConnection::getDefaultDatabase();
 $record = null;

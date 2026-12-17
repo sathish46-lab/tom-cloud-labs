@@ -7,7 +7,6 @@
  * last_usage_label. Pagination/collection belongs to the caller, so the
  * page template and the ip_control "rows" API action share identical markup.
  */
-
 $_ipcEsc = static fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 $_ipcFmt = static function ($ts) {
     if (!$ts) return '—';

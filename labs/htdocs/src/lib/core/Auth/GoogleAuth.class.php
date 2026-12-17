@@ -15,7 +15,7 @@ class GoogleAuth {
     // Ensure this matches the key in config.json
     $this->config = get_config('google_oauth');
     $this->db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Cleanup expired OAuth cache files (older than 15 minutes)
     $this->cleanupExpiredOAuthCache();
 }
@@ -28,7 +28,7 @@ private function cleanupExpiredOAuthCache() {
     $cacheDir = '/var/cache/labs/';
     $maxAge = 900; // 15 minutes
     $now = time();
-    
+
     $files = glob($cacheDir . 'oauth_state_*');
     if ($files) {
         foreach ($files as $file) {
@@ -47,7 +47,7 @@ public function getAuthUrl($metadata) {
     if (!$metadata || !isset($metadata->authorization_endpoint)) {
         return "#error_metadata_missing";
     }
-    
+
     // Defensive check for config
     if (!$this->config) {
         return "#error_config_missing";
@@ -57,12 +57,12 @@ public function getAuthUrl($metadata) {
     $cacheKey = bin2hex(random_bytes(16)); // 32-char identifier
     $actualState = bin2hex(random_bytes(32)); // Real CSRF protection state
     $code_verifier = bin2hex(random_bytes(50));
-    
-    // Store in session (primary backup) 
+
+    // Store in session (primary backup)
     $_SESSION['state'] = $actualState;
     $_SESSION['code_verifier'] = $code_verifier;
     $_SESSION['oauth_cache_key'] = $cacheKey;
-    
+
     // Store in server-side cache file using EMBEDDED cache key
     // This way we can find it even if session ID changes!
     $cacheFile = '/var/cache/labs/oauth_state_' . $cacheKey;
@@ -73,7 +73,7 @@ public function getAuthUrl($metadata) {
         'cache_key' => $cacheKey
     ]));
     chmod($cacheFile, 0600);
-    
+
     // Store in persistent cookies (for redundancy)
     $isSecure = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on');
     setcookie('oauth_state', $actualState, [
@@ -83,7 +83,7 @@ public function getAuthUrl($metadata) {
         'httponly' => true,
         'samesite' => 'Lax'
     ]);
-    
+
     setcookie('oauth_verifier', $code_verifier, [
         'expires'  => time() + 600,
         'path'     => '/',
@@ -91,7 +91,7 @@ public function getAuthUrl($metadata) {
         'httponly' => true,
         'samesite' => 'Lax'
     ]);
-    
+
     setcookie('oauth_cache_key', $cacheKey, [
         'expires'  => time() + 600,
         'path'     => '/',
@@ -99,7 +99,7 @@ public function getAuthUrl($metadata) {
         'httponly' => true,
         'samesite' => 'Lax'
     ]);
-    
+
     $code_challenge = base64_urlencode(hash('sha256', $code_verifier, true));
 
     // Send the cacheKey as the state to Google (it will be returned unchanged)
@@ -123,19 +123,19 @@ public function getAuthUrl($metadata) {
     public function handleCallback($metadata, $code, $state = null) {
         // SECURITY: Extract state (cache key) from GET parameter
         if ($state === null) $state = $_GET['state'] ?? null;
-        
+
         if (!$state) {
             error_log('OAuth Error: No state parameter received from Google');
             return false;
         }
-        
+
         // The state returned by Google is our cache key - use it to find stored credentials
         $cacheKey = $state; // This IS the cache key we sent to Google
         $cacheFile = '/var/cache/labs/oauth_state_' . $cacheKey;
-        
+
         $actualState = null;
         $code_verifier = '';
-        
+
         // PRIORITY 1: Try cache file (most reliable - uses embedded cache key)
         if (file_exists($cacheFile)) {
             $cacheData = json_decode(file_get_contents($cacheFile), true);
@@ -150,28 +150,28 @@ public function getAuthUrl($metadata) {
                 }
             }
         }
-        
+
         // PRIORITY 2: Fallback to session
         if (!$actualState) {
             $actualState = $_SESSION['state'] ?? null;
             $code_verifier = $_SESSION['code_verifier'] ?? '';
         }
-        
+
         // PRIORITY 3: Fallback to cookies
         if (!$actualState) {
             $actualState = $_COOKIE['oauth_state'] ?? null;
             $code_verifier = $_COOKIE['oauth_verifier'] ?? '';
         }
-        
-        error_log('OAuth Debug: Cache Key=' . $cacheKey . 
-                  ', Found=' . ($actualState ? 'YES' : 'NO') . 
+
+        error_log('OAuth Debug: Cache Key=' . $cacheKey .
+                  ', Found=' . ($actualState ? 'YES' : 'NO') .
                   ', VerifierFound=' . ($code_verifier ? 'YES' : 'NO'));
-        
+
         if (!$actualState || !$code_verifier) {
             error_log('OAuth Error: Could not find state or code_verifier in any storage');
             return false;
         }
-        
+
         // Consume tokens to prevent replay attacks
         unset($_SESSION['state']);
         unset($_SESSION['code_verifier']);
@@ -179,7 +179,7 @@ public function getAuthUrl($metadata) {
         setcookie('oauth_state', '', time() - 3600, '/');
         setcookie('oauth_cache_key', '', time() - 3600, '/');
         setcookie('oauth_verifier', '', time() - 3600, '/');
-        
+
         // Clean up cache file
         if (file_exists($cacheFile)) {
             @unlink($cacheFile);
@@ -190,12 +190,12 @@ public function getAuthUrl($metadata) {
         if (!$code_verifier) {
             $code_verifier = $_SESSION['code_verifier'] ?? $_COOKIE['oauth_verifier'] ?? '';
         }
-        
+
         if (!$code_verifier) {
             error_log('OAuth Error: code_verifier missing from all sources');
             return false;
         }
-        
+
     $response = http($metadata->token_endpoint, [
         'grant_type'    => 'authorization_code',
         'code'          => $code,
@@ -204,7 +204,7 @@ public function getAuthUrl($metadata) {
         'client_secret' => $this->config['client_secret'],
         'code_verifier' => $code_verifier,
     ]);
-    
+
     // Clean up verifier cookie
     setcookie('oauth_verifier', '', time() - 3600, '/');
 
@@ -217,14 +217,14 @@ public function getAuthUrl($metadata) {
         // Triggers Stage A if user is new
         if (!$user || empty($user['username'])) {
              $_SESSION['pending_user'] = [
-                'email' => $userinfo->email, 
+                'email' => $userinfo->email,
                 'name' => $userinfo->name,
                 'first_name' => $userinfo->given_name ?? '',
                 'last_name' => $userinfo->family_name ?? '',
-                'sub' => $userinfo->sub, 
+                'sub' => $userinfo->sub,
                 'avatar' => $userinfo->picture ?? null
             ];
-            return null; 
+            return null;
         }
 
         // Update last_login

@@ -13,10 +13,22 @@
         "release_time": "12:00 AM",
         "challenge_template": "sql_injection",
         "tags": [
-            {"text": "solo", "class": "bg-info-gradient"},
-            {"text": "easy", "class": "bg-success-gradient"},
-            {"text": "web", "class": "bg-primary-gradient"},
-            {"text": "sqli", "class": "bg-danger-gradient"}
+            {
+                "text": "solo",
+                "class": "bg-info-gradient"
+            },
+            {
+                "text": "easy",
+                "class": "bg-success-gradient"
+            },
+            {
+                "text": "web",
+                "class": "bg-primary-gradient"
+            },
+            {
+                "text": "sqli",
+                "class": "bg-danger-gradient"
+            }
         ]
     },
     {
@@ -33,10 +45,22 @@
         "release_time": "12:00 AM",
         "challenge_template": "flask_server_side_injection",
         "tags": [
-            {"text": "solo", "class": "bg-info-gradient"},
-            {"text": "medium", "class": "bg-warning-gradient"},
-            {"text": "web", "class": "bg-primary-gradient"},
-            {"text": "ssti", "class": "bg-danger-gradient"}
+            {
+                "text": "solo",
+                "class": "bg-info-gradient"
+            },
+            {
+                "text": "medium",
+                "class": "bg-warning-gradient"
+            },
+            {
+                "text": "web",
+                "class": "bg-primary-gradient"
+            },
+            {
+                "text": "ssti",
+                "class": "bg-danger-gradient"
+            }
         ]
     }
 ]

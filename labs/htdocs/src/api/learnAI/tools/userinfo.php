@@ -17,7 +17,7 @@ api_json(["error" => "user_id is required"], 400);
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Get User Profile
     $userDoc = $db->users->findOne(['_id' => (int)$userId]);
     $username = $userDoc['username'] ?? 'unknown';
@@ -41,7 +41,7 @@ try {
     if ($labDoc) {
         $labType = $labDoc['lab_type'] ?? 'unknown';
         $labName = $labNames[$labType] ?? 'Unknown Lab';
-        
+
         $activeLab = [
             'lab_name' => $labName,
             'ip' => $labDoc['internal_ip'] ?? 'Unknown',

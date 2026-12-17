@@ -26,14 +26,14 @@ if (!$userId) {
 try {
     $client = Storage::getClient();
     $config = get_config('s3');
-    
+
     $s3Path = "labassets/uploads/{$userId}/{$filename}";
-    
+
     $client->deleteObject([
         'Bucket' => $config['bucket'],
         'Key'    => $s3Path
     ]);
-    
+
     api_json(['status' => 'success'], 200);
 } catch (Exception $e) {
     errors_report(['context' => 'account/delete_file', 'message' => "MinIO delete_file Error: " . $e->getMessage()]);

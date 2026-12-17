@@ -13,7 +13,7 @@ if ($render === 'json') {
 
     $user = AuthMiddleware::requireAuth();
 
-    
+
     $userId = (int)$user->getUserId();
     $filter = trim($_GET['filter'] ?? 'all');
     $level = trim($_GET['level'] ?? 'all');

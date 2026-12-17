@@ -2,16 +2,19 @@
 require_once __DIR__ . '/../../src/load.php';
 
 if (Session::getAuthStatus() !== Constants::STATUS_LOGGEDIN) {
-    header("Location: /signin"); exit;
+    header("Location: /signin");
+    exit;
 }
 
 if (!AuthMiddleware::isAdmin()) {
-    header("Location: /home"); exit;
+    header("Location: /home");
+    exit;
 }
 
 $email = $_GET['email'] ?? '';
 if (!$email) {
-    header("Location: /admin/users"); exit;
+    header("Location: /admin/users");
+    exit;
 }
 
 $db = DatabaseConnection::getDefaultDatabase();
@@ -24,7 +27,8 @@ if (!$userData) {
         header('Location: /admin/deleted-users/' . (string)$delSnap['_id']);
         exit;
     }
-    header("Location: /admin/users"); exit;
+    header("Location: /admin/users");
+    exit;
 }
 
 $user = new User($email);

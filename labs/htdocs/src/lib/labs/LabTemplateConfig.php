@@ -59,14 +59,14 @@ class LabTemplateConfig {
      * @return array Configuration array with 'fields'
      */
     public static function getTemplate(string $labType, array $labData, ?string $currentUser = null, ?array $options = null): array {
-        
+
         $creds = $labData['credentials'] ?? [];
         $internalIp = $labData['internal_ip'] ?? '0.0.0.0';
         $tunnelIp = $creds['tunnel_ip'] ?? $internalIp;
         $password = $creds['password'] ?? '********';
         $suPassword = $creds['su_pass'] ?? $password;
         $codeServerPass = $creds['code_server_pass'] ?? $password;
-        
+
         // Common Values
         $sshCommand = (isset($creds['tunnel_ip'])) ? "ssh " . $currentUser . "@" . $creds['tunnel_ip'] : "#";
 
@@ -108,7 +108,7 @@ class LabTemplateConfig {
                 $n8nUrl = !empty($creds['n8n_url'])
                     ? LabUrl::withScheme((string)$creds['n8n_url'])
                     : LabUrl::url(LabUrl::serviceHost($labData, 'n8n-'));
-                
+
                 $fields = [
                     ['label' => 'n8n Username', 'value' => $n8nUser, 'type' => 'text', 'copy' => true],
                     ['label' => 'n8n Password', 'value' => $n8nPass, 'type' => 'password', 'copy' => true],

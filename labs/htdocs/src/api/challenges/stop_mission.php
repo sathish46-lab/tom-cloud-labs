@@ -14,8 +14,8 @@ if (!$challengeId || !$instanceHash) {
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    $rabbit = new RabbitClient(); 
-    
+    $rabbit = new RabbitClient();
+
     // Resolve the actual backend template folder name from challenges.json
     $challengesJson = file_get_contents(__DIR__ . '/../../config/challenges.json');
     $challengesData = json_decode($challengesJson, true);
@@ -26,27 +26,27 @@ try {
             break;
         }
     }
-    
+
     // Trigger the Python Orchestrator via QUEUE to STOP the challenge
     $work = [
         'action' => 'stop',
         'is_challenge' => true,
-        'challenge_id' => $templateName, 
-        'hash' => $instanceHash, 
+        'challenge_id' => $templateName,
+        'hash' => $instanceHash,
         'user' => $user->getUsername()
     ];
 
     $rabbit->sendToQueue('labs_jobs', $work);
-    
+
     // Immediately mark as stopped in DB so UI reflects it before the worker finishes
     $db->challenge_instances->updateOne(
         ['instance_hash' => $instanceHash],
         ['$set' => ['status' => 'stopped', 'mission_started' => false, 'updated_at' => time()]]
     );
-    
+
     api_json([
         'status' => 'success',
-        'message' => 'Stop task queued', 
+        'message' => 'Stop task queued',
         'hash'   => $instanceHash,
         'queued' => true
     ], 200);

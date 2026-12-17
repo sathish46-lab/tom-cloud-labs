@@ -26,7 +26,7 @@ $rabbit = new RabbitClient();
 $logRoutingKey = "logs." . $instanceHash;
 
 // 3. Wait for Browser WebSocket
-sleep(2); 
+sleep(2);
 
 $python = "/usr/bin/python3";
 $script = "/opt/labs-control-panel/labsctl.py";
@@ -83,7 +83,7 @@ $success = false;
 
 if (is_resource($handle)) {
     while (!feof($handle)) {
-        $line = fgets($handle); 
+        $line = fgets($handle);
         if ($line) {
             $trimmed = trim($line);
             if ($logHandle) {
@@ -91,20 +91,20 @@ if (is_resource($handle)) {
                 fwrite($logHandle, "[{$lineTs}] " . $trimmed . "\n");
                 fflush($logHandle);
             }
-            
+
             // Attempt to parse as JSON from our structured logger
             $decoded = json_decode($trimmed, true);
             if (is_array($decoded) && isset($decoded['msg'])) {
                 // It's structured
                 $msgText = $decoded['msg'];
                 $level = $decoded['level'] ?? 'info';
-                
+
                 // Add legacy prefixes for the UI if it expects them
                 $prefixes = ["info" => "[*]", "success" => "[✓]", "error" => "[!]", "warn" => "[!]"];
                 $prefix = $prefixes[$level] ?? "[*]";
                 $rabbit->sendMessage(['log' => "$prefix $msgText"], $logRoutingKey);
-                
-                if (strpos($msgText, 'Deployment Complete') !== false || 
+
+                if (strpos($msgText, 'Deployment Complete') !== false ||
                     strpos($msgText, 'Code-server started successfully') !== false ||
                     strpos($msgText, 'Code-server is already running') !== false) {
                     $success = true;
@@ -112,8 +112,8 @@ if (is_resource($handle)) {
             } else {
                 // Fallback for raw output (e.g., docker build output, raw errors)
                 $rabbit->sendMessage(['log' => $trimmed], $logRoutingKey);
-                
-                if (strpos($trimmed, '[✓] Deployment Complete') !== false || 
+
+                if (strpos($trimmed, '[✓] Deployment Complete') !== false ||
                     strpos($trimmed, 'Deployment Complete') !== false ||
                     strpos($trimmed, 'Code-server started successfully') !== false) {
                     $success = true;

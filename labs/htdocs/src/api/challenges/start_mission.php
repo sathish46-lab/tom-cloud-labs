@@ -12,21 +12,21 @@ if (!$challengeId || !$instanceHash) {
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Check if the instance belongs to the user and is running
     $instance = $db->challenge_instances->findOne([
         'instance_hash' => $instanceHash,
         'username' => $user->getUsername()
     ]);
-    
+
     if (!$instance) {
         api_json([
-            'status' => 'error', 
+            'status' => 'error',
             'error' => 'Challenge instance not found. Hash: ' . $instanceHash . ', User: ' . $user->getUsername()
         ], 200);
         exit;
     }
-    
+
     $status = $instance['status'] ?? '';
     if ($status !== 'running' && $status !== 'completed') {
         api_json(['status' => 'error', 'error' => 'Challenge is not currently running. Deploy it first.'], 400);

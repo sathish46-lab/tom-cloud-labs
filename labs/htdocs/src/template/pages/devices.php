@@ -1,12 +1,14 @@
 <?php
 // Retrieve active devices and reserved resources from the session
-$devices = array_values(array_filter(Session::get('devices', []), function($device) {
-    return !isset($device['status']) || $device['status'] !== 'deleted';
-})); 
-$resources = Session::get('network_resources', []); 
+$devices = array_values(
+    array_filter(Session::get('devices', []), function ($device) {
+        return !isset($device['status']) || $device['status'] !== 'deleted';
+    }),
+);
+$resources = Session::get('network_resources', []);
 
 // LOGIC: Automatically select the last reserved IP for default selection
-$defaultIp = !empty($resources) ? end($resources)['ip_addr'] : ""; 
+$defaultIp = !empty($resources) ? end($resources)['ip_addr'] : '';
 ?>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/tweetnacl/1.0.3/nacl-fast.min.js"></script>
@@ -32,7 +34,9 @@ $defaultIp = !empty($resources) ? end($resources)['ip_addr'] : "";
                     <a class="btn btn-success btn-add-device" data-coreui-toggle="modal" data-coreui-target="#addDeviceModal">Add Device</a>
                 </div>
                 <div class="row mt-2">
-                    <div class="device-limit-text text-center">Limit: <?= count($devices) ?>/5</div>
+                    <div class="device-limit-text text-center">Limit: <?= count(
+                        $devices,
+                    ) ?>/5</div>
                 </div>
             </div>
         </div>

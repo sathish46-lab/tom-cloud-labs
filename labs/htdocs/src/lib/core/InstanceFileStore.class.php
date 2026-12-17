@@ -12,7 +12,6 @@
  *
  * Rendering merges base + user overrides. Saves always write to the user layer.
  */
-
 class InstanceFileStore {
 
     const S3_BASE_PREFIX = 'labassets/instances/base/';

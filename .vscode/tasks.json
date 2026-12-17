@@ -1,0 +1,32 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "npm: install - Dev_lab container",
+			"type": "shell",
+			"command": "docker exec -w /var/www/html/labs/workspace/grunt Dev_lab npm install",
+			"group": "clean",
+			"problemMatcher": [],
+			"detail": "Install npm dependencies inside Dev_lab container"
+		},
+		{
+			"label": "grunt: build - Dev_lab container",
+			"type": "shell",
+			"command": "docker exec -w /var/www/html/labs/workspace/grunt Dev_lab npx grunt",
+			"group": {
+				"kind": "build",
+				"isDefault": true
+			},
+			"problemMatcher": [],
+			"detail": "Run default Grunt task inside Dev_lab container"
+		},
+		{
+			"label": "grunt: watch - Dev_lab container",
+			"type": "shell",
+			"command": "docker exec -w /var/www/html/labs/workspace/grunt Dev_lab npx grunt watch",
+			"isBackground": true,
+			"problemMatcher": [],
+			"detail": "Run Grunt watch inside Dev_lab container"
+		}
+	]
+}

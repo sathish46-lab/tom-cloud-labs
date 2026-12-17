@@ -4,7 +4,6 @@ require_once __DIR__ . '/../../../../src/load.php';
 /**
  * News Fetch Logs — Admin page showing fetch operation history.
  */
-
 $from  = $_GET['from'] ?? '';
 $to    = $_GET['to'] ?? '';
 $page  = max(1, (int)($_GET['page'] ?? 1));

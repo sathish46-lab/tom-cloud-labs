@@ -30,15 +30,15 @@ if (preg_match('/^[a-f0-9]{32}$/', $segment)) {
     // 1. It's a HASH (Private Session URL)
     $instanceHash = $segment;
     $instanceData = $db->challenge_instances->findOne(['instance_hash' => $instanceHash]);
-    
+
     $labId = $instanceData['lab_id'] ?? null;
-    
+
     // If not in instance data, reconstruct from known labs
     if (!$labId) {
         // Dynamically load known lab IDs (Slugs) from the challenge configuration keys
         $readmesConfig = require __DIR__ . '/../../src/config/challenge_readmes.php';
         $knownLabs = array_keys($readmesConfig);
-        
+
         // Also check DB for any other challenges
         $challengesCursor = $db->challenges->find([]);
         foreach ($challengesCursor as $c) {
@@ -54,7 +54,7 @@ if (preg_match('/^[a-f0-9]{32}$/', $segment)) {
             }
         }
     }
-    
+
     // Final fallback
     $labId = $labId ?? Session::get('challenge_lab_id') ?? 'unknown';
 
@@ -69,7 +69,7 @@ if (preg_match('/^[a-f0-9]{32}$/', $segment)) {
     // 2. It's a SLUG (Shareable URL)
     $labId        = $segment;
     $instanceHash = md5($userEmail . $labId);
-    
+
     // Store slug in Session
     Session::set('challenge_lab_id', $labId);
 
@@ -90,7 +90,7 @@ if (file_exists($jsonPath)) {
         if ($cItem['lab_id'] === $labId) {
             $jsonMeta = $cItem;
             $challengePoints = isset($cItem['points']) ? (int)$cItem['points'] : 2232;
-            
+
             // Determine default duration based on difficulty tags
             $difficulty = 'easy';
             if (isset($cItem['tags']) && is_array($cItem['tags'])) {
@@ -115,11 +115,11 @@ if (file_exists($jsonPath)) {
             if ($releaseTime === false) {
                 $releaseTime = 0;
             }
-            
+
             $isReleased = ($releaseTime <= time());
             $isChallengeActive = isset($cItem['challenge']) ? (bool)$cItem['challenge'] : true;
             $isUnlocked = ($isReleased && $isChallengeActive);
-            
+
             if (!$isUnlocked) {
                 header("Location: /challenges");
                 exit;

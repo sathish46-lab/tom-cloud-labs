@@ -27,11 +27,11 @@ api_json(["error" => "No chapter IDs provided to read"], 400);
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     $lidMongo = null;
-    try { 
-        $lidMongo = new \MongoDB\BSON\ObjectId($lessonId); 
-    } catch (\Exception $e) { 
+    try {
+        $lidMongo = new \MongoDB\BSON\ObjectId($lessonId);
+    } catch (\Exception $e) {
 api_json(['error' => 'Invalid lesson_id format'], 400);
     }
 
@@ -50,7 +50,7 @@ api_json(['error' => 'Lesson not found'], 400);
         try {
             $cidMongo = new \MongoDB\BSON\ObjectId($cId);
             $chapter = $db->ai_chapters->findOne(['_id' => $cidMongo, 'lesson_id' => $lidMongo]);
-            
+
             if ($chapter) {
                 $response['chapters'][] = [
                     'chapter_id' => $cId,

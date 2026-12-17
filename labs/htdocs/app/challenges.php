@@ -11,7 +11,7 @@ if (isset($_GET['ajax'])) {
     $filtersToSave = $_GET;
     unset($filtersToSave['ajax']); // Don't save the ajax flag
     $_SESSION['challenge_filters'] = $filtersToSave;
-    
+
     Session::generatePageBody();
     exit;
 }
@@ -20,4 +20,3 @@ if (isset($_GET['ajax'])) {
 
 Session::$pageTitle = "Challenges";
 Session::loadMaster();
-

@@ -11,12 +11,12 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     if ($method === 'GET') {
         $userId = $_GET['user_id'] ?? null;
         $lessonId = $_GET['lesson_id'] ?? null;
         $chapterId = $_GET['chapter_id'] ?? null;
-        
+
         if (!$userId) {
 api_json(['error' => 'user_id required'], 400);
         }
@@ -27,18 +27,18 @@ api_json(['error' => 'user_id required'], 400);
         } else if ($chapterId) {
             $filter['chapter_id'] = $chapterId;
         }
-        
+
         $doc = $db->ai_chat_history->findOne($filter);
         $history = [];
         if ($doc && isset($doc['messages'])) {
             $messages = (array)$doc['messages'];
             $rag_summary = $doc['rag_summary'] ?? '';
             $last_summarized_index = $doc['last_summarized_index'] ?? 0;
-            
+
             if ($rag_summary) {
                 $history[] = ['role' => 'system_summary', 'content' => $rag_summary];
             }
-            
+
             $unsummarized = array_slice($messages, $last_summarized_index);
             foreach ($unsummarized as $m) {
                 if (($m['role'] ?? '') !== 'system_summary') {
@@ -46,10 +46,10 @@ api_json(['error' => 'user_id required'], 400);
                 }
             }
         }
-        
+
 api_json(['history' => $history], 200);
     }
-    
+
     if ($method === 'POST') {
         $input = json_decode(file_get_contents('php://input'), true);
         $userId = $input['user_id'] ?? null;
@@ -60,11 +60,11 @@ api_json(['history' => $history], 200);
         $usage = $input['usage'] ?? [];
         $tools = $input['tools'] ?? [];
         $ts = time();
-        
+
         if (!$userId || empty($query) || empty($response)) {
 api_json(['error' => 'Missing required fields'], 400);
         }
-        
+
         $filter = ['user_id' => (int)$userId];
         if ($lessonId) {
             $filter['lesson_id'] = $lessonId;
@@ -84,7 +84,7 @@ api_json(['error' => 'Missing required fields'], 400);
             ]],
             ['upsert' => true]
         );
-        
+
 api_json(['status' => 'success'], 200);
     }
 } catch (Exception $e) {

@@ -11,10 +11,18 @@ if (!is_array($module) || empty($module['label'])) {
     ];
 }
 
-$accent = preg_match('/^#[0-9a-fA-F]{6}$/', (string)($module['accent'] ?? '')) ? $module['accent'] : '#60a5fa';
-$label = htmlspecialchars((string)$module['label'], ENT_QUOTES);
-$icon = htmlspecialchars((string)($module['icon'] ?? 'bx-time-five'), ENT_QUOTES);
-$description = htmlspecialchars((string)($module['description'] ?? ''), ENT_QUOTES);
+$accent = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($module['accent'] ?? ''))
+    ? $module['accent']
+    : '#60a5fa';
+$label = htmlspecialchars((string) $module['label'], ENT_QUOTES);
+$icon = htmlspecialchars(
+    (string) ($module['icon'] ?? 'bx-time-five'),
+    ENT_QUOTES,
+);
+$description = htmlspecialchars(
+    (string) ($module['description'] ?? ''),
+    ENT_QUOTES,
+);
 $features = is_array($module['features'] ?? null) ? $module['features'] : [];
 ?>
 
@@ -52,7 +60,10 @@ $features = is_array($module['features'] ?? null) ? $module['features'] : [];
 <div class="container-fluid px-4 py-4 py-lg-5">
     <div class="row justify-content-center">
         <div class="col-12 col-lg-8 col-xl-6">
-            <div class="card cs-card blur shadow-lg h-100" style="--cs-accent: <?= htmlspecialchars($accent, ENT_QUOTES) ?>;">
+            <div class="card cs-card blur shadow-lg h-100" style="--cs-accent: <?= htmlspecialchars(
+                $accent,
+                ENT_QUOTES,
+            ) ?>;">
                 <div class="card-body p-4 p-lg-5 text-center d-flex flex-column justify-content-center">
                     <div class="cs-icon">
                         <i class="bx <?= $icon ?>" aria-hidden="true"></i>
@@ -71,7 +82,10 @@ $features = is_array($module['features'] ?? null) ? $module['features'] : [];
                             <?php foreach ($features as $feature): ?>
                                 <li>
                                     <i class="bx bx-check" aria-hidden="true"></i>
-                                    <span><?= htmlspecialchars((string)$feature, ENT_QUOTES) ?></span>
+                                    <span><?= htmlspecialchars(
+                                        (string) $feature,
+                                        ENT_QUOTES,
+                                    ) ?></span>
                                 </li>
                             <?php endforeach; ?>
                         </ul>

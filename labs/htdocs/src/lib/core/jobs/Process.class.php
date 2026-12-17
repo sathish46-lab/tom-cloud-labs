@@ -20,16 +20,16 @@ class Process {
 
     private function runCom() {
     $logFile = '/var/log/labs_deploy.log';
-    
+
     // Ensure absolute path for the 'nohup' and 'echo' commands
     $command = $this->command . ' >> ' . $logFile . ' 2>&1 & /usr/bin/echo $!';
-    
+
     if ($this->nohup) {
         $command = '/usr/bin/nohup ' . $command;
     }
-    
+
     exec($command, $op);
-    
+
     foreach ($op as $line) {
         $line = trim($line);
         if (is_numeric($line)) {
@@ -39,7 +39,7 @@ class Process {
     }
     $this->pid = 0;
 }
-    
+
     public function getPid() {
         return $this->pid;
     }

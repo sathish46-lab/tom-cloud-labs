@@ -43,10 +43,10 @@ if (Storage::upload($file['tmp_name'], $s3Path)) {
             ['email' => $user->getEmail()],
             ['$set' => ['avatar_url' => $avatarUrl]]
         );
-        
+
         // Update session so it reflects globally
         $_SESSION['user_avatar'] = $avatarUrl;
-        
+
         api_json(['status' => 'success', 'avatar_url' => $avatarUrl], 200);
     } catch (Exception $e) {
         api_json(['status' => 'error', 'error' => 'Database update failed.'], 400);

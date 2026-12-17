@@ -49,21 +49,21 @@ foreach ($messages as $msg) {
     } else if ($msg['role'] === 'model') {
         $usage = $msg['usage'] ?? [];
         $tools = $msg['tools'] ?? [];
-        
+
         $inputTokens = (int)($usage['input_tokens'] ?? 0);
         $outputTokens = (int)($usage['output_tokens'] ?? 0);
         $cachedTokens = (int)($usage['cached_tokens'] ?? 0);
         $totalTokens = (int)($usage['total_tokens'] ?? ($inputTokens + $outputTokens));
         $cacheHitPct = (float)($usage['cache_hit_percent'] ?? 0);
         $numTools = is_array($tools) ? count($tools) : 0;
-        
+
         // Accumulate totals
         $totalInput += $inputTokens;
         $totalOutput += $outputTokens;
         $totalCached += $cachedTokens;
         $totalTools += $numTools;
         $totalAll += $totalTokens;
-        
+
         $interactions[] = [
             'num' => $count++,
             'query' => $lastUserQuery,
@@ -113,11 +113,11 @@ if (empty($interactions)) {
     foreach ($interactions as $row) {
         $queryTruncated = strlen($row['query']) > 50 ? substr($row['query'], 0, 50) . '...' : $row['query'];
         $queryHtml = htmlspecialchars($queryTruncated);
-        
+
         $cachedHtml = $row['cached'] > 0 ? '<span class="text-success fw-bold font-monospace">' . number_format($row['cached']) . '</span>' : '<span class="text-secondary opacity-50 font-monospace">0</span>';
         $toolsHtml = $row['num_tools'] > 0 ? '<span class="badge bg-info text-dark rounded-pill font-monospace">' . $row['num_tools'] . '</span>' : '<span class="text-secondary opacity-50">-</span>';
         $cachePctHtml = $row['cache_pct'] > 0 ? '<span class="badge bg-success rounded-pill font-monospace">' . $row['cache_pct'] . '%</span>' : '<span class="text-secondary opacity-50">-</span>';
-        
+
         $html .= '
                 <tr class="border-bottom border-opacity-10">
                     <td class="ps-4 py-2 align-middle text-secondary font-monospace">' . $row['num'] . '</td>

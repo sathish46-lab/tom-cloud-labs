@@ -20,12 +20,12 @@ class User {
         if (substr($method, 0, 3) == "get") {
             // Converts "getUserId" to "user_id"
             $property = strtolower(preg_replace('/(?<!^)[A-Z]/', '_$0', substr($method, 3)));
-            
+
             // Try snake_case first (e.g., first_name)
             if (isset($this->user[$property])) {
                 return $this->user[$property];
             }
-            
+
             // Try raw camelCase-to-lowercase (e.g., username)
             $rawProperty = strtolower(substr($method, 3));
             if (isset($this->user[$rawProperty])) {
@@ -55,15 +55,15 @@ class User {
     public function getFullName() {
         $first = $this->getFirstName();
         $last = $this->getLastName();
-        
+
         if (!$first && !$last) return null;
         return trim(($first ?? '') . ' ' . ($last ?? ''));
     }
 
     public function getLabHash($labName) {
-        $email = $this->getEmail(); 
-        $salt = "8b51626f3a468904e8b6f83747f2fcf1"; 
-        
+        $email = $this->getEmail();
+        $salt = "8b51626f3a468904e8b6f83747f2fcf1";
+
         if (!$email) return md5("guest" . $labName . $salt);
         return md5($email . $labName . $salt);
     }

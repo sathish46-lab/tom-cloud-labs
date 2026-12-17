@@ -5,7 +5,6 @@
  * Public read — anyone can browse. Admin-only "Fetch now" button for superusers.
  * Supports /news?id=<guid> for detail view.
  */
-
 $user = Session::getUser();
 $isAdmin = \AuthMiddleware::isAdmin();
 $isViewerLoggedIn = Session::getAuthStatus() === Constants::STATUS_LOGGEDIN;

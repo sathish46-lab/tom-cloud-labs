@@ -20,7 +20,7 @@ $tomDomainLimit = 20;
 function timeAgo($timestamp) {
     if (empty($timestamp)) return 'Never';
     $diff = time() - $timestamp;
-    
+
     if ($diff < 60) return 'Just now';
     if ($diff < 3600) return floor($diff / 60) . ' min ago';
     if ($diff < 86400) return floor($diff / 3600) . ' hours ago';

@@ -23,16 +23,16 @@ try {
         '_id' => new MongoDB\BSON\ObjectId($dbId),
         'user_id' => $user->getUserId()
     ]);
-    
+
     if (!$device) {
         throw new Exception("Device not found.");
     }
-    
+
     $assignedIp = $device['assigned_ip'] ?? null;
 
     // 2. Remove from WireGuard Kernel
     $response = VPN::request('wg', 'remove_peer', [
-        'peer'     => $pubKey, 
+        'peer'     => $pubKey,
         'reserved' => 'true',
         'device'   => 'wg0'
     ]);

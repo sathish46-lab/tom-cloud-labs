@@ -6,7 +6,6 @@
  * @user sathish
  * @date January 3rd, 2026 21:57:55
  */
-
 class TemplateUnavailableException extends Exception {
 
     protected $message = "The requested template file could not be found in the specified directory.";

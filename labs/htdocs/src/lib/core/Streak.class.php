@@ -25,7 +25,6 @@
  * Security: every method validates the email, uses atomic $set/$inc with
  * ownership check (email match), and never trusts caller input.
  */
-
 class Streak {
     private const CYCLE_DAYS = 21;
     private const MAX_MISSES = 3;

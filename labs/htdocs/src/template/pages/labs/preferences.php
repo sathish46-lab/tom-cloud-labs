@@ -3,7 +3,7 @@
     $db = DatabaseConnection::getDefaultDatabase();
     $inst = $db->machine_labs->findOne(['instance_hash' => $fullHash]);
     $labData = $inst;
-    
+
     // CRITICAL FIX: Define missing variables
     $user = Session::getUser();
     $currentUsername = $user->getUsername();
@@ -25,10 +25,10 @@
         $labType = $labData['lab_type'] ?? $labType;
         $status = $labData['status'] ?? 'offline';
     }
-    
+
     // Define isRunning for the status dot and buttons
     $isRunning = ($status === 'running');
-    
+
     // Determine init script path based on lab type
     // The engine injects and runs the script at /home/<user>/init.sh INSIDE
     // the container (Lab.run_script) — that is the only path that means
@@ -101,7 +101,7 @@
     // Handle staged preferences for input fields
     $staged = $labData['staged_preferences'] ?? [];
     $stagedPasswordNames = [];
-    
+
     if (isset($staged['su_pass']) && $staged['su_pass'] !== $sudoPass) {
         $stagedPasswordNames[] = '<span class="fw-bold text-cyan">Sudo Password</span>';
     }
@@ -112,13 +112,13 @@
     if (empty($configData['instance_hash'])) {
         $configData['instance_hash'] = $fullHash;
     }
-    
+
     // Code-server is on-demand: show its URL only while it is actually
     // running ("Not running" otherwise). Container down means the IDE is
     // down for sure, so skip the engine call completely then.
     $codeRunning = $isRunning ? \TomLabs\Labs\LabTemplateConfig::codeServerRunning($fullHash, $currentUsername) : false;
     $labConfig = \TomLabs\Labs\LabTemplateConfig::getTemplate($labType, $configData, $currentUsername, ['code_running' => $codeRunning]);
-    
+
     // REUSABLE: Get domain usage map from DomainManager (works for ALL lab types)
     $dm = new DomainManager();
     $domainUsageMap = $dm->getDomainUsageMap($user->getUserId());
@@ -130,16 +130,16 @@
     window.CODE_SERVER_URL = "<?= $codeRunning ? \TomLabs\Labs\LabUrl::ideUrl((array)$configData) : '' ?>";
 </script>
 
-<?php 
+<?php
     $current_page = 'preferences';
-    include __DIR__ . '/partials/lab_header.php'; 
+    include __DIR__ . '/partials/lab_header.php';
 ?>
 
 <!-- Modals moved to lab_modals.php -->
 <?php if (empty($labTypeError)): ?>
-    <?php 
+    <?php
         $showAlwaysOn      = \TomLabs\Labs\LabTemplateConfig::supportsFeature($labType, 'always_on');
-        $showHttpProxies   = \TomLabs\Labs\LabTemplateConfig::supportsFeature($labType, 'http_proxies'); 
+        $showHttpProxies   = \TomLabs\Labs\LabTemplateConfig::supportsFeature($labType, 'http_proxies');
         $showStartupScript = \TomLabs\Labs\LabTemplateConfig::supportsFeature($labType, 'startup_script');
     ?>
     <div class="container-fluid py-3 px-3">
@@ -178,10 +178,10 @@
                             <div class="form-text small opacity-50 mt-2 ms-2"><i class='bx bx-info-circle me-1'></i>Used for root access within the terminal. Leave blank to auto-generate a fresh one on each redeploy.</div>
                         </div>
 
-                        <?php 
+                        <?php
                             $codeServerPass = $creds['code_server_pass'] ?? $creds['password'] ?? null;
                             $showCodeServerPass = $codeServerPass && $labType !== 'gui_essentials';
-                            if($showCodeServerPass): 
+                            if($showCodeServerPass):
                                 $codeServerPassInput = $staged['code_server_pass'] ?? '';
                                 if (isset($staged['code_server_pass']) && $staged['code_server_pass'] !== $codeServerPass) {
                                     $stagedPasswordNames[] = '<span class="fw-bold text-cyan">Code-Server Password</span>';
@@ -216,10 +216,10 @@
                         </div>
                         <?php endif; ?>
 
-                        <?php 
+                        <?php
                             $vncPass = $creds['vnc_pass'] ?? null;
                             $hasVncField = \TomLabs\Labs\LabTemplateConfig::supportsFeature($labType, 'vnc_password');
-                            if($hasVncField): 
+                            if($hasVncField):
                                 $vncPassInput = $staged['vnc_pass'] ?? '';
                                 if (isset($staged['vnc_pass']) && $staged['vnc_pass'] !== $vncPass) {
                                     $stagedPasswordNames[] = '<span class="fw-bold text-purple">VNC Password</span>';
@@ -364,7 +364,7 @@
                                 foreach ($domainsCursor as $d) {
                                     $userDomains[] = (string)$d['domain'];
                                 }
-                                
+
                                 if (empty($httpProxies)):
                             ?>
                             <div class="row align-items-center mb-3 proxy-row" data-index="0">

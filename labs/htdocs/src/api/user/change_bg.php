@@ -94,7 +94,7 @@ if ((string)$appearance['force_mode'] !== '') {
             <p class="mb-4" style="font-size: 0.9rem; opacity: 0.85;">Pick a color palette for plain backgrounds</p>
             <div class="d-flex flex-wrap justify-content-center gap-3">
                 <?php
-                foreach ($swatches as $index => $swatch): 
+                foreach ($swatches as $index => $swatch):
                     $uid = "swatch_" . md5($swatch['name'] . $index);
                 ?>
                     <div class="text-center pointer swatch-sphere-wrap swatch-item" 

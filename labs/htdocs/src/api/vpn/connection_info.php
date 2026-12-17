@@ -11,7 +11,7 @@ api_json(['status' => 'error', 'error' => 'Missing device ID'], 400);
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Convert string ID to MongoDB ObjectId if necessary, or use as is if it's a string
     try {
         $oid = new \MongoDB\BSON\ObjectId($deviceId);
@@ -36,9 +36,9 @@ try {
     $endpoint = get_config('wireguard_endpoint') ?? "vpn.tomweb.in:$port";
     $assignedIp = $deviceData['assigned_ip'];
     $privKey = $deviceData['private_key'] ?? '';
-    
+
     $displayPrivKey = $privKey ?: "<PASTE_YOUR_PRIVATE_KEY>";
-    
+
     $config = "[Interface]\n";
     $config .= "PrivateKey = $displayPrivKey\n";
     $config .= "Address = $assignedIp/32\n";

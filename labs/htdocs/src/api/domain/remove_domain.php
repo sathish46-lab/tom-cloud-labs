@@ -12,7 +12,7 @@ if (!$domainId) {
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Security check: Soft-delete only if it belongs to the logged-in user
     $result = $db->domains->updateOne([
         '_id' => new MongoDB\BSON\ObjectId($domainId),

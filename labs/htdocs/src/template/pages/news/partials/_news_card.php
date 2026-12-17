@@ -7,7 +7,6 @@
  *   guid, title, link, source, summary, published_at (UTCDateTime), fetched_at,
  *   category, severity, cve_ids[], deleted_at
  */
-
 $item = $item ?? [];
 if (empty($item)) {
     return;

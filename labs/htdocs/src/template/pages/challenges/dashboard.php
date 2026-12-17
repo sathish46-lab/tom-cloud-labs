@@ -127,8 +127,8 @@ include __DIR__ . '/partials/challenge_header.php';
                 <div class="card-body px-4 pb-4">
                     <?php if ($hasConn): ?>
                         <div class="d-flex flex-column gap-3">
-                            <?php 
-                            foreach ($creds as $key => $val): 
+                            <?php
+                            foreach ($creds as $key => $val):
                                 $displayVal = $val;
                                 $isMasked = false;
                                 if (!$missionStarted && (strpos(strtolower($key), 'ip') !== false || strpos(strtolower($key), 'url') !== false)) {

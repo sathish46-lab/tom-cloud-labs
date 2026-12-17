@@ -27,7 +27,7 @@ $cleaned = 0;
 foreach ($vpnIPs as $ip) {
     $pubKey = $ip['resource_id'] ?? null;
     if (!$pubKey) continue;
-    
+
     $device = $devices->findOne(['public_key' => $pubKey]);
     if (!$device) {
         $ipReg->updateOne(
@@ -56,7 +56,7 @@ $labIPs = $ipReg->find(['resource_type' => 'lab']);
 foreach ($labIPs as $ip) {
     $hash = $ip['allocated_to'] ?? null;
     if (!$hash) continue;
-    
+
     $lab = $db->machine_labs->findOne(['instance_hash' => $hash]);
     if (!$lab) {
         $ipReg->updateOne(

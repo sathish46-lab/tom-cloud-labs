@@ -3,7 +3,6 @@
  * MCP OAuth Consent Page
  * Renders the approval page for MCP client authorization
  */
-
 $clientId = $_GET['client_id'] ?? '';
 $redirectUri = $_GET['redirect_uri'] ?? '';
 $scope = $_GET['scope'] ?? 'labs:*';

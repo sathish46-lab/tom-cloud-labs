@@ -5,27 +5,27 @@ $user = AuthMiddleware::requireAuth();
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Get WireGuard server config
     $port = get_config('wireguard_endpoint_port') ?? 51820;
     $tunnelPrefix = get_config('tunnel_ip');
     $baseSubnet = preg_replace('/\.0\.$/', '.0.0/16', $tunnelPrefix);
-    
+
     // Get total peer count (active devices across all users)
     $peerCount = $db->devices->countDocuments(['status' => 'active']);
-    
+
     // Check real WireGuard interface status locally
     $wgStatus = 'unknown';
     $activePeers = 0;
     $totalRx = 0;
     $totalTx = 0;
-    
+
     $wgCheck = @shell_exec('sudo wg show wg0 2>&1');
     if (strpos($wgCheck, 'Unable to access interface') !== false || strpos($wgCheck, 'No such device') !== false || empty(trim($wgCheck))) {
         $wgStatus = 'down';
     } elseif (strpos($wgCheck, 'interface: wg0') !== false || strpos($wgCheck, 'public key') !== false) {
         $wgStatus = 'up';
-        
+
         // Parse peer info from wg show output
         if (preg_match_all('/peer:\s*(.+?)$/m', $wgCheck, $peerMatches)) {
             $activePeers = count($peerMatches[1]);
@@ -38,7 +38,7 @@ try {
     } else {
         $wgStatus = 'unknown';
     }
-    
+
     // Only the server's actual WireGuard interface
     $interfaces = [
         [
@@ -54,7 +54,7 @@ try {
             'total_tx' => formatBytes($totalTx),
         ],
     ];
-    
+
     api_json([
         'status' => 'success',
         'data' => [

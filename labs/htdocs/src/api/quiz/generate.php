@@ -32,10 +32,10 @@ api_json(['error' => 'Insufficient Jolt fuel. Earn more by completing quizzes!']
     // 3. Trigger Generation
     $userId = $user ? $user->getUserId() : null;
     $response = Quiz::startGeneration($topicId, $subtopicId, $diff, $userId);
-    
+
     // Add updated balance to response
     $response['new_jolt'] = ($stats['jolt'] ?? 1) - 1;
-    
+
     api_json($response, 200);
 } catch (Exception $e) {
     api_json(['error' => errors_from_exception($e, 'quiz/generate')['error']], 500);

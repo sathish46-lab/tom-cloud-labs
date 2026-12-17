@@ -2,7 +2,6 @@
 /**
  * Quiz Card Partial (Flat solid badges matching Tom reference)
  */
-
 $qTitle = $q['title'] ?? "Quiz Title";
 $qHash = $q['hash'] ?? "";
 $viewCount = $q['view_count'] ?? 0;

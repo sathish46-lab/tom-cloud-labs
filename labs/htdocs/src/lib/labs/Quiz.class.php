@@ -9,7 +9,7 @@ use Exception;
  * Quiz Model: Handles data persistence and AI generation triggers.
  */
 class Quiz {
-    
+
     private static $cachedCats = null;
     private static $cachedSubs = null;
 
@@ -51,13 +51,13 @@ class Quiz {
     public static function getAllCategories() {
         $cats = self::loadCategories();
         $sections = [];
-        
+
         foreach ($cats as &$cat) {
             $cat['_id'] = $cat['id']; // Map for backward compatibility
             $section = isset($cat['section']) ? $cat['section'] : 'General';
             $sections[$section][] = $cat;
         }
-        
+
         // Sort sections alphabetically
         ksort($sections);
         return $sections;
@@ -91,7 +91,7 @@ class Quiz {
         foreach ($cats as &$cat) {
             // Support both internal ID and public Hash
             if ($cat['id'] === $id || (isset($cat['hash']) && $cat['hash'] === $id)) {
-                $cat['_id'] = $cat['id']; 
+                $cat['_id'] = $cat['id'];
                 return $cat;
             }
         }
@@ -191,7 +191,7 @@ class Quiz {
                "--subtopic=" . escapeshellarg($subtopicId) . " " .
                "--diff=" . escapeshellarg($difficulty) . " " .
                "--job=" . escapeshellarg($jobId) . " > /dev/null 2>&1 & echo $!";
-        
+
         $pid = trim(exec($cmd));
 
         // 3. Update job with PID
@@ -254,7 +254,7 @@ class Quiz {
     public static function recordView($userEmail, $quizHash) {
         if (!$userEmail || !$quizHash) return false;
         $db = DatabaseConnection::getDefaultDatabase();
-        
+
         // Only increment if user hasn't viewed before
         return $db->quizzes->updateOne(
             ['hash' => $quizHash, 'viewers' => ['$ne' => $userEmail]],
@@ -354,7 +354,7 @@ class Quiz {
         $topicId = self::resolveId($topicId);
         if (!$userEmail) return [];
         $db = DatabaseConnection::getDefaultDatabase();
-        
+
         // Use aggregation to find unique completed quizzes for this user in this topic
         return $db->quiz_attempts->aggregate([
             ['$match' => [
@@ -386,7 +386,7 @@ class Quiz {
     public static function getLeaderboardForTopic($topicId, $limit = 10) {
         $topicId = self::resolveId($topicId);
         $db = DatabaseConnection::getDefaultDatabase();
-        
+
         return $db->quiz_attempts->aggregate([
             ['$match' => [
                 'status' => 'completed'

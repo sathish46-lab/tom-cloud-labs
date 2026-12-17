@@ -35,7 +35,7 @@ class Cache {
         if (!is_dir($cacheDir)) {
             mkdir($cacheDir, 0775, true);
             // Change ownership to Apache user if running as root
-            chown($cacheDir, 'www-data'); 
+            chown($cacheDir, 'www-data');
         }
 
         $tmpDir = rtrim($cacheDir, '/') . "/.tmp";
@@ -43,7 +43,7 @@ class Cache {
 
         $expires_php = $ttl !== null ? '$expires = ' . (time() + (int)$ttl) . ';' : '';
         $tmp = "$tmpDir/$key." . md5(uniqid('', true)) . ".tmp";
-        
+
         if (file_put_contents($tmp, '<?php ' . $expires_php . ' $val = ' . $export_val . ';', LOCK_EX)) {
             // Rename is used because it is an atomic operation
             if (!rename($tmp, rtrim($cacheDir, '/') . "/$key")) {
@@ -74,7 +74,7 @@ class Cache {
                 self::$memoryExpires[$key] = $expires;
                 return $val;
             }
-        } 
+        }
         return $default;
     }
 

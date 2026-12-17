@@ -14,7 +14,7 @@ $user = AuthMiddleware::requireAuth();
                     <label class="col-sm-4 small fw-bold">Choose DNS Provider</label>
                     <div class="col-sm-8">
                         <select id="dns_provider" class="form-select bg-transparent text-white border-secondary shadow-none py-2 px-3 rounded-pill" style="border-radius: 12px !important; border: 1px solid rgba(255,255,255,0.2);" onchange="updateDomainPreview()">
-                            <?php 
+                            <?php
                             $domainManager = new DomainManager();
                             $availableDomains = $domainManager->getAvailableDomains();
                             foreach ($availableDomains as $domain) {

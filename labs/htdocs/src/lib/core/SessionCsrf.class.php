@@ -5,12 +5,13 @@
  *
  * References Session::$csrfToken for backward compatibility.
  */
-class SessionCsrf {
-
+class SessionCsrf
+{
     /**
      * Generate or return existing CSRF token for the current session.
      */
-    public static function token() {
+    public static function token()
+    {
         if (empty(Session::$csrfToken)) {
             if (empty($_SESSION['csrf_token'])) {
                 $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -23,7 +24,8 @@ class SessionCsrf {
     /**
      * Validate a submitted CSRF token against the session token.
      */
-    public static function validate($token) {
+    public static function validate($token)
+    {
         if (empty($token) || empty($_SESSION['csrf_token'])) {
             return false;
         }
@@ -33,7 +35,10 @@ class SessionCsrf {
     /**
      * Output a hidden CSRF input field for forms.
      */
-    public static function field() {
-        return '<input type="hidden" name="_csrf_token" value="' . htmlspecialchars(self::token()) . '">';
+    public static function field()
+    {
+        return '<input type="hidden" name="_csrf_token" value="' .
+            htmlspecialchars(self::token()) .
+            '">';
     }
 }

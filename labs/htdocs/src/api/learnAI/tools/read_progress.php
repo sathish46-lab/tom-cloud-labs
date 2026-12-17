@@ -18,7 +18,7 @@ api_json(["error" => "user_id and lesson_id are required"], 400);
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Query MongoDB for student's chat interaction count
     $chatDoc = $db->ai_chat_history->findOne([
         "user_id" => (int)$userId,

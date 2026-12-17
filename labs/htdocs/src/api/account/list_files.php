@@ -18,22 +18,22 @@ $filesData = [];
 try {
     $client = Storage::getClient();
     $config = get_config('s3');
-    
+
     $prefix = "labassets/uploads/{$userId}/";
     $results = $client->listObjectsV2([
         'Bucket' => $config['bucket'],
         'Prefix' => $prefix
     ]);
-    
+
     if (!empty($results['Contents'])) {
         foreach ($results['Contents'] as $item) {
             $file = basename($item['Key']);
             if (empty($file) || $file === '/') continue;
-            
+
             $size = (int) $item['Size'];
             $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
             $isImage = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg']);
-            
+
             if ($size >= 1048576) {
                 $sizeStr = round($size / 1048576, 2) . ' MB';
             } elseif ($size >= 1024) {
@@ -41,9 +41,9 @@ try {
             } else {
                 $sizeStr = $size . ' bytes';
             }
-            
+
             $modifiedTime = is_object($item['LastModified']) ? $item['LastModified']->getTimestamp() : strtotime($item['LastModified']);
-            
+
             $filesData[] = [
                 'name' => $file,
                 'url' => "/system/user/private/{$userId}/{$file}",
@@ -102,7 +102,7 @@ $pagedFiles = array_slice($filteredFiles, $offset, $limit);
 $hasMore = ($offset + count($pagedFiles)) < $filteredCount;
 
 api_json([
-    'status' => 'success', 
+    'status' => 'success',
     'files' => $pagedFiles,
     'total_count' => $totalCount,
     'images_count' => $imagesCount,

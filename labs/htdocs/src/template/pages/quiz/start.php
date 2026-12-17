@@ -54,7 +54,7 @@ $availableJolt = $userStats['jolt'] ?? 0;
         </div>
 
         <!-- 2. Navigation Tabs -->
-        <?php 
+        <?php
             $parentId = $parentTopic['hash'] ?? $parentTopic['_id'];
             $subtopicId = $subtopic['hash'] ?? $subtopic['_id'];
         ?>
@@ -141,10 +141,10 @@ document.addEventListener('DOMContentLoaded', () => {
         <!-- Default: Quizzes Grid -->
         <?php $activeTab = Session::get('active_tab', 'recent'); ?>
         <div id="recent-quizzes-grid" class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-4 quiz-masonry-row <?= $activeTab !== 'recent' ? 'd-none' : '' ?>">
-            <?php if (!empty($quizzes)): foreach ($quizzes as $q): 
+            <?php if (!empty($quizzes)): foreach ($quizzes as $q):
                 $qDiff = strtolower($q['difficulty'] ?? 'normal');
                 $qJolt = ($qDiff === 'easy') ? 1 : (($qDiff === 'hard') ? 5 : 2);
-                include __DIR__ . '/_card.php'; 
+                include __DIR__ . '/_card.php';
             endforeach; endif; ?>
         </div>
 
@@ -195,7 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <!-- AJAX Content Container -->
         <div id="ajax-tab-content" class="<?= $activeTab !== 'recent' ? '' : 'd-none' ?>">
-            <?php 
+            <?php
             if ($activeTab === 'trending') {
                 $quizzes = \TomLabs\Labs\Quiz::getTrendingForTopic($parentTopic['_id']);
                 if (empty($quizzes)) {

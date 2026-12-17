@@ -19,7 +19,7 @@ if ($type !== 'avatar' && $type !== 'private') {
 // Authorization check for private files
 if ($type === 'private') {
     $user = AuthMiddleware::requireAuth();
-    
+
     $currentUser = Session::getUser();
     if ($currentUser->getUserId() !== $userId) {
         http_response_code(403);
@@ -36,17 +36,17 @@ if ($type === 'avatar') {
 try {
     $client = Storage::getClient();
     $config = get_config('s3');
-    
+
     // Check if object exists and get metadata
     $result = $client->getObject([
         'Bucket' => $config['bucket'],
         'Key'    => $s3Path
     ]);
-    
+
     // Set proper HTTP headers
     header('Content-Type: ' . $result['ContentType']);
     header('Content-Length: ' . $result['ContentLength']);
-    
+
     if ($type === 'avatar') {
         // Avatars can be cached for a long time
         header('Cache-Control: public, max-age=86400');
@@ -54,10 +54,10 @@ try {
         // Private files shouldn't be heavily cached
         header('Cache-Control: private, max-age=0, must-revalidate');
     }
-    
+
     // Stream the body directly to the output buffer
     echo $result['Body'];
-    
+
 } catch (Aws\S3\Exception\S3Exception $e) {
     if ($e->getStatusCode() === 404) {
         http_response_code(404);
@@ -69,7 +69,7 @@ try {
         }
         exit('File not found');
     }
-    
+
     errors_report(['context' => 'system/user_files', 'message' => "MinIO GetObject Error: " . $e->getMessage()]);
     http_response_code(500);
     exit('Internal Server Error');

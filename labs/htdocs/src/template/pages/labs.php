@@ -13,7 +13,7 @@
                         <span class="fw-bold theme-text running-stat-val"><?= Session::get('running_count', 0) ?></span>
                         <span class="text-secondary opacity-50 ms-2 running-stat-total">/ <?= Session::get('total_labs', 0) ?></span>
                     </div>
-                    <?php 
+                    <?php
                         $total = (int)Session::get('total_labs', 1);
                         if ($total <= 0) $total = 1;
                         $percent = ((int)Session::get('running_count', 0) / $total) * 100;

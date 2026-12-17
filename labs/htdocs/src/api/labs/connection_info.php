@@ -42,7 +42,7 @@ try {
     $description = $descriptions[$labType] ?? 'This lab is reachable with the following credentials.';
 
     echo '<div class="p-1">';
-    
+
     // Description
     echo '<p class="text-white-50 small mb-4">' . htmlspecialchars($description) . '</p>';
 

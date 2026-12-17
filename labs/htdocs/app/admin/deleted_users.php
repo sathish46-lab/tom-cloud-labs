@@ -3,11 +3,13 @@ require_once __DIR__ . '/../../src/load.php';
 require_once __DIR__ . '/../../src/utils/user_delete.php';
 
 if (Session::getAuthStatus() !== Constants::STATUS_LOGGEDIN) {
-    header("Location: /signin"); exit;
+    header("Location: /signin");
+    exit;
 }
 
 if (!AuthMiddleware::isAdmin()) {
-    header("Location: /home"); exit;
+    header("Location: /home");
+    exit;
 }
 
 $db = DatabaseConnection::getDefaultDatabase();
@@ -21,7 +23,8 @@ if ($id !== '') {
         $record = $db->deleted_users->findOne(['_id' => new MongoDB\BSON\ObjectId($id)]);
     }
     if (!$record) {
-        header("Location: /admin/deleted-users"); exit;
+        header("Location: /admin/deleted-users");
+    exit;
     }
     $displayName = (string)($record['username'] ?? '') ?: (string)($record['email'] ?? '');
     Session::$pageTitle = "Admin / Deleted Users / " . $displayName;

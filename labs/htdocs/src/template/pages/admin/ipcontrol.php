@@ -6,7 +6,6 @@
  * each reserved IP belongs to, and lets an admin release dead or unused
  * reservations back to the pool (audited via AuditLog).
  */
-
 $db = DatabaseConnection::getDefaultDatabase();
 $instDb = DatabaseConnection::getClient()->selectDatabase('tom_labs_instances_db');
 

@@ -4,7 +4,7 @@ require_once __DIR__ . '/../../../src/load.php';
 $user = AuthMiddleware::requireAuth();
 
 try {
-    
+
     $userId = (int) $user->getUserId();
     $slug = $_GET['slug'] ?? '';
     $path = $_GET['path'] ?? '';

@@ -34,7 +34,7 @@ $endpoint = get_config('wireguard_endpoint') ?? "$endpointDomain:$port";
 $config = "[Interface]\n";
 $config .= "PrivateKey = " . ($device['private_key'] ?: '<PASTE_PRIVATE_KEY>') . "\n";
 // The user gets an IP in the 172.30 range
-$config .= "Address = " . $device['assigned_ip'] . "/32\n"; 
+$config .= "Address = " . $device['assigned_ip'] . "/32\n";
 $config .= "DNS = 1.1.1.1\n\n";
 
 $config .= "[Peer]\n";

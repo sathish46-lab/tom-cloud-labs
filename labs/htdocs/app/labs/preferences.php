@@ -12,11 +12,11 @@ $user = Session::getUser();
 
 // 1. Get Hash from URL
 $uriParts = explode('/', $_SERVER['REQUEST_URI']);
-$instanceHash = end($uriParts); 
+$instanceHash = end($uriParts);
 
-if (empty($instanceHash)) { 
-    header("Location: /labs"); 
-    exit; 
+if (empty($instanceHash)) {
+    header("Location: /labs");
+    exit;
 }
 
 $db = DatabaseConnection::getDefaultDatabase();
@@ -33,7 +33,7 @@ if (!$labData) {
     } elseif ($instanceHash === $user->getLabHash('docker_lab')) {
         $labType = 'docker_lab';
     }
-    
+
     // Create a "Virtual" lab object with the ACTUAL hash
     $labData = [
         'instance_hash' => $instanceHash,
@@ -61,7 +61,7 @@ new RabbitClient("logs_" . $instanceHash);
 Session::set('full_instance_hash', $instanceHash);
 Session::set('current_lab_status', $labData['status'] ?? 'not_deployed');
 
-Session::$pageTitle = "Tom Cloud Lab"; 
+Session::$pageTitle = "Tom Cloud Lab";
 // error_log("DEBUG: instanceHash=$instanceHash, labType=$labType, status=" . ($labData['status'] ?? 'none'));
 
 Session::loadMaster();

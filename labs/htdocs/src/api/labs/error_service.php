@@ -20,7 +20,7 @@ if (empty($domain)) {
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Find the lab that owns this domain
     $inst = $db->machine_labs->findOne([
         '$or' => [
@@ -29,7 +29,7 @@ try {
             ['domains' => $domain],
         ]
     ]);
-    
+
     if ($inst && !empty($inst['custom_error_page'])) {
         // Serve user's custom error page
         http_response_code((int)$backendStatus);

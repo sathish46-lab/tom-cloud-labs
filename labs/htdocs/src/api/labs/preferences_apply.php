@@ -72,7 +72,7 @@ try {
 
     // Build details string for activity log by comparing with existing data
     $changedDetails = [];
-    
+
     // Check HTTP Proxies
     $oldProxies = $existing['http_proxies'] ?? [];
     // Normalize arrays for comparison
@@ -81,19 +81,19 @@ try {
     if ($oldProxiesJson !== $newProxiesJson) {
         $changedDetails[] = "HTTP Proxies";
     }
-    
+
     // Check Always-on
     $oldAlwaysOn = !empty($existing['always_on']);
     if ($alwaysOn !== $oldAlwaysOn) {
         $changedDetails[] = "Always-On State";
     }
-    
+
     // Check Init Script
     $oldInit = $existing['init_script'] ?? '#!/bin/bash';
     if ($initScript !== $oldInit) {
         $changedDetails[] = "Init Script";
     }
-    
+
     // Check Sudo Password
     if (isset($input['su_pass'])) {
         $staged = $existing['staged_preferences'] ?? [];
@@ -102,7 +102,7 @@ try {
             $changedDetails[] = "Sudo Password";
         }
     }
-    
+
     // Check Code-Server Password
     if (isset($input['code_server_pass'])) {
         $staged = $existing['staged_preferences'] ?? [];
@@ -111,7 +111,7 @@ try {
             $changedDetails[] = "Code-Server Password";
         }
     }
-    
+
     $detailsString = !empty($changedDetails) ? "Changes: " . implode(", ", $changedDetails) : "Applied Preferences";
 
     // 1. Save to DB first

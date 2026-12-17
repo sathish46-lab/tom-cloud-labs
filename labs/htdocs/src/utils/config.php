@@ -4,7 +4,6 @@
  * Unified Configuration Loader
  * Handles reading from env.json and session.json with local fallbacks.
  */
-
 function get_config($key) {
     static $config_cache = null;
 
@@ -68,7 +67,7 @@ function get_session_config($key) {
             $session_cache = json_decode($data, true) ?: [];
         }
     }
-    
+
     return isset($session_cache[$key]) ? $session_cache[$key] : null;
 }
 
@@ -85,8 +84,8 @@ function is_local() {
  * Get the appropriate session lifetime based on environment
  */
 function get_session_lifetime() {
-    return is_local() ? 
-        (get_session_config('lifetime_local') ?? 20) : 
+    return is_local() ?
+        (get_session_config('lifetime_local') ?? 20) :
         (get_session_config('lifetime_production') ?? 86400);
 }
 
@@ -94,7 +93,7 @@ function get_session_lifetime() {
  * Get the appropriate cookie domain based on environment
  */
 function get_session_domain() {
-    return is_local() ? 
-        (get_session_config('domain_local') ?? '') : 
+    return is_local() ?
+        (get_session_config('domain_local') ?? '') :
         (get_session_config('domain_production') ?? '');
 }

@@ -18,14 +18,14 @@ if (empty($domain)) {
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Enforce limits: 20 for Tom domains, Unlimited for Custom domains
     if (strtolower($type) !== 'custom') {
         $tomDomainCount = $db->domains->countDocuments([
             'user_id' => $user->getUserId(),
             'type' => ['$ne' => 'custom']
         ]);
-        
+
         if ($tomDomainCount >= 20) {
             http_response_code(400);
             echo 'Domain limit reached. You can only create up to 20 Tom domains. Custom domains are unlimited.';
@@ -34,13 +34,13 @@ try {
     }
 
     $dm = new DomainManager();
-    
+
     // Use the DomainManager's addDomain method which handles everything
     $result = $dm->addDomain($user->getUserId(), $user->getEmail(), $domain, $type);
     // Get the verification status
     $db = DatabaseConnection::getDefaultDatabase();
     $inserted_domain = $db->domains->findOne(['domain' => $domain]);
-    
+
     if ($inserted_domain) {
         ob_start();
         $d = $inserted_domain;
@@ -65,9 +65,9 @@ try {
     } else {
         header('X-Domain-Verified: true');
     }
-    
+
     echo $html;
-    
+
 } catch (\Throwable $e) {
     // Clean buffer to prevent HTML pollution
     if (ob_get_length()) ob_clean();

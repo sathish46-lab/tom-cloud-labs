@@ -70,7 +70,7 @@ $serverIP = $dm->getServerIP();
         </div>
     </div>
     <?php else: ?>
-    <?php foreach ($certs as $index => $cert): 
+    <?php foreach ($certs as $index => $cert):
         $isAutoManaged = (!empty($cert['resolver']) && stripos($cert['resolver'], 'custom') === false);
     ?>
     <div class="col-xl-4 col-md-6 card-entrance <?php echo $isAutoManaged ? 'd-none auto-managed-card' : ''; ?>">
@@ -84,12 +84,12 @@ $serverIP = $dm->getServerIP();
 
                     <!-- Badges -->
                     <div style="margin-bottom: 14px;" class="d-flex gap-1 flex-wrap">
-                        <?php 
+                        <?php
                         $badges = $cert['badges'] ?? [];
                         if (empty($badges)) {
                             $badges = [];
                             if ($cert['is_valid']) $badges[] = 'valid';
-                            
+
                             if (!empty($cert['used_by']) && isset($cert['used_by_status']) && $cert['used_by_status'] === 'running') {
                                 $badges[] = 'in use';
                             } else {
@@ -130,12 +130,12 @@ $serverIP = $dm->getServerIP();
                         }
                         $badges = $finalBadges;
 
-                        foreach ($badges as $badge): 
+                        foreach ($badges as $badge):
                             $badgeClass = 'bg-secondary';
                             $textClass = 'text-white';
                             $badgeLabel = htmlspecialchars($badge);
                             $tooltipAttr = '';
-                            
+
                             if (stripos($badge, 'Tom') !== false) {
                                 $badgeClass = 'bg-purple';
                                 $textClass = 'text-white';
@@ -185,7 +185,7 @@ $serverIP = $dm->getServerIP();
                         <div class="mb-1">
                             <b style="color: var(--glass-text-muted); font-weight: 600;">SANs:</b>
                             <span class="ms-1">
-                                <?php 
+                                <?php
                                 $sans = $cert['sans'] ?? [];
                                 $displayCount = 3;
                                 $displayed = array_slice($sans, 0, $displayCount);
@@ -199,7 +199,7 @@ $serverIP = $dm->getServerIP();
                         <div class="mb-1">
                             <b style="color: var(--glass-text-muted); font-weight: 600;">Expires:</b>
                             <span class="ms-1">
-                                <?php 
+                                <?php
                                 $expiresDate = $cert['expires'] ? date('d M Y', $cert['expires_timestamp']) : 'Unknown';
                                 $daysLeft = $cert['days_left'] ?? null;
                                 echo htmlspecialchars($expiresDate);

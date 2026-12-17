@@ -17,11 +17,11 @@ api_json(["error" => "lesson_id is required"], 400);
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     $lidMongo = null;
-    try { 
-        $lidMongo = new \MongoDB\BSON\ObjectId($lessonId); 
-    } catch (\Exception $e) { 
+    try {
+        $lidMongo = new \MongoDB\BSON\ObjectId($lessonId);
+    } catch (\Exception $e) {
 api_json(['error' => 'Invalid lesson_id format'], 400);
     }
 

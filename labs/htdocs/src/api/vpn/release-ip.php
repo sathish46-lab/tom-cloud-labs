@@ -14,11 +14,11 @@ $ipManager = new \TomLabs\Labs\IPManager();
 if ($type === 'essential_lab') {
     // Release lab IP
     $ipManager->release($ipAddr, $user->getEmail());
-    
+
     // Clean up machine_labs
     $db = DatabaseConnection::getDefaultDatabase();
     $db->machine_labs->deleteMany([
-        'deploy.internal_ip' => $ipAddr, 
+        'deploy.internal_ip' => $ipAddr,
         'deploy.email' => $user->getEmail()
     ]);
 
@@ -26,7 +26,7 @@ if ($type === 'essential_lab') {
 } else {
     // VPN device release
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Check if IP is used by a device
     $deviceExists = $db->devices->findOne(['assigned_ip' => $ipAddr, 'user_id' => $user->getUserId()]);
     if ($deviceExists) {
@@ -35,7 +35,7 @@ api_json(['success' => false, 'error' => 'Delete the device first.'], 400);
 
     // Release from WireGuard kernel
     $response = VPN::request('ip', 'unreserve', ['ip' => $ipAddr, 'email' => $user->getEmail()]);
-    
+
     if (!$response || empty($response['result'])) {
         $response = VPN::request('ip', 'unreserve', ['ip' => $ipAddr, 'email' => $user->getUsername()]);
     }

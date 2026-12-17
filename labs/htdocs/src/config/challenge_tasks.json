@@ -8,7 +8,10 @@
             "jolt": 10,
             "difficulty": "Easy",
             "completed": false,
-            "tags": ["Web", "SQLi"]
+            "tags": [
+                "Web",
+                "SQLi"
+            ]
         }
     ],
     "flask-server-side-injection": [
@@ -20,7 +23,10 @@
             "jolt": 5,
             "difficulty": "Medium",
             "completed": false,
-            "tags": ["Web", "SSTI"]
+            "tags": [
+                "Web",
+                "SSTI"
+            ]
         }
     ]
 }

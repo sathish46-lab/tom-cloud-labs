@@ -9,7 +9,6 @@
  * Layer 5: Tool Execution Boundary (Auth/Ownership check) -> Layer 6: Data Stores
  * ============================================================================
  */
-
 class LearnAIOrchestrator {
     private $db;
     private $userId;

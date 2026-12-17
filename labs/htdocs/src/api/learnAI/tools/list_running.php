@@ -17,7 +17,7 @@ api_json(["error" => "user_id is required"], 400);
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Find all running labs for this user
     $runningDocs = $db->machine_labs->find([
         'deploy.user_id' => (int)$userId,

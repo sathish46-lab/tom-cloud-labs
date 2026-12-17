@@ -44,7 +44,7 @@
         $labType = $labData['lab_type'] ?? $labType;
         $status = $labData['status'] ?? 'offline';
     }
-    
+
     // Define isRunning for the status dot and buttons
     $isRunning = ($status === 'running');
 
@@ -116,13 +116,13 @@
     if (empty($configData['instance_hash'])) {
         $configData['instance_hash'] = $fullHash;
     }
-    
+
     // Code-server is on-demand: show its URL only while it is actually
     // running ("Not running" otherwise). Container down means the IDE is
     // down for sure, so skip the engine call completely then.
     $codeRunning = $isRunning ? \TomLabs\Labs\LabTemplateConfig::codeServerRunning($fullHash, $currentUsername) : false;
     $labConfig = \TomLabs\Labs\LabTemplateConfig::getTemplate($labType, $configData, $currentUsername, ['code_running' => $codeRunning]);
-    
+
     // REUSABLE: Get domain usage map from DomainManager (works for ALL lab types)
     $dm = new DomainManager();
     $domainUsageMap = $dm->getDomainUsageMap($user->getUserId());
@@ -164,9 +164,9 @@
     window.CODE_SERVER_URL = "<?= $codeRunning ? \TomLabs\Labs\LabUrl::ideUrl((array)$configData) : '' ?>";
 </script>
 
-<?php 
+<?php
     $current_page = 'dashboard';
-    include __DIR__ . '/partials/lab_header.php'; 
+    include __DIR__ . '/partials/lab_header.php';
 ?>
 
 <!-- Modals moved to lab_modals.php -->
@@ -392,7 +392,7 @@
                     <!-- Left Side: Lab Logs -->
                     <div class="col-md-6">
                                 <h6 class="fw-bold mb-3 small text-muted text-uppercase">Lab Lifecycle</h6>
-                                <?php 
+                                <?php
                                 $labLogs = array_filter($activityLog, function($log) {
                                     return isset($log['type']) && $log['type'] === 'lab';
                                 });
@@ -400,7 +400,7 @@
                                     <p class="small text-muted mb-0">No recent lab activity.</p>
                                 <?php else: ?>
                                     <div class="list-group list-group-flush bg-transparent">
-                                        <?php foreach(array_slice($labLogs, 0, 10) as $log): 
+                                        <?php foreach(array_slice($labLogs, 0, 10) as $log):
                                             $actionLower = strtolower($log['action']);
                                             $iconClass = 'bx-refresh text-success';
                                             if (strpos($actionLower, 'stop') !== false) $iconClass = 'bx-power-off text-danger';
@@ -420,7 +420,7 @@
                             <!-- Right Side: Preferences Logs -->
                             <div class="col-md-6">
                                 <h6 class="fw-bold mb-3 small text-muted text-uppercase">Fast Apply (Preferences)</h6>
-                                <?php 
+                                <?php
                                 $prefLogs = array_filter($activityLog, function($log) {
                                     return isset($log['type']) && $log['type'] === 'preference';
                                 });

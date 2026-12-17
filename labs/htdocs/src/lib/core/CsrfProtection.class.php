@@ -5,7 +5,7 @@
  * The JS interceptor in htmx-bridge.js auto-injects the token into all mutating requests.
  */
 class CsrfProtection {
-    
+
     /**
      * Validate CSRF token from request. Returns true if valid.
      * Checks: X-CSRF-Token header, _csrf_token POST, X-XSRF-Token header, XSRF-TOKEN cookie.
@@ -34,7 +34,7 @@ class CsrfProtection {
 
         return Session::validateCsrf($token);
     }
-    
+
     /**
      * Require valid CSRF token. Sends 403 and exits if invalid.
      */
@@ -46,7 +46,7 @@ class CsrfProtection {
             exit;
         }
     }
-    
+
     /**
      * Get the current CSRF token for use in forms/headers.
      */

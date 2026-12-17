@@ -4,7 +4,6 @@
  * Server-rendered chat widget markup; JS wires up event listeners only.
  * IDs and classes must match chat.js selectors exactly.
  */
-
 ?>
 <div id="chat-widget" class="chat-widget">
   <!-- Panel (hidden by default) -->

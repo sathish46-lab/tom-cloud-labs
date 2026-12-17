@@ -136,7 +136,7 @@ ob_start();
                     <label class="col-sm-4 small fw-bold text-secondary">Domain for VS Code Web</label>
                     <div class="col-sm-8">
                         <select id="vsc_domain_selector" class="form-select bg-transparent border-secondary border-opacity-25 shadow-none rounded-pill px-3 text-white" onchange="updateDomainAvailability()">
-                            <?php 
+                            <?php
                                 $currentCodeDomain = $labData['code_domain'] ?? ($fullHash . '.tomweb.shop');
                                 $isDefaultSelected = ($currentCodeDomain === ($fullHash . '.tomweb.shop'));
                             ?>
@@ -157,7 +157,7 @@ ob_start();
                     <label class="col-sm-4 small fw-bold text-secondary">Domain for VNC GUI</label>
                     <div class="col-sm-8">
                         <select id="gui_domain_selector" class="form-select bg-transparent border-secondary border-opacity-25 shadow-none rounded-pill px-3 text-white" onchange="updateDomainAvailability()">
-                            <?php 
+                            <?php
                                 $currentGuiDomain = $labData['gui_domain'] ?? ("gui-{$fullHash}.tomweb.shop");
                                 $isGuiDefault = ($currentGuiDomain === ("gui-{$fullHash}.tomweb.shop"));
                             ?>
@@ -287,9 +287,9 @@ ob_start();
                             </div>
                             <hr class="border-secondary opacity-25 my-1">
                             <div id="domain_list">
-                                <?php 
+                                <?php
                                     $currentLabDomains = (array)($labData['domains'] ?? []);
-                                    foreach($userDomainsList as $d): 
+                                    foreach($userDomainsList as $d):
                                         $isChecked = in_array($d['domain'], $currentLabDomains);
                                 ?>
                                     <div class="form-check domain-item p-2 rounded mx-1 mb-1 cursor-pointer" onclick="toggleCheckbox('dom_<?= $d['_id'] ?>')">

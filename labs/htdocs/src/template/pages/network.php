@@ -1,5 +1,5 @@
 <?php
-$resources = Session::get('network_resources', []); 
+$resources = Session::get('network_resources', []);
 Session::addCustomJs('/assets/js/network.js');
 ?>
 

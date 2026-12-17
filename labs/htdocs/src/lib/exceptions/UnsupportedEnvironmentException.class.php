@@ -6,7 +6,6 @@
  * @user root
  * @date January 7th, 2026 01:28:41
  */
-
 class UnsupportedEnvironmentException extends Exception {
 
     protected $message = "The type of OS is not Support.";

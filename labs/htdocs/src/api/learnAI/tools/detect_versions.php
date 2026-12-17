@@ -23,7 +23,7 @@ try {
         'status' => 'running',
         'lab_type' => 'essentials'
     ]);
-    
+
     $labDoc = $inst;
 
     if (!$labDoc || empty($labDoc['instance_hash'])) {
@@ -35,7 +35,7 @@ api_json(['status' => 'error', 'error' => 'Database error: ' . errors_from_excep
 }
 
 // Only allow known safe tool names
-$allowedTools = ['python3', 'python', 'node', 'npm', 'php', 'java', 'javac', 'gcc', 'g++', 
+$allowedTools = ['python3', 'python', 'node', 'npm', 'php', 'java', 'javac', 'gcc', 'g++',
                  'go', 'rustc', 'cargo', 'ruby', 'perl', 'git', 'docker', 'nginx', 'apache2',
                  'mysql', 'mongo', 'mongosh', 'redis-cli', 'pip3', 'pip', 'composer', 'yarn',
                  'curl', 'wget', 'ssh', 'systemctl', 'bash', 'zsh'];

@@ -13,30 +13,30 @@ if (!$challengeId || !$instanceHash || !$submittedFlag) {
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Check if the instance belongs to the user
     $instance = $db->challenge_instances->findOne([
         'instance_hash' => $instanceHash,
         'username' => $user->getUsername()
     ]);
-    
+
     if (!$instance) {
         api_json([
-            'status' => 'error', 
+            'status' => 'error',
             'error' => 'Challenge instance not found.'
         ], 200);
         exit;
     }
-    
+
     // Retrieve the correct flag
     $correctFlag = $instance['flag'] ?? '';
-    
+
     if (empty($correctFlag)) {
         api_json(['status' => 'error', 'error' => 'No active flag found for this challenge.'], 400);
     }
-    
+
     $challengesCompleted = $instance['challenges_completed'] ?? 0;
-    
+
     // Compare flag
     if ($submittedFlag === trim($correctFlag)) {
         if ($challengesCompleted > 0) {
@@ -47,7 +47,7 @@ try {
                     'mission_started' => false
                 ]]
             );
-            
+
             api_json([
                 'status' => 'success',
                 'message' => 'Correct flag! (Practice Mode - No extra points awarded)'
@@ -56,7 +56,7 @@ try {
             // First time completing! Award full rewards
             $failedAttempts = (int)($instance['failed_attempts'] ?? 0);
             $completedOnAttempt = $failedAttempts + 1;
-            
+
             // Retrieve task zeal and jolt dynamically from challenge_tasks.json config
             $baseZeal = 500;
             $joltEarned = 10;
@@ -70,10 +70,10 @@ try {
                     $joltEarned = (int)($tasksList[0]['jolt'] ?? 10);
                 }
             }
-            
+
             $multiplier = 1.5 * pow(0.75, $failedAttempts);
             $zealEarned = (int)round($baseZeal * $multiplier);
-            
+
             // Credit points to user stats!
             \TomLabs\Labs\Quiz::updateUserStats(
                 $user->getEmail(),
@@ -82,7 +82,7 @@ try {
                 'CTF Challenge',
                 'Solved ' . $challengeId . ' on attempt ' . $completedOnAttempt
             );
-            
+
             $db->challenge_instances->updateOne(
                 ['instance_hash' => $instanceHash],
                 ['$set' => [
@@ -95,7 +95,7 @@ try {
                     'jolt_earned' => $joltEarned
                 ]]
             );
-            
+
             api_json([
                 'status' => 'success',
                 'message' => 'Congratulations! Correct flag submitted. ' . $zealEarned . ' Zeal credited!'
@@ -104,7 +104,7 @@ try {
     } else {
         // Increment failed attempts and stop the active challenge session (but keep lab running)
         $failedAttempts = (int)($instance['failed_attempts'] ?? 0) + 1;
-        
+
         // Retrieve task zeal value dynamically
         $baseZeal = 500;
         $tasksJsonPath = __DIR__ . '/../../config/challenge_tasks.json';
@@ -116,10 +116,10 @@ try {
                 $baseZeal = (int)($tasksList[0]['zeal'] ?? 500);
             }
         }
-        
+
         $multiplier = 1.5 * pow(0.75, $failedAttempts);
         $zealEarned = (int)round($baseZeal * $multiplier);
-        
+
         $db->challenge_instances->updateOne(
             ['instance_hash' => $instanceHash],
             [
@@ -130,7 +130,7 @@ try {
                 ]
             ]
         );
-        
+
         api_json([
             'status' => 'error',
             'error' => 'Incorrect flag. Attempt counted! Multiplier decreased by 25%.'

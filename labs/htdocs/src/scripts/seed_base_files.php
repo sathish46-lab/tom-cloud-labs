@@ -29,26 +29,26 @@ $baseFilesCol = $db->instance_base_files;
 
 foreach ($templates as $template) {
     $basePath = $templatesDir . '/' . $template . '/Data';
-    
+
     if (!is_dir($basePath)) {
         echo "[SKIP] Template not found: $template\n";
         continue;
     }
-    
+
     echo "\n[SEED] Processing template: $template\n";
-    
+
     $files = [];
     $rii = new RecursiveIteratorIterator(
         new RecursiveDirectoryIterator($basePath, FilesystemIterator::SKIP_DOTS),
         RecursiveIteratorIterator::SELF_FIRST
     );
-    
+
     foreach ($rii as $fileInfo) {
         if ($fileInfo->isDir()) continue;
-        
+
         $relative = ltrim(substr($fileInfo->getPathname(), strlen($basePath) + 1), '/');
         if (empty($relative)) continue;
-        
+
         // Check if file should be hidden
         $shouldHide = false;
         foreach ($hiddenPaths as $hidden) {
@@ -57,29 +57,29 @@ foreach ($templates as $template) {
                 break;
             }
         }
-        
+
         if ($shouldHide) {
             echo "  [HIDDEN] $relative\n";
             continue;
         }
-        
+
         $content = file_get_contents($fileInfo->getPathname());
         $files[$relative] = [
             'content' => $content,
             'size' => strlen($content),
         ];
     }
-    
+
     // Store in database
     $existing = $baseFilesCol->findOne(['template' => $template]);
-    
+
     $doc = [
         'template' => $template,
         'files' => $files,
         'file_count' => count($files),
         'updated_at' => new MongoDB\BSON\UTCDateTime(),
     ];
-    
+
     if ($existing) {
         $baseFilesCol->updateOne(
             ['template' => $template],

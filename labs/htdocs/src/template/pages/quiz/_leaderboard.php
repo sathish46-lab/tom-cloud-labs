@@ -24,12 +24,12 @@
                         <h5 class="text-body-secondary">No champions yet. Be the first!</h5>
                     </td>
                 </tr>
-            <?php else: foreach ($leaderboard as $index => $ninja): 
+            <?php else: foreach ($leaderboard as $index => $ninja):
                 $rank = $index + 1;
                 $userEmail = $ninja['_id'];
                 // Split email to get a name if profile doesn't exist
                 $displayName = explode('@', $userEmail)[0];
-                
+
                 // League mapping (Simplified)
                 $league = "Digital Dragon III";
                 $leagueIcon = "digital_dragon.png";
@@ -39,7 +39,7 @@
 
                 $ratioNum = ($ninja['total_score'] / max(1, $ninja['total_questions'])) * 100;
                 $ratio = round($ratioNum, 0) . "%";
-                
+
                 // Flatten and count tags
                 $allTags = [];
                 foreach ($ninja['tags'] as $quizTags) {

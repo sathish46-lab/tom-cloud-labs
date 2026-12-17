@@ -59,29 +59,29 @@ if (file_exists($version_file)) {
     $git_version = trim(file_get_contents($version_file));
 } else {
     // Priority 2: Try running git command (Local fallback)
-    $git_bin = '/usr/bin/git'; 
-    
+    $git_bin = '/usr/bin/git';
+
     // Get total commit count
     $count_cmd = "$git_bin -C " . escapeshellarg($repo_root) . " rev-list HEAD --count 2>&1";
     exec($count_cmd, $count_output, $count_var);
     $total_commits = ($count_var === 0 && !empty($count_output[0])) ? trim($count_output[0]) : '0';
-    
+
     // Get short hash
     $hash_cmd = "$git_bin -C " . escapeshellarg($repo_root) . " rev-parse --short HEAD 2>&1";
     exec($hash_cmd, $hash_output, $hash_var);
     $short_hash = ($hash_var === 0 && !empty($hash_output[0])) ? trim($hash_output[0]) : '';
-    
+
     // Get latest tag (if any)
     $tag_cmd = "$git_bin -C " . escapeshellarg($repo_root) . " describe --tags --abbrev=0 2>&1";
     exec($tag_cmd, $tag_output, $tag_var);
     $latest_tag = ($tag_var === 0 && !empty($tag_output[0])) ? trim($tag_output[0]) : '';
-    
+
     if (!empty($latest_tag) && !empty($short_hash)) {
         $git_version = "$latest_tag-$total_commits-g$short_hash";
     } elseif (!empty($short_hash)) {
         $git_version = "v1.0.0-$total_commits-g$short_hash";
     } else {
-        $git_version = '1.0.0'; 
+        $git_version = '1.0.0';
     }
 }
 
@@ -111,10 +111,10 @@ function render_requires($path, $generateRequires = true) {
     global $git_version; // Use consistent underscore name
     $requires = array("version" => $git_version);
     $paths = array();
-    
+
     $dir = new RecursiveDirectoryIterator($path);
     $iterator = new RecursiveIteratorIterator($dir);
-    
+
     foreach ($iterator as $file) {
         $fname = $file->getFilename();
         if (preg_match('/\.php$/', $fname)) {
@@ -122,9 +122,9 @@ function render_requires($path, $generateRequires = true) {
             array_push($paths, $file->getPathname());
         }
     }
-    
+
     $requires["path"] = $paths;
-    
+
     if ($generateRequires) {
         Cache::set('includes.cache', $requires);
     }
@@ -137,7 +137,7 @@ function moment($time){
 function require_from_json(){
     global $git_version;
     $data = Cache::get('includes.cache');
-    
+
     if(empty($data)){
         render_requires(__DIR__);
     } else {
@@ -164,7 +164,7 @@ function logit($log, $tag = "system") {
         'debug'   => Logger::LEVEL_DEBUG,
     ];
     $level = $levelMap[$tag] ?? Logger::LEVEL_INFO;
-    
+
     Logger::log($level, $log, ['tag' => $tag]);
 }
 
@@ -183,7 +183,7 @@ function indent($string, $indent = 4) {
     $lines = explode(PHP_EOL, $string);
     $newline = array();
     $s = str_repeat(' ', $indent); // Simplified space generation
-    
+
     foreach ($lines as $line) {
         array_push($newline, $s . $line); // Fixed typo from $arra_push
     }
@@ -388,7 +388,7 @@ function notifyNewDeviceLogin($userDoc, array $deviceInfo, string $clientIp): vo
 
 // CENTRALIZED LOGOUT HANDLER (POST only — prevents CSRF logout via img tags)
 if (isset($_POST['logout']) && $_POST['logout'] == 1) {
-    UserSession::logout(); 
+    UserSession::logout();
     header("Location: /");
     exit;
 }
@@ -416,14 +416,14 @@ spl_autoload_register(function ($class) {
     // TomLabs\Labs\ namespace -> src/lib/labs/
     $path = str_replace(['TomLabs\\Labs\\', '\\'], ['', '/'], $class);
     $file = __DIR__ . "/labs/" . $path . ".class.php";
-    
+
     if (file_exists($file)) {
         require_once $file;
     }
 });
 
 // Set the environment to local to enable the timestamp cache-buster
-Session::$environment = 'beta'; 
+Session::$environment = 'beta';
 
 $webAPI = new WebAPI();
 $webAPI->initSession();

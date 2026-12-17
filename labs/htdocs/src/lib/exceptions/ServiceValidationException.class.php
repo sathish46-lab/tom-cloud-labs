@@ -6,7 +6,6 @@
  * @user sathish
  * @date October 17th, 2026 13:58:41
  */
-
 class ServiceValidationException extends Exception {
 
     protected $message = "The submitted input is not valid.";

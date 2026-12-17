@@ -15,7 +15,7 @@ if ($scope !== 'mcp_settings' && !$feature) {
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     if ($scope === 'global') {
         // Toggle feature globally in global_settings collection
         $db->global_settings->updateOne(
@@ -34,7 +34,7 @@ try {
         if (!$lab) {
             api_json(['status' => 'error', 'error' => 'Lab missing'], 400);
         }
-        
+
         if ($state) {
             $db->global_settings->updateOne(
                 ['_id' => 'lab_feature_matrix'],
@@ -45,13 +45,13 @@ try {
             // First ensure the array is populated from defaults if it doesn't exist
             $doc = $db->global_settings->findOne(['_id' => 'lab_feature_matrix']);
             $matrix = ($doc && is_object($doc) && method_exists($doc, 'getArrayCopy')) ? $doc->getArrayCopy() : ((array)$doc ?: []);
-            
+
             if (!isset($matrix[$lab])) {
-                // It was never in the DB, so it's currently using the fallback. 
+                // It was never in the DB, so it's currently using the fallback.
                 // We need to initialize it with the fallback values FIRST, minus the one we are removing.
                 $defaults = \TomLabs\Labs\LabFeatures::getSupportedFeatures($lab);
                 $newFeatures = array_values(array_diff($defaults, [$feature]));
-                
+
                 $db->global_settings->updateOne(
                     ['_id' => 'lab_feature_matrix'],
                     ['$set' => [$lab => $newFeatures]],

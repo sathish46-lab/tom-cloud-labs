@@ -6,7 +6,6 @@
  * usage column anywhere else, so usage is measured with `du` and cached in the
  * `storage_usage` collection (re-measured from the page's "Re-audit usage").
  */
-
 const STORAGE_PLAN_LIMITS = [
     'free'    => 2684354560,    // 2.5 GB
     'default' => 10737418240,   // 10 GB

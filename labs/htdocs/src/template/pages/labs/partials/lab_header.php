@@ -33,7 +33,7 @@
 
                     <!-- Badges + Meta Info -->
                     <div class="d-flex flex-wrap align-items-center column-gap-1 row-gap-1 small">
-                        <?php 
+                        <?php
                             $badgeClass = 'bg-danger';
                             if ($status === 'running') $badgeClass = 'bg-success';
                             elseif ($status === 'paused') $badgeClass = 'bg-warning';

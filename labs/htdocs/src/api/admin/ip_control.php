@@ -285,4 +285,3 @@ api_json(['status' => 'error', 'error' => 'Search query is required'], 400);
     default:
 api_json(['status' => 'error', 'error' => 'Unknown action', JSON_PRETTY_PRINT], 400);
 }
-

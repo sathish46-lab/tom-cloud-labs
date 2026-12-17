@@ -11,14 +11,14 @@ class SSLManager {
     private $acmePath;
     private $cacheTTL = 900; // 15 minutes in seconds
     private $cacheKey = 'ssl_manager_certs';
-    
+
     public function __construct() {
         $this->db = DatabaseConnection::getDefaultDatabase();
-        
+
         // Try production path first, then local dev fallback
         $prodPath = '/var/www/traefik-conf/acme.json';
         $localPath = realpath(__DIR__ . '/../../../../traefik-conf/acme.json');
-        
+
         if (file_exists($prodPath) && filesize($prodPath) > 0) {
             $this->acmePath = $prodPath;
         } elseif ($localPath && file_exists($localPath) && filesize($localPath) > 0) {
@@ -27,7 +27,7 @@ class SSLManager {
             $this->acmePath = null;
         }
     }
-    
+
     /**
      * Get all SSL certificates visible to the current user.
      * Filters certificates by matching SANs against the user's registered domains
@@ -42,20 +42,20 @@ class SSLManager {
         if ($cached !== false) {
             return $this->filterCertsForUser($cached, $userId);
         }
-        
+
         $allCerts = $this->parseAcmeJson();
-        
+
         if (empty($allCerts)) {
             // Fallback: generate mock data from user's actual domains
             $allCerts = $this->generateDevCertificates($userId);
         }
-        
+
         // Cache the raw certificates
         $this->setCache($allCerts);
-        
+
         return $this->filterCertsForUser($allCerts, $userId);
     }
-    
+
     /**
      * Force refresh: flush cache and re-read acme.json
      *
@@ -66,7 +66,7 @@ class SSLManager {
         $this->clearCache();
         return $this->getCertificates($userId);
     }
-    
+
     /**
      * Troubleshoot a specific certificate by verifying DNS for all its SANs.
      *
@@ -77,23 +77,23 @@ class SSLManager {
     public function troubleshootCertificate($mainDomain, $userId) {
         $certs = $this->getCertificates($userId);
         $targetCert = null;
-        
+
         foreach ($certs as $cert) {
             if ($cert['main_domain'] === $mainDomain) {
                 $targetCert = $cert;
                 break;
             }
         }
-        
+
         if (!$targetCert) {
             return ['error' => 'Certificate not found'];
         }
-        
+
         $dm = new DomainManager();
         $serverIP = $dm->getServerIP();
         $results = [];
         $issuesFound = 0;
-        
+
         foreach ($targetCert['sans'] as $san) {
             $result = $this->verifySingleDomain($san, $serverIP);
             $results[] = $result;
@@ -101,7 +101,7 @@ class SSLManager {
                 $issuesFound++;
             }
         }
-        
+
         return [
             'main_domain' => $mainDomain,
             'resolver' => $targetCert['resolver'],
@@ -113,7 +113,7 @@ class SSLManager {
             'domains' => $results
         ];
     }
-    
+
     /**
      * Verify a single domain's DNS configuration.
      *
@@ -130,10 +130,10 @@ class SSLManager {
             'renewal' => 'unknown',
             'issues' => []
         ];
-        
+
         // Resolve the domain
         $ip = @gethostbyname($domain);
-        
+
         if ($ip === $domain) {
             // DNS lookup failed entirely
             $result['status'] = 'error';
@@ -142,12 +142,12 @@ class SSLManager {
             $result['issues'][] = 'DNS record does not exist. Domain may not be configured.';
             return $result;
         }
-        
+
         $result['points_to'] = $ip;
-        
+
         if ($ip === $expectedIP) {
             $result['status'] = 'ok';
-            
+
             // Determine renewal type
             // Check if this is an auto-managed domain (DNS challenge) or HTTP challenge
             $dm = new DomainManager();
@@ -158,7 +158,7 @@ class SSLManager {
             $result['renewal'] = 'at risk';
             $result['issues'][] = "Domain points to $ip instead of expected $expectedIP.";
         }
-        
+
         // Check if HTTPS is accessible
         $sslInfo = $this->checkSSLConnection($domain);
         if ($sslInfo) {
@@ -169,10 +169,10 @@ class SSLManager {
                 }
             }
         }
-        
+
         return $result;
     }
-    
+
     /**
      * Check SSL connection for a domain.
      *
@@ -184,7 +184,7 @@ class SSLManager {
         if (!preg_match('/^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/', $domain)) {
             return ['error' => 'Invalid domain format'];
         }
-        
+
         $context = stream_context_create([
             'ssl' => [
                 'capture_peer_cert' => true,
@@ -192,7 +192,7 @@ class SSLManager {
                 'verify_peer_name' => false,
             ]
         ]);
-        
+
         $client = @stream_socket_client(
             "ssl://$domain:443",
             $errno,
@@ -201,14 +201,14 @@ class SSLManager {
             STREAM_CLIENT_CONNECT,
             $context
         );
-        
+
         if (!$client) {
             return ['error' => "SSL connection failed: $errstr"];
         }
-        
+
         $params = stream_context_get_params($client);
         fclose($client);
-        
+
         if (isset($params['options']['ssl']['peer_certificate'])) {
             $certInfo = openssl_x509_parse($params['options']['ssl']['peer_certificate']);
             return [
@@ -218,10 +218,10 @@ class SSLManager {
                 'is_expired' => $certInfo['validTo_time_t'] < time()
             ];
         }
-        
+
         return null;
     }
-    
+
     /**
      * Parse Traefik's acme.json file to extract certificate data.
      *
@@ -231,40 +231,40 @@ class SSLManager {
         if (!$this->acmePath || !file_exists($this->acmePath)) {
             return [];
         }
-        
+
         $raw = @file_get_contents($this->acmePath);
         if (!$raw || strlen($raw) < 10) {
             return [];
         }
-        
+
         $data = json_decode($raw, true);
         if (!$data) {
             return [];
         }
-        
+
         $certs = [];
-        
+
         // Traefik acme.json structure:
         // { "resolverName": { "Account": {...}, "Certificates": [{...}] } }
         foreach ($data as $resolverName => $resolverData) {
             $certificates = $resolverData['Certificates'] ?? [];
-            
+
             foreach ($certificates as $certEntry) {
                 $certDomain = $certEntry['domain'] ?? [];
                 $mainDomain = $certDomain['main'] ?? 'unknown';
                 $sans = $certDomain['sans'] ?? [];
-                
+
                 // Add main domain to SANs if not already present
                 if (!in_array($mainDomain, $sans)) {
                     array_unshift($sans, $mainDomain);
                 }
-                
+
                 // Decode the certificate to get dates
                 $certPEM = $certEntry['certificate'] ?? null;
                 $issued = null;
                 $expires = null;
                 $expiresTimestamp = null;
-                
+
                 if ($certPEM) {
                     $decoded = base64_decode($certPEM);
                     if ($decoded) {
@@ -276,12 +276,12 @@ class SSLManager {
                         }
                     }
                 }
-                
+
                 $daysLeft = null;
                 if ($expiresTimestamp) {
                     $daysLeft = max(0, (int)ceil(($expiresTimestamp - time()) / 86400));
                 }
-                
+
                 $certs[] = [
                     'main_domain' => $mainDomain,
                     'sans' => $sans,
@@ -296,10 +296,10 @@ class SSLManager {
                 ];
             }
         }
-        
+
         return $certs;
     }
-    
+
     /**
      * Generate realistic mock certificate data from the user's actual domains.
      * Used in development when acme.json is empty.
@@ -311,15 +311,15 @@ class SSLManager {
         $userDomains = iterator_to_array(
             $this->db->domains->find(['user_id' => $userId])
         );
-        
+
         $dm = new DomainManager();
         $usageMap = $dm->getDomainUsageMap($userId);
-        
+
         // Also get domains from deployed labs
         $deployedLabs = iterator_to_array(
             $this->db->machine_labs->find(['user_id' => (int)$userId])
         );
-        
+
         // Collect all unique domains
         $allDomains = [];
         foreach ($userDomains as $d) {
@@ -330,11 +330,11 @@ class SSLManager {
                 $allDomains[] = $domain;
             }
         }
-        
+
         if (empty($allDomains)) {
             return [];
         }
-        
+
         // Group domains by their base (e.g., *.Tom.fun group)
         $groups = [];
         foreach ($allDomains as $domain) {
@@ -347,7 +347,7 @@ class SSLManager {
             }
             $groups[$baseKey][] = $domain;
         }
-        
+
         $certs = [];
         $certIndex = 0;
         foreach ($groups as $baseKey => $groupDomains) {
@@ -356,7 +356,7 @@ class SSLManager {
             $daysLeft = $offsets[$certIndex % count($offsets)];
             $issuedTimestamp = time() - (90 - $daysLeft) * 86400;
             $expiresTimestamp = time() + ($daysLeft * 86400);
-            
+
             // Determine which lab uses this cert
             $usedByInfo = null;
             foreach ($groupDomains as $gd) {
@@ -365,7 +365,7 @@ class SSLManager {
                     break;
                 }
             }
-            
+
             // Find the "most representative" domain as main
             $mainDomain = $groupDomains[0];
             foreach ($groupDomains as $gd) {
@@ -375,13 +375,13 @@ class SSLManager {
                     break;
                 }
             }
-            
+
             // Build the used_by string
             $usedByStr = null;
             if ($usedByInfo) {
                 $usedByStr = $usedByInfo['usage'] . ' (' . $usedByInfo['lab_type'] . ' lab, instance ' . substr($usedByInfo['instance_hash'], 0, 20) . '...)';
             }
-            
+
             // Create badge labels from usage
             $badges = ['Tom'];
             $badges[] = 'valid';
@@ -390,7 +390,7 @@ class SSLManager {
             } else {
                 $badges[] = 'orphaned';
             }
-            
+
             $certs[] = [
                 'main_domain' => $mainDomain,
                 'sans' => $groupDomains,
@@ -406,13 +406,13 @@ class SSLManager {
                 'used_by_status' => $usedByInfo['status'] ?? null,
                 'badges' => $badges
             ];
-            
+
             $certIndex++;
         }
-        
+
         return $certs;
     }
-    
+
     /**
      * Filter certificates to only show those relevant to a user.
      *
@@ -427,7 +427,7 @@ class SSLManager {
         foreach ($cursor as $d) {
             $userDomains[] = $d['domain'];
         }
-        
+
         // Also get domains from deployed labs
         $dm = new DomainManager();
         $usageMap = $dm->getDomainUsageMap($userId);
@@ -436,11 +436,11 @@ class SSLManager {
                 $userDomains[] = $domain;
             }
         }
-        
+
         if (empty($userDomains)) {
             return $allCerts; // If we can't determine user domains, show all (dev mode)
         }
-        
+
         // Filter: only certs where at least one SAN matches a user domain
         $filtered = [];
         foreach ($allCerts as $cert) {
@@ -474,10 +474,10 @@ class SSLManager {
                 $filtered[] = $cert;
             }
         }
-        
+
         return $filtered;
     }
-    
+
     /**
      * Check if a wildcard pattern matches a domain.
      *
@@ -492,11 +492,11 @@ class SSLManager {
         $regex = '/^' . str_replace(['.', '*'], ['\.', '[a-zA-Z0-9-]+'], $pattern) . '$/i';
         return (bool) preg_match($regex, $domain);
     }
-    
+
     // ──────────────────────────────────────────────
     // Cache helpers using the existing Cache class
     // ──────────────────────────────────────────────
-    
+
     private function getFromCache() {
         $data = Cache::get($this->cacheKey);
         if (!$data || !is_array($data)) {
@@ -508,7 +508,7 @@ class SSLManager {
         }
         return $data['certs'] ?? false;
     }
-    
+
     private function setCache($certs) {
         try {
             Cache::set($this->cacheKey, [
@@ -520,7 +520,7 @@ class SSLManager {
             error_log("SSLManager cache write failed: " . $e->getMessage());
         }
     }
-    
+
     private function clearCache() {
         try {
             // Set with expired timestamp to force refresh
@@ -532,7 +532,7 @@ class SSLManager {
             error_log("SSLManager cache clear failed: " . $e->getMessage());
         }
     }
-    
+
     /**
      * Get count of auto-managed certificates.
      *

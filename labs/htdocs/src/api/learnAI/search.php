@@ -62,7 +62,7 @@ foreach ($lessonsRaw as $l) {
     if (isset($seen[$title])) {
         continue;
     }
-    
+
     $isAuthor = false;
     if (!empty($l['author']) && strcasecmp($l['author'], $currentUsername) === 0) {
         $isAuthor = true;
@@ -77,9 +77,9 @@ foreach ($lessonsRaw as $l) {
         $lessons[] = $l;
         $seen[$title] = true;
     }
-    
+
     if (count($lessons) >= 20) {
-        break; 
+        break;
     }
 }
 

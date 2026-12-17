@@ -3,7 +3,7 @@
     $db = DatabaseConnection::getDefaultDatabase();
     $inst = $db->machine_labs->findOne(['instance_hash' => $fullHash]);
     $labData = $inst;
-    
+
     // CRITICAL FIX: Define missing variables
     $user = Session::getUser();
     $currentUsername = $user->getUsername();
@@ -25,7 +25,7 @@
         $labType = $labData['lab_type'] ?? $labType;
         $status = $labData['status'] ?? 'offline';
     }
-    
+
     // Define isRunning for the status dot and buttons
     $isRunning = ($status === 'running');
 
@@ -97,22 +97,22 @@
     if (empty($configData['instance_hash'])) {
         $configData['instance_hash'] = $fullHash;
     }
-    
+
     // Code-server is on-demand: show its URL only while it is actually
     // running ("Not running" otherwise). Container down means the IDE is
     // down for sure, so skip the engine call completely then.
     $codeRunning = $isRunning ? \TomLabs\Labs\LabTemplateConfig::codeServerRunning($fullHash, $currentUsername) : false;
     $labConfig = \TomLabs\Labs\LabTemplateConfig::getTemplate($labType, $configData, $currentUsername, ['code_running' => $codeRunning]);
-    
+
     // REUSABLE: Get domain usage map from DomainManager (works for ALL lab types)
     $dm = new DomainManager();
     $domainUsageMap = $dm->getDomainUsageMap($user->getUserId());
 ?>
 
 
-<?php 
+<?php
     $current_page = 'domains';
-    include __DIR__ . '/partials/lab_header.php'; 
+    include __DIR__ . '/partials/lab_header.php';
 ?>
 
 <!-- Modals moved to lab_modals.php -->
@@ -120,7 +120,7 @@
     <div class="container-fluid py-3 p-0 px-3">
         <!-- Grid for Domains -->
         <div class="row row-cols-1 row-cols-md-3 g-4 align-items-start" id="masonry-area" data-masonry='{"percentPosition": true }'>
-           <?php 
+           <?php
                 // Filter DomainManager's map for this specific instance (includes http proxies)
                 $instanceDomains = [];
                 foreach ($domainUsageMap as $dom => $info) {
@@ -152,7 +152,7 @@
                 </div>
             <?php else: ?>
                 <?php foreach($instanceDomains as $dom => $info): ?>
-                <?php 
+                <?php
                     $usageStr = $info['usage'] ?? 'Public Exposure';
                     $isProxy = false;
                     $portStr = '';
@@ -177,7 +177,7 @@
                         $headerClass = 'bg-warning-gradient';
                         $svgIcon = 'cil-hdd';
                     }
-                    
+
                     $isCustom = (strpos($dom, 'tomweb') === false  && strpos($dom, 'zeal') === false);
                     $domainBadgeClass = $isCustom ? 'bg-warning' : 'bg-primary';
                     $domainBadgeLabel = $isCustom ? 'custom' : 'tomlab';

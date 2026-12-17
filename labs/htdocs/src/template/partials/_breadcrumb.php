@@ -32,14 +32,14 @@ foreach ($titleParts as $index => $part) {
     } elseif (strcasecmp($lowerPart, 'spot quiz') === 0) {
         $quiz = Session::get('current_quiz');
         $url = $quiz ? "/quiz/v/" . $quiz['hash'] : '/quiz';
-    } elseif (($quizParent && strcasecmp(trim($displayPart), trim($quizParent['title'])) === 0) || 
+    } elseif (($quizParent && strcasecmp(trim($displayPart), trim($quizParent['title'])) === 0) ||
               ($quizCategory && strcasecmp(trim($displayPart), trim($quizCategory['title'])) === 0)) {
         $cat = $quizParent ?? $quizCategory;
         $url = "/quiz/" . ($cat['id'] ?? $cat['_id']);
     } elseif ($quizSubtopic && strcasecmp(trim($displayPart), trim($quizSubtopic['title'])) === 0) {
         $catId = $quizParent ? ($quizParent['id'] ?? $quizParent['_id']) : ($quizCategory ? ($quizCategory['id'] ?? $quizCategory['_id']) : 'all');
         $url = "/quiz/$catId/Recent/" . ($quizSubtopic['id'] ?? $quizSubtopic['_id']);
-    
+
     // 2. Standard Global Mappings (Lower Priority Keywords)
     } elseif (stripos($lowerPart, 'home') !== false) {
         $url = '/';
@@ -107,7 +107,7 @@ foreach ($titleParts as $index => $part) {
     $href = $url ? $url : (($isLast) ? ($_SERVER['REQUEST_URI'] ?? '/') : '#');
     $boostAttr = ' hx-boost="false"';
     $isDeadLink = ($href === '#');
-    
+
     if ($isLast) {
         if ($isDeadLink) {
             echo '<li class="breadcrumb-item active" aria-current="page"><span class="text-decoration-none fw-semibold" style="color: var(--cui-body-color); font-size: 0.85rem; cursor: default;">' . htmlspecialchars($displayPart) . '</span></li>';

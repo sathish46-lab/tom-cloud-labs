@@ -23,7 +23,7 @@ try {
         if ($qDiff === 'easy') $qJolt = 1;
         elseif ($qDiff === 'hard') $qJolt = 5;
         $isAttempted = Quiz::hasAttempted($userEmail, $q['hash']);
-        
+
         include __DIR__ . '/../../template/pages/quiz/_card.php';
     }
 } catch (Exception $e) {

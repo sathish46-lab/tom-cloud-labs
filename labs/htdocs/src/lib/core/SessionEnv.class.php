@@ -3,31 +3,36 @@
  * SessionEnv — Environment, versioning, CDN, meta tags, and utility helpers.
  * Extracted from Session.class.php to separate concerns.
  */
-class SessionEnv {
-
+class SessionEnv
+{
     /**
      * Get the configured environment string.
      */
-    public static function getEnvironment() {
+    public static function getEnvironment()
+    {
         return Session::$environment;
     }
 
-    public static function isBeta() {
+    public static function isBeta()
+    {
         return Session::$environment === 'beta';
     }
 
-    public static function isProd() {
+    public static function isProd()
+    {
         return Session::$environment === 'prod';
     }
 
-    public static function isAlpha() {
+    public static function isAlpha()
+    {
         return Session::$environment === 'alpha';
     }
 
     /**
      * Get the app version (git hash, manual override, or fallback).
      */
-    public static function getVersion() {
+    public static function getVersion()
+    {
         global $git_version;
 
         $manual_version = get_config('asset_version');
@@ -51,28 +56,35 @@ class SessionEnv {
     /**
      * Build a cache-busted URL using the real Git Hash.
      */
-    public static function cacheCDN($url) {
+    public static function cacheCDN($url)
+    {
         $version = self::getVersion();
-        $separator = (strpos($url, '?') === false) ? '?' : '&';
+        $separator = strpos($url, '?') === false ? '?' : '&';
         return $url . $separator . 'v=' . $version;
     }
 
     /**
      * Global CDN helper for MinIO S3 assets.
      */
-    public static function cdn3($path) {
+    public static function cdn3($path)
+    {
         $config = get_config('s3');
         if (!$config) {
-            return "/assets/" . ltrim($path, '/');
+            return '/assets/' . ltrim($path, '/');
         }
-        return rtrim($config['endpoint'], '/') . '/' . $config['bucket'] . '/' . ltrim($path, '/');
+        return rtrim($config['endpoint'], '/') .
+            '/' .
+            $config['bucket'] .
+            '/' .
+            ltrim($path, '/');
     }
 
     /**
      * Site favicon — always served from the local file so the admin panel
      * can overwrite it directly (no DB). Cache-busted via file mtime.
      */
-    public static function favicon() {
+    public static function favicon()
+    {
         $file = __DIR__ . '/../../../assets/logo/favicon.png';
         $v = file_exists($file) ? filemtime($file) : '1';
         return '/assets/logo/favicon.png?v=' . $v;
@@ -82,7 +94,8 @@ class SessionEnv {
      * Site brand logo (sidebar, header, auth pages) — same file-overwrite
      * scheme as favicon(): local file, mtime cache-busted, no DB.
      */
-    public static function logo() {
+    public static function logo()
+    {
         $file = __DIR__ . '/../../../assets/logo/logo.png';
         $v = file_exists($file) ? filemtime($file) : '1';
         return '/assets/logo/logo.png?v=' . $v;
@@ -92,7 +105,8 @@ class SessionEnv {
      * Site display name shown beside the logo (sidebar, auth headers).
      * File-based via SiteBrand — no DB. Default "Tom Labs".
      */
-    public static function siteName() {
+    public static function siteName()
+    {
         require_once __DIR__ . '/SiteBrand.class.php';
         return SiteBrand::name();
     }
@@ -100,7 +114,8 @@ class SessionEnv {
     /**
      * Calculate the time taken to render the page.
      */
-    public static function getRenderTime() {
+    public static function getRenderTime()
+    {
         if (!defined('PAGE_START_TIME')) {
             return '0ms';
         }
@@ -112,7 +127,8 @@ class SessionEnv {
     /**
      * Add a meta tag (string or array).
      */
-    public static function addMetaTag($tag) {
+    public static function addMetaTag($tag)
+    {
         if (!Session::get('meta-processed')) {
             if (is_array($tag)) {
                 foreach ($tag as $t) {
@@ -124,7 +140,7 @@ class SessionEnv {
         } else {
             trigger_error(
                 'Unable to add meta tags after Session::loadMaster() has been called',
-                E_USER_WARNING
+                E_USER_WARNING,
             );
         }
     }
@@ -132,7 +148,8 @@ class SessionEnv {
     /**
      * Generate a pseudo-random hash (Base64 encoded).
      */
-    public static function generatePseudoRandomHash($length = 10) {
+    public static function generatePseudoRandomHash($length = 10)
+    {
         $bytes = openssl_random_pseudo_bytes($length);
         return base64_encode($bytes);
     }
@@ -140,16 +157,19 @@ class SessionEnv {
     /**
      * Get processor count (cached).
      */
-    public static function getProcessorCount() {
+    public static function getProcessorCount()
+    {
         $ncpu = Cache::get('processor_count');
         if ($ncpu) {
             return $ncpu;
         }
         $cpus = @file_get_contents('/sys/devices/system/cpu/online');
-        if (!$cpus) return 1;
+        if (!$cpus) {
+            return 1;
+        }
 
         $parts = explode('-', trim($cpus));
-        $ncpu = isset($parts[1]) ? (int)$parts[1] + 1 : 1;
+        $ncpu = isset($parts[1]) ? (int) $parts[1] + 1 : 1;
 
         Cache::set('processor_count', $ncpu);
         return $ncpu;
@@ -158,31 +178,34 @@ class SessionEnv {
     /**
      * Add a custom CSS file to the page.
      */
-    public static function addCustomCss($css) {
+    public static function addCustomCss($css)
+    {
         Session::$customCss[] = $css;
     }
 
     /**
      * Add a custom JS file to the page.
      */
-    public static function addCustomJs($js) {
+    public static function addCustomJs($js)
+    {
         Session::$customJs[] = $js;
     }
 
     /**
      * Route URL helper.
      */
-    public static function url($route) {
+    public static function url($route)
+    {
         $routes = [
-            'signin'    => '/signin',
-            'signup'    => '/signup',
-            'logout'    => '/logout',
-            'home'      => '/home',
-            'quiz'      => '/quiz',
+            'signin' => '/signin',
+            'signup' => '/signup',
+            'logout' => '/logout',
+            'home' => '/home',
+            'quiz' => '/quiz',
             'quiz_view' => '/quiz/%',
             'dashboard' => '/dashboard',
             'challenges' => '/challenges',
-            'verify' => '/verify'
+            'verify' => '/verify',
         ];
         return $routes[$route] ?? '/';
     }

@@ -34,23 +34,23 @@ if (!$userId) {
 try {
     $client = Storage::getClient();
     $config = get_config('s3');
-    
+
     $oldKey = "labassets/uploads/{$userId}/{$oldName}";
     $newKey = "labassets/uploads/{$userId}/{$newName}";
-    
+
     // Copy object
     $client->copyObject([
         'Bucket'     => $config['bucket'],
         'CopySource' => "{$config['bucket']}/{$oldKey}",
         'Key'        => $newKey
     ]);
-    
+
     // Delete old object
     $client->deleteObject([
         'Bucket' => $config['bucket'],
         'Key'    => $oldKey
     ]);
-    
+
     api_json(['status' => 'success', 'new_name' => $newName], 200);
 } catch (Exception $e) {
     errors_report(['context' => 'account/rename_file', 'message' => "MinIO rename_file Error: " . $e->getMessage()]);

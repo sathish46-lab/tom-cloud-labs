@@ -11,7 +11,7 @@ class RabbitClient {
 
     public function __construct($exchange = 'amq.topic') {
         $this->exchange = $exchange;
-        
+
         $host = get_config('amqp_host') ?? '127.0.0.1';
         $port = get_config('amqp_port') ?? 5672;
         $user = get_config('amqp_user') ?? (getenv('RABBITMQ_USER') ?: 'admin');
@@ -84,7 +84,7 @@ class RabbitClient {
             } else {
                 $this->channel->queue_declare($queueName, true, true, false, false);
             }
-            
+
             $msg = new AMQPMessage($message, ['delivery_mode' => AMQPMessage::DELIVERY_MODE_PERSISTENT]);
             $this->channel->basic_publish($msg, '', $queueName);
         } catch (\Exception $e) {

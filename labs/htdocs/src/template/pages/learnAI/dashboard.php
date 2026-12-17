@@ -143,10 +143,10 @@ try {
     $statsLearners = $db->users->countDocuments([]);
     $statsUnlocks = $db->ai_unlocked_lessons->countDocuments([]);
     $statsReveals = $db->ai_unlocked_prompts->countDocuments([]);
-    
+
     $allChats = $db->ai_chat_history->find([])->toArray();
     $statsConversations = count($allChats);
-    
+
     foreach ($allChats as $chatDoc) {
         $msgList = $chatDoc['messages'] ?? [];
         if (is_array($msgList) || (is_object($msgList) && method_exists($msgList, 'getArrayCopy'))) {
@@ -285,9 +285,9 @@ try {
                 <!-- Lessons grid container -->
                 <div class="lessons-grid-container">
                     <div class="row gy-4 row-cols-1 row-cols-md-2 row-cols-lg-3 mb-5" id="masonry-area" data-masonry='{"percentPosition": true}'>
-                        <?php 
+                        <?php
                         $lessons = array_slice($lessons, 0, 8);
-                        include __DIR__ . '/partials/lessons_grid.php'; 
+                        include __DIR__ . '/partials/lessons_grid.php';
                         ?>
                     </div>
                 </div>

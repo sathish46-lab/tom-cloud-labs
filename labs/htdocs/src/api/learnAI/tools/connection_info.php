@@ -18,7 +18,7 @@ api_json(["error" => "user_id is required"], 400);
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // We get the active running lab.
     // For simplicity, we just find any running lab for this user.
     // If the orchestrator has specific mapping for lesson->lab, it can be added here.
@@ -38,7 +38,7 @@ try {
     if ($labDoc) {
         $labType = $labDoc['lab_type'] ?? 'unknown';
         $labName = $labNames[$labType] ?? 'Unknown Lab';
-        
+
         $response = [
             'name' => $labName,
             'ip' => $labDoc['internal_ip'] ?? 'Unknown',

@@ -1,6 +1,6 @@
 <?php
 // Returns full relative paths like 'dashboard' or 'labs/dashboard'
-$current = Session::getCurrentFile(); 
+$current = Session::getCurrentFile();
 ?>
 <div class="sidebar sidebar-fixed border-end-0" id="sidebar">
     <!-- ANTI-FLICKER SCRIPT: Instantly apply narrow state before browser paints -->

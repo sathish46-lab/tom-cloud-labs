@@ -31,8 +31,8 @@ $subtopics = $topic['subtopics'] ?? [];
         </div>
 
         <!-- 2. Navigation Tabs -->
-        <?php 
-            $activeTab = Session::get('active_tab', 'topics'); 
+        <?php
+            $activeTab = Session::get('active_tab', 'topics');
             $topicId = $topic['hash'] ?? $topic['_id'];
         ?>
         <div class="d-flex align-items-center gap-2 mb-4 overflow-auto pb-2 flex-nowrap quiz-tabs-row">
@@ -88,7 +88,7 @@ $subtopics = $topic['subtopics'] ?? [];
             
             <!-- AJAX Content Container -->
             <div id="ajax-tab-content" class="<?= ($activeTab !== 'topics' && $activeTab !== 'recent') ? '' : 'd-none' ?>">
-                <?php 
+                <?php
                 if ($activeTab === 'trending') {
                     $quizzes = \TomLabs\Labs\Quiz::getTrendingForTopic($topic['_id']);
                     if (empty($quizzes)) {

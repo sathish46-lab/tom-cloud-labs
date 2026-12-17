@@ -33,7 +33,7 @@ class Env {
      */
     public static function get(string $key, $default = null) {
         self::load();
-        
+
         // Also check actual system environment variables
         $sysEnv = getenv($key);
         if ($sysEnv !== false) {

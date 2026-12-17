@@ -19,7 +19,7 @@ if (empty($preference_id)) {
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Set the specific preference inside the ui_preferences object
     $db->users->updateOne(
         ['email' => $user->getEmail()],

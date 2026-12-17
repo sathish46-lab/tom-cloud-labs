@@ -110,6 +110,6 @@ foreach ($instances as $inst) {
     }
 }
 
-Session::$pageTitle = "Network"; 
+Session::$pageTitle = "Network";
 Session::set('network_resources', $allResources);
 Session::loadMaster();

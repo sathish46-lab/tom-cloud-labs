@@ -10,7 +10,6 @@
  * Balances come from `user_stats.zeal` (see utils/currency.php); the caller
  * passes the value in.
  */
-
 const LEAGUE_COUNT            = 25;
 const LEAGUE_LEVELS_PER_LEAGUE = 4;
 const LEAGUE_LEVEL_COUNT      = 100;

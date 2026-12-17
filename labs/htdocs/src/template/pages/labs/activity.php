@@ -88,7 +88,7 @@
         'expose_web' => $labData['expose_web'] ?? [],
         'http_proxies' => $labData['http_proxies'] ?? [],
     ];
-    
+
     // Code-server is on-demand: show its URL only while it is actually
     // running ("Not running" otherwise). Container down means the IDE is
     // down for sure, so skip the engine call completely then.

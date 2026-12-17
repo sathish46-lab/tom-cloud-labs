@@ -264,8 +264,8 @@ $dbSizesArr = is_string($dbSizesRaw) ? json_decode($dbSizesRaw, true) : $dbSizes
                                     <div id="flush-collapse<?= $mod_idx ?>" class="accordion-collapse collapse <?= $is_expanded ? 'show' : '' ?>" data-coreui-parent="#accordionFlushExample">
                                         <div class="accordion-body p-1">
                                             <?php $chap_local_idx = 1; foreach ($mod_chapters as $chap): ?>
-                                                <?php 
-                                                $clean_chap_title = preg_replace('/^\d+[\.\)]\s*/', '', $chap['title']); 
+                                                <?php
+                                                $clean_chap_title = preg_replace('/^\d+[\.\)]\s*/', '', $chap['title']);
                                                 $is_active = ($chapter_id && (string)$chap['_id'] === $chapter_id);
                                                 $btn_class = $is_active ? 'active bg-primary bg-opacity-25 text-white fw-bold' : 'text-secondary';
                                                 $text_class = $is_active ? 'text-white' : 'text-secondary';

@@ -4,7 +4,7 @@ class Console {
     public static function log($data) {
         $bt = debug_backtrace();
         $caller = array_shift($bt);
-        
+
         $log = [
             'log' => $data,
             'caller' => [
@@ -31,7 +31,7 @@ class Console {
                 echo "console.log(" . $jsonLog . ");\n";
             }
             echo "</script>\n";
-            
+
             // Clear the session logs so they don't print on the NEXT refresh
             unset($_SESSION['console_logs']);
         }

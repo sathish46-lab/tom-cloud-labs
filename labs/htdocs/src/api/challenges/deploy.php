@@ -15,8 +15,8 @@ if (!$challengeId || !$instanceHash) {
 
 try {
     $db = DatabaseConnection::getDefaultDatabase();
-    $rabbit = new RabbitClient(); 
-    
+    $rabbit = new RabbitClient();
+
     // Resolve the actual backend template folder name from challenges.json
     $challengesJson = file_get_contents(__DIR__ . '/../../config/challenges.json');
     $challengesData = json_decode($challengesJson, true);
@@ -27,21 +27,21 @@ try {
             break;
         }
     }
-    
+
     // Trigger the Python Orchestrator via QUEUE (Scalable)
     $work = [
         'action' => 'deploy',
         'is_challenge' => true,
-        'challenge_id' => $templateName, 
-        'hash' => $instanceHash, 
+        'challenge_id' => $templateName,
+        'hash' => $instanceHash,
         'user' => $user->getUsername()
     ];
 
     $rabbit->sendToQueue('labs_jobs', $work);
-    
+
     api_json([
         'status' => 'success',
-        'message' => 'Deployment queued', 
+        'message' => 'Deployment queued',
         'hash'   => $instanceHash,
         'queued' => true
     ], 200);

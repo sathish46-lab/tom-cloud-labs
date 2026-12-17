@@ -8,7 +8,6 @@ require_once __DIR__ . '/ServiceValidationException.class.php';
  * @user sathish
  * @date October 17th, 2026 13:58:42
  */
-
 class VhostNameRequiredException extends ServiceValidationException {
 
     protected $message = "Vhost name is required.";

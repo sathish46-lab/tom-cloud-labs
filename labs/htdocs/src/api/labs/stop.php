@@ -11,18 +11,18 @@ $labName = $_POST['lab'] ?? 'essentials';
 
 try {
     // 1. Get hash (Same logic as deploy)
-    $instanceHash = $user->getLabHash($labName); 
-    
+    $instanceHash = $user->getLabHash($labName);
+
     $db = DatabaseConnection::getDefaultDatabase();
     $col = $db->machine_labs;
-    
+
     // 2. Check if the lab exists (flat structure: instance_hash at top level)
     $inst = $col->findOne(['instance_hash' => $instanceHash]);
     if (!$inst) {
         throw new Exception("No active lab session found.");
     }
     $existing = $inst;
-    
+
     // 3. Update status to 'stopping' immediately (flat structure)
     $col->updateOne(
         ['instance_hash' => $instanceHash],
@@ -44,19 +44,19 @@ try {
             ]
         ]
     );
-    
+
     // 4. Trigger worker via QUEUE
     $work = [
         'action' => 'stop',
-        'lab'    => $labName, 
-        'hash'   => $instanceHash, 
+        'lab'    => $labName,
+        'hash'   => $instanceHash,
         'user'   => $user->getUsername()
     ];
-    
+
     $rabbit = new RabbitClient(); // Defaults to amq.topic
     $rabbit->sendToQueue('labs_jobs', $work);
-    
-    // NOTE: We do NOT call LabIPManager::release() here. 
+
+    // NOTE: We do NOT call LabIPManager::release() here.
     // We want the user to keep their IP even when the container is off.
 
     api_json([
@@ -64,10 +64,10 @@ try {
         'message' => 'Shutdown request queued',
         'hash'    => $instanceHash
     ], 200);
-    
+
 } catch (Exception $e) {
     api_json([
-        'status' => 'error', 
+        'status' => 'error',
         'error' => errors_from_exception($e, 'labs/stop')['error'],
         'trace' => $e->getTraceAsString()
     ], 500);

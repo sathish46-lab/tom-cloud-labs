@@ -29,7 +29,7 @@ $tabs = [
 
 <div class="row m-0 p-0">
     <ul class="nav nav-tabs lab-nav-tabs border-0">
-        <?php foreach($tabs as $key => $tab): 
+        <?php foreach($tabs as $key => $tab):
             $isActive = (strpos($currentUri, $tab['matcher']) !== false);
         ?>
         <li class="nav-item">

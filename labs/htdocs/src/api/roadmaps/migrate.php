@@ -12,14 +12,14 @@ $user = AuthMiddleware::requireAdmin();
 try {
     $client = DatabaseConnection::getClient();
     $db = $client->selectDatabase(DatabaseConnection::getMainDbName());
-    
+
     echo "=== Roadmaps Migration ===\n\n";
-    
+
     // ── 1. ai_roadmaps ──
     echo "[1/3] Creating ai_roadmaps collection...\n";
-    
+
     $collections = $db->listCollectionNames();
-    
+
     if (!in_array('ai_roadmaps', $collections)) {
         $db->createCollection('ai_roadmaps', [
             'validator' => [
@@ -47,51 +47,51 @@ try {
                 ]
             ]
         ]);
-        
+
         $db->ai_roadmaps->createIndex(['user_id' => 1, 'slug' => 1], ['unique' => true]);
         $db->ai_roadmaps->createIndex(['user_id' => 1, 'created_at' => -1]);
         $db->ai_roadmaps->createIndex(['visibility' => 1, 'created_at' => -1]);
         $db->ai_roadmaps->createIndex(['sections.topics.id' => 1]);
-        
+
         echo "  ✓ Created with indexes\n";
     } else {
         echo "  → Already exists, skipping\n";
     }
-    
+
     // ── 2. ai_roadmap_jobs ──
     echo "[2/3] Creating ai_roadmap_jobs collection...\n";
-    
+
     if (!in_array('ai_roadmap_jobs', $collections)) {
         $db->createCollection('ai_roadmap_jobs');
-        
+
         $db->ai_roadmap_jobs->createIndex(['request_id' => 1], ['unique' => true]);
         $db->ai_roadmap_jobs->createIndex(['user_id' => 1, 'created_at' => -1]);
         $db->ai_roadmap_jobs->createIndex(['user_id' => 1, 'status' => 1]);
-        
+
         echo "  ✓ Created with indexes\n";
     } else {
         echo "  → Already exists, skipping\n";
     }
-    
+
     // ── 3. ai_roadmap_progress ──
     echo "[3/3] Creating ai_roadmap_progress collection...\n";
-    
+
     if (!in_array('ai_roadmap_progress', $collections)) {
         $db->createCollection('ai_roadmap_progress');
-        
+
         $db->ai_roadmap_progress->createIndex(
             ['user_id' => 1, 'roadmap_id' => 1, 'topic_id' => 1],
             ['unique' => true]
         );
         $db->ai_roadmap_progress->createIndex(['user_id' => 1, 'roadmap_id' => 1]);
-        
+
         echo "  ✓ Created with indexes\n";
     } else {
         echo "  → Already exists, skipping\n";
     }
-    
+
     echo "\n=== Migration Complete ===\n";
-    
+
 } catch (Exception $e) {
     echo "ERROR: " . errors_from_exception($e, 'roadmaps/migrate')['error'] . "\n";
     exit(1);

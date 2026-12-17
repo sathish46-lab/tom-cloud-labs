@@ -20,17 +20,17 @@ if (session_status() === PHP_SESSION_NONE) {
     $lifetime = get_session_lifetime();
     ini_set('session.gc_maxlifetime', $lifetime);
     ini_set('session.cookie_lifetime', $lifetime);
-    
+
     // Security: HTTPS-only cookies, prevent JS access, strict mode
     ini_set('session.cookie_httponly', '1');
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
     ini_set('session.use_trans_sid', '0');
-    
+
     // SE3+S22: Set cookie domain so PHP emits exactly ONE session cookie
     // natively (no duplicate host-only + domain variants from manual setcookie).
     ini_set('session.cookie_domain', get_session_domain());
-    
+
     // SE3+S22: Set Secure and SameSite flags before session_start()
     // Behind Cloudflare Flexible SSL, Apache receives HTTP from Cloudflare
     // but the browser connected via HTTPS. Detect Cloudflare via
@@ -59,7 +59,7 @@ if (session_status() === PHP_SESSION_NONE) {
     } else {
         session_name('LABSSESSID');
     }
-    
+
     // Fix Ubuntu Cron Job Session Deletion Bug
     $sessionPath = '/var/cache/labs/sessions';
     if (!is_dir($sessionPath)) {
@@ -67,11 +67,11 @@ if (session_status() === PHP_SESSION_NONE) {
         @chown($sessionPath, 'www-data');
     }
     ini_set('session.save_path', $sessionPath);
-    
+
     // Optional: increase probability to clean up old sessions
     ini_set('session.gc_probability', 1);
     ini_set('session.gc_divisor', 100);
-    
+
     session_start();
 
     // Evict any stale non-Secure 'PHPSESSID' left behind by earlier HTTP-only
@@ -92,19 +92,19 @@ if (!function_exists('send_security_headers')) {
     function send_security_headers() {
         // Prevent clickjacking
         header('X-Frame-Options: SAMEORIGIN');
-        
+
         // Prevent MIME-type sniffing
         header('X-Content-Type-Options: nosniff');
-        
+
         // XSS Protection (legacy browsers)
         header('X-XSS-Protection: 1; mode=block');
-        
+
         // Referrer Policy
         header('Referrer-Policy: strict-origin-when-cross-origin');
-        
+
         // Permissions Policy (allow camera/mic on same origin for video chat)
         header('Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=()');
-        
+
         // Determine WebSocket scheme and host for connect-src
         // Behind Cloudflare Flexible SSL, Apache receives HTTP from Cloudflare
         // but the browser connected via HTTPS. Detect Cloudflare via
@@ -115,7 +115,7 @@ if (!function_exists('send_security_headers')) {
                    (isset($_SERVER['HTTP_CF_CONNECTING_IP']));
         $wsScheme = $isHttps ? 'wss:' : 'ws:';
         $httpHost = $_SERVER['HTTP_HOST'] ?? '';
-        
+
         // Content Security Policy (restrictive default, allow self + common CDNs)
         // Note: 'unsafe-inline' is required for inline event handlers (onclick, onmouseover)
         // which cannot use nonces.
@@ -131,15 +131,15 @@ if (!function_exists('send_security_headers')) {
             "form-action 'self'",
         ];
         header('Content-Security-Policy: ' . implode('; ', $csp));
-        
+
         // Cross-Origin-Opener-Policy: prevent cross-origin windows from interacting with this page
         header('Cross-Origin-Opener-Policy: same-origin');
-        
+
         // Cross-Origin-Embedder-Policy: credentialless allows cross-origin
         // resources without explicit CORP headers to load, avoiding breakage
         // while still isolating the document's browsing context group.
         header('Cross-Origin-Embedder-Policy: credentialless');
-        
+
         // HSTS (only in production HTTPS)
         if ($isHttps) {
             header('Strict-Transport-Security: max-age=31536000; includeSubDomains');

@@ -4,7 +4,7 @@
  * Stores who did what, when, and from where.
  */
 class AuditLog {
-    
+
     /**
      * Log an audit event.
      * 
@@ -33,7 +33,7 @@ class AuditLog {
                     $userId = $_SESSION['username'];
                 }
             }
-            
+
             $entry = [
                 'action' => $action,
                 'entity_type' => $entityType,
@@ -46,23 +46,23 @@ class AuditLog {
                 'details' => $details,
                 'created_at' => new MongoDB\BSON\UTCDateTime(),
             ];
-            
+
             $db = DatabaseConnection::getDefaultDatabase();
             $db->audit_log->insertOne($entry);
-            
+
         } catch (Exception $e) {
             // Audit logging should never break the application
             error_log("AUDIT LOG ERROR: " . $e->getMessage());
         }
     }
-    
+
     /**
      * Get client IP address (supports proxies).
      */
     private static function getClientIp(): string {
         return get_client_ip();
     }
-    
+
     /**
      * Query audit log entries.
      * 

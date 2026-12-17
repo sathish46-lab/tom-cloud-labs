@@ -14,7 +14,7 @@ api_json(['success' => false, 'error' => 'Domain ID required'], 400);
 try {
     $dm = new DomainManager();
     $is_verified = $dm->verifyDomain($domain_id);
-    
+
     api_json([
         'success' => true,
         'verified' => $is_verified,

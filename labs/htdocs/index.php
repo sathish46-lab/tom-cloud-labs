@@ -2,8 +2,8 @@
 require_once 'src/load.php';
 
 // Allow both logged-in and guest users to view the landing page.
-$isSessionExpired = (isset($_GET['session_expired']) && $_GET['session_expired'] == '1') || 
-                    !empty($_COOKIE['show_session_expired']) || 
+$isSessionExpired = (isset($_GET['session_expired']) && $_GET['session_expired'] == '1') ||
+                    !empty($_COOKIE['show_session_expired']) ||
                     !empty($_SESSION['show_session_expired']);
 
 if ($isSessionExpired) {
@@ -149,9 +149,9 @@ $initialQuote = $heroQuotes[array_rand($heroQuotes)];
     </div> 
 
     <div class="header-right-actions">
-        <?php 
+        <?php
         // Use Session class to determine header type
-        if (Session::getAuthStatus() == Constants::STATUS_LOGGEDIN): 
+        if (Session::getAuthStatus() == Constants::STATUS_LOGGEDIN):
             $user = Session::getUser(); //
             $userAvatar = $user ? $user->getAvatarUrl() : '/assets/avatars/default.png';
         ?>

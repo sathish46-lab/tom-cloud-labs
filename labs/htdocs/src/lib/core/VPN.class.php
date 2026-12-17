@@ -2,7 +2,7 @@
 require_once __DIR__ . '/CircuitBreaker.class.php';
 
 class VPN {
-    
+
     /**
      * Make a request to the VPN API with retry logic and circuit breaker.
      * @param int $maxRetries Maximum number of retry attempts (default: 2, total 3 attempts)
@@ -30,10 +30,10 @@ class VPN {
                 break;
             }
         }
-        
+
         $api_url = $config['vpn_url'] ?? "https://vpns.tomweb.fun/api";
         $url = $api_url . "/$namespace/$method";
-        
+
         $apiKey = $config['api_secret'] ?? '';
 
         $lastError = null;
@@ -46,23 +46,23 @@ class VPN {
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, $url);
             curl_setopt($ch, CURLOPT_POST, 1);
-            
+
             curl_setopt($ch, CURLOPT_HTTPHEADER, [
                 'X-API-KEY: ' . $apiKey,
                 'Content-Type: application/x-www-form-urlencoded'
             ]);
-            
+
             curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($params));
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            
+
             // T1: Timeouts
             curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
             curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-            
+
             // Disable SSL verification for self-signed certs
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
             curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-            
+
             $response = curl_exec($ch);
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $curlError = curl_error($ch);

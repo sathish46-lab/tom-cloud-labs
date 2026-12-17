@@ -25,16 +25,16 @@ $response = VPN::request('wg', 'add_peer', [
     'public_key' => $publicKey,
     'email'      => $user->getEmail(),
     'ip'         => $selectedIp,
-    'reserved'   => 'true', 
+    'reserved'   => 'true',
     'device'     => 'wg0'
 ]);
 
 if (isset($response['result']) && $response['result'] !== false) {
     $assignedIp = $response['result'];
-    
+
     // NOTE: ip_registry is now updated by vpn-api directly (single source of truth)
     // Only store device metadata in labs DB
-    
+
     // Store device metadata (never resurrect a soft-deleted device — match only
     // active docs so a reused IP creates a fresh record instead of updating one
     // that is still marked deleted)

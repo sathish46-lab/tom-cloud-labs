@@ -128,7 +128,7 @@ class IPManager {
      */
     public function initializePool($start = 2, $end = 65534) {
         $this->collection->deleteMany([]);
-        
+
         $bulk = [];
         for ($i = $start; $i <= $end; $i++) {
             $bulk[] = [
@@ -141,7 +141,7 @@ class IPManager {
                 'reserved_at'=> null,
             ];
         }
-        
+
         // Reserve .1 for server (WireGuard gateway)
         $bulk[] = [
             'ip_addr'    => $this->ip_prefix . '1',
@@ -153,7 +153,7 @@ class IPManager {
             'label'      => 'WireGuard Server (wg0)',
             'reserved_at'=> time(),
         ];
-        
+
         if (!empty($bulk)) {
             $this->collection->insertMany($bulk);
             error_log("IPManager: Initialized IP pool with " . count($bulk) . " addresses (.2-.65534 available, .1 reserved for server)");

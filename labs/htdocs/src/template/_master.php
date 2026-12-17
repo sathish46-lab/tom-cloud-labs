@@ -208,7 +208,7 @@ $classString = implode(' ', $htmlClasses);
         }
         $h = fmod($h + ($degree/360), 1.0);
         if ($h < 0) $h += 1.0;
-        
+
         if ($s == 0) { $r = $g = $b = $l; }
         else {
             $hue2rgb = function($p, $q, $t) {
@@ -347,7 +347,7 @@ $classString = implode(' ', $htmlClasses);
         $c5Dark = tomAdjustColorLightness($safeColorDark, 5);
         $c6Dark = $safeColorDark;
         $c7Dark = tomAdjustColorLightness($safeColorDark, -5);
-        
+
         $glassBgDark = tomHexToRgbaString($safeColorDark, 0.88);
         $glassBgSolidDark = tomHexToRgbaString($safeColorDark, 0.96);
         $cardBgDark = tomHexToRgbaString(tomAdjustColorLightness($safeColorDark, 6), 0.65);
@@ -368,7 +368,7 @@ $classString = implode(' ', $htmlClasses);
         $c5Light = "#ffffff";
         $c6Light = $baseLight;
         $c7Light = tomAdjustColorLightness($baseLight, -3);
-        
+
         $glassBgLight = "#ffffff";
         $glassBgSolidLight = "#ffffff";
         $cardBgLight = "#ffffff";
@@ -391,7 +391,7 @@ $classString = implode(' ', $htmlClasses);
         $c5Dark = $c4Dark;
         $c6Dark = $c4Dark;
         $c7Dark = $c4Dark;
-        
+
         $glassBgDark = tomHexToRgbaString($safeColorDark, 1.0);
         $glassBgSolidDark = tomHexToRgbaString($safeColorDark, 1.0);
         $cardBgDark = tomHexToRgbaString($safeColorDark, 1.0);
@@ -399,7 +399,7 @@ $classString = implode(' ', $htmlClasses);
         $bodyBgDark = $safeColorDark;
         $sidebarBgDark = tomHexToRgbaString($safeColorDark, 1.0);
         $headerBgDark = tomHexToRgbaString($safeColorDark, 1.0);
-        
+
         $primaryRgb = implode(',', tomHexToRgbArray($accentColor));
 
         // Light Mode logic for Image Themes (Fallback approximation)
@@ -411,7 +411,7 @@ $classString = implode(' ', $htmlClasses);
         $c5Light = "#ffffff";
         $c6Light = "#ffffff";
         $c7Light = "#ffffff";
-        
+
         $glassBgLight = "rgba(255, 255, 255, 0.79)";
         $glassBgSolidLight = tomHexToRgbaString(tomEnsureLightness($themeColor, 0.92), 0.94);
         $cardBgLight = "rgba(255, 255, 255, 0.7)";
@@ -791,19 +791,19 @@ $classString = implode(' ', $htmlClasses);
     <script>
         // Auto-trigger flash toasts from PHP Sessions
         window.onPageLoad(() => {
-            <?php 
+            <?php
             $flashTypes = ['success' => 'Success', 'error' => 'Failed', 'info' => 'Notice', 'warning' => 'Warning'];
             foreach ($flashTypes as $key => $title):
-                if ($msg = Session::get("toast_$key")): 
+                if ($msg = Session::get("toast_$key")):
             ?>
                 if (window.TomNotify) TomNotify.show("<?= htmlspecialchars($msg) ?>", "<?= $title ?>", "<?= $key ?>");
             <?php endif; endforeach; ?>
         });
     </script>
 
-    <?php 
+    <?php
     // This translates your indented Session::$ConsoleLogs into JS
-    Console::flush(); 
+    Console::flush();
     ?>
     
     <!-- Masonry Layout Library -->
