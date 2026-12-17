@@ -733,29 +733,40 @@ $initialQuote = $heroQuotes[array_rand($heroQuotes)];
 
     // --- MULTI-LINK CREDIT CHIP (native anchor: labs.selfmade.ninja) ---
 
-  // --- DYNAMIC HERO QUOTES VIA API (5s cadence) ---
+  // --- DYNAMIC HERO QUOTES (client-side, no API) ---
   const headingContainer = document.getElementById("dynamic-hero-heading");
   const part1Element = document.getElementById("hero-part1");
   const part2Element = document.getElementById("hero-part2");
 
+  const heroQuotes = [
+    ["Innovate Fearlessly", "Your Virtual Innovation Hub"],
+    ["Code Without Limits", "The Ultimate Cloud IDE"],
+    ["Deploy in Seconds", "Next-Gen Infrastructure"],
+    ["Secure by Design", "Isolated Lab Environments"],
+    ["Master the Cloud", "Your Technical Playground"]
+  ];
+
   if (headingContainer && part1Element && part2Element && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setInterval(() => {
-          fetch('/api_quote.php')
-              .then(response => response.json())
-              .then(data => {
-                  // Fade out
-                  headingContainer.style.opacity = 0;
-                  
-                  setTimeout(() => {
-                      part1Element.textContent = data.p1;
-                      part2Element.textContent = data.p2;
-                      
-                      // Fade in
-                      headingContainer.style.opacity = 1;
-                  }, 300); // Wait for fade out to complete
-              })
-              .catch(err => console.error("Error fetching quote:", err));
-      }, 5000);
+    // Pick a random quote on first load
+    let currentIndex = Math.floor(Math.random() * heroQuotes.length);
+    part1Element.textContent = heroQuotes[currentIndex][0];
+    part2Element.textContent = heroQuotes[currentIndex][1];
+
+    // Rotate every 5 seconds
+    setInterval(() => {
+      currentIndex = (currentIndex + 1) % heroQuotes.length;
+
+      // Fade out
+      headingContainer.style.opacity = 0;
+
+      setTimeout(() => {
+        part1Element.textContent = heroQuotes[currentIndex][0];
+        part2Element.textContent = heroQuotes[currentIndex][1];
+
+        // Fade in
+        headingContainer.style.opacity = 1;
+      }, 300);
+    }, 5000);
   }
 
   // --- SCROLL SPY FOR NAVIGATION ---
