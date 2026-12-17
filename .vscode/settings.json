@@ -6,7 +6,7 @@
         "editor.formatOnSave": true
     },
     "php-cs-fixer.onsave": true,
-    "php-cs-fixer.path": "${workspaceFolder}/php-cs-fixer.phar",
+    "php-cs-fixer.path": "${workspaceFolder}/labs/workspace/php-cs-fixer.phar",
     "php-cs-fixer.config": ".php-cs-fixer.dist.php",
     "prettier.requireConfig": false,
     "prettier.resolveGlobalModules": true

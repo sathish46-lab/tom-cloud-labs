@@ -8,7 +8,7 @@
 global $root;
 
 // --- Configuration ---
-$phpCsFixer = __DIR__ . '/../../php-cs-fixer.phar';
+$phpCsFixer = __DIR__ . '/php-cs-fixer.phar';
 $configFile = __DIR__ . '/../../.php-cs-fixer.dist.php';
 
 // Directories to scan for PHP files — scan ALL of labs/htdocs recursively
