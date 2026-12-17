@@ -220,11 +220,9 @@ RewriteRule ^([^/]+)$ $1.php [L,QSA]
 RewriteCond %{DOCUMENT_ROOT}/app/profile.php -f
 RewriteRule ^([a-zA-Z0-9_.-]+)$ app/profile.php?username=$1 [L,QSA]
 
-# 6. API ROUTING (Consolidated src/api/)
-# Handle requests that already include .php extension
-RewriteRule ^api/(.+\.php)$ src/api/$1 [L,QSA]
-# Handle extensionless requests
-RewriteRule ^api/(.+)$ src/api/$1.php [L,QSA]
+# 6. API ROUTING (front-controller — all /api/ requests go through api.php)
+RewriteRule ^api/([^/]+)/?$ api.php?request=$1 [L,QSA,NC]
+RewriteRule ^api/([^/]+)/(.+)$ api.php?request=$2&namespace=$1 [L,QSA,NC]
 
 
 # 1. Existing Lab Tabs (Dashboard, Domains, Prefs)
