@@ -7,7 +7,7 @@ $message = "The verification link is invalid or has expired.";
 
 if ($token) {
     $db = DatabaseConnection::getDefaultDatabase();
-    
+
     // Find user by verification token
     $user = $db->users->findOne(['verification_token' => $token]);
 
@@ -18,7 +18,7 @@ if ($token) {
             ['$set' => [
                 'is_verified' => true,
                 'state' => 'active',
-                'verification_token' => null 
+                'verification_token' => null
             ]]
         );
         $status = "success";

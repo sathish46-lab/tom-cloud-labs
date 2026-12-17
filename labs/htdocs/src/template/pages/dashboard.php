@@ -2,16 +2,24 @@
 /**
  * Dashboard Template - Pre-rendered for Performance
  */
+use MongoDB\BSON\ObjectId;
+
 $user = Session::getUser();
-$userId = (int)$user->getUserId();
+$userId = (int) $user->getUserId();
 $db = DatabaseConnection::getDefaultDatabase();
-$uiPrefs = $user ? ($user->getUiPreferences() ?? []) : [];
+$uiPrefs = $user ? $user->getUiPreferences() ?? [] : [];
 $activeContinueTab = $uiPrefs['active_continue_tab'] ?? 'setup';
 
 // 1. Fetch Labs
-$activeLabsCount = $db->machine_labs->countDocuments(['user_id' => $userId, 'status' => 'running']);
+$activeLabsCount = $db->machine_labs->countDocuments([
+    'user_id' => $userId,
+    'status' => 'running',
+]);
 $labsLimit = 5;
-$deployedLabs = $db->machine_labs->find(['user_id' => $userId, 'status' => 'running'], ['sort' => ['created_at' => -1]]);
+$deployedLabs = $db->machine_labs->find(
+    ['user_id' => $userId, 'status' => 'running'],
+    ['sort' => ['created_at' => -1]],
+);
 
 $labsList = [];
 foreach ($deployedLabs as $lab) {
@@ -20,25 +28,29 @@ foreach ($deployedLabs as $lab) {
         'ip' => $lab['internal_ip'] ?? 'Unknown',
         'status' => $lab['status'] ?? 'unknown',
         'hash' => $lab['instance_hash'] ?? '',
-        'type' => $lab['lab_type'] ?? 'unknown'
+        'type' => $lab['lab_type'] ?? 'unknown',
     ];
 }
 
 // 1.5 Fetch Challenge Labs
 $username = $user->getUsername();
-$challengeLabs = $db->challenge_instances->find(['username' => $username, 'status' => 'running'], ['sort' => ['created_at' => -1]]);
+$challengeLabs = $db->challenge_instances->find(
+    ['username' => $username, 'status' => 'running'],
+    ['sort' => ['created_at' => -1]],
+);
 
 $challengesConfig = [];
 $challengesConfigPath = __DIR__ . '/../../config/challenges.json';
 if (file_exists($challengesConfigPath)) {
-    $challengesConfig = json_decode(file_get_contents($challengesConfigPath), true) ?? [];
+    $challengesConfig =
+        json_decode(file_get_contents($challengesConfigPath), true) ?? [];
 }
 
 $challengeLabsList = [];
 foreach ($challengeLabs as $clab) {
     $cId = $clab['challenge_id'] ?? '';
     $configKey = str_replace('_', '-', $cId);
-    
+
     $cMeta = null;
     foreach ($challengesConfig as $c) {
         if (($c['lab_id'] ?? '') === $configKey) {
@@ -48,7 +60,7 @@ foreach ($challengeLabs as $clab) {
     }
 
     $cName = $cMeta['name'] ?? ucwords(str_replace('-', ' ', $configKey));
-    
+
     // Find difficulty from tags
     $cDiff = 'Unknown';
     if (!empty($cMeta['tags']) && is_array($cMeta['tags'])) {
@@ -64,27 +76,39 @@ foreach ($challengeLabs as $clab) {
     // Map difficulty to a specific color
     $diffColor = '#2ed573'; // default green
     switch (strtolower($cDiff)) {
-        case 'medium': $diffColor = '#ffa502'; break; // orange
-        case 'hard':   $diffColor = '#ff4757'; break; // red
-        case 'extreme':$diffColor = '#2f3542'; break; // dark
+        case 'medium':
+            $diffColor = '#ffa502';
+            break; // orange
+        case 'hard':
+            $diffColor = '#ff4757';
+            break; // red
+        case 'extreme':
+            $diffColor = '#2f3542';
+            break; // dark
     }
 
     $challengeLabsList[] = [
         'name' => $cName,
         'difficulty' => $cDiff,
         'diffColor' => $diffColor,
-        'image' => $cMeta['image'] ?? '/assets/Background_Img/challenges/shadow.png',
+        'image' =>
+            $cMeta['image'] ?? '/assets/Background_Img/challenges/shadow.png',
         'ip' => $clab['internal_ip'] ?? 'Unknown',
         'status' => $clab['status'] ?? 'unknown',
         'hash' => $clab['instance_hash'] ?? '',
-        'type' => $cId
+        'type' => $cId,
     ];
 }
 
 // 2. Fetch Domains
-$domainCount = $db->domains->countDocuments(['user_id' => ['$in' => [(string)$userId, $userId]]]);
+$domainCount = $db->domains->countDocuments([
+    'user_id' => ['$in' => [(string) $userId, $userId]],
+]);
 $domainsLimit = 20;
-$domains = $db->domains->find(['user_id' => ['$in' => [(string)$userId, $userId]]], ['sort' => ['created_at' => -1]]);
+$domains = $db->domains->find(
+    ['user_id' => ['$in' => [(string) $userId, $userId]]],
+    ['sort' => ['created_at' => -1]],
+);
 
 // 3. Fetch User profile and stats dynamically
 $userEmail = $user->getEmail();
@@ -99,13 +123,26 @@ $jolt = $userStats['jolt'] ?? 0;
 require_once __DIR__ . '/../../lib/core/Streak.class.php';
 $streakState = Streak::get($userEmail);
 
-$finishedQuizzes = $db->quiz_attempts->countDocuments(['user_email' => $userEmail]);
+$finishedQuizzes = $db->quiz_attempts->countDocuments([
+    'user_email' => $userEmail,
+]);
 
 // 3.5 Fetch additional stats for Welcome Banner
-$challengesSolved = $db->challenge_submissions->countDocuments(['user_email' => $userEmail, 'status' => 'solved']);
-$codeSolved = $db->quiz_attempts->countDocuments(['user_email' => $userEmail, '$expr' => ['$eq' => ['$score', '$total']]]);
-$lessonsCompleted = $db->user_lessons->countDocuments(['user_email' => $userEmail, 'completed' => true]);
-$achievementsCount = $db->user_achievements->countDocuments(['user_email' => $userEmail]);
+$challengesSolved = $db->challenge_submissions->countDocuments([
+    'user_email' => $userEmail,
+    'status' => 'solved',
+]);
+$codeSolved = $db->quiz_attempts->countDocuments([
+    'user_email' => $userEmail,
+    '$expr' => ['$eq' => ['$score', '$total']],
+]);
+$lessonsCompleted = $db->user_lessons->countDocuments([
+    'user_email' => $userEmail,
+    'completed' => true,
+]);
+$achievementsCount = $db->user_achievements->countDocuments([
+    'user_email' => $userEmail,
+]);
 
 // 4. Dynamic Recent Activity Aggregator
 $activitiesList = [];
@@ -113,70 +150,89 @@ $activitiesList = [];
 // A. Fetch Quiz Attempts
 $attempts = $db->quiz_attempts->find(
     ['user_email' => $userEmail],
-    ['sort' => ['attempted_at' => -1], 'limit' => 5]
+    ['sort' => ['attempted_at' => -1], 'limit' => 5],
 );
 foreach ($attempts as $a) {
-    $time = isset($a['attempted_at']) ? (int)$a['attempted_at'] : time();
+    $time = isset($a['attempted_at']) ? (int) $a['attempted_at'] : time();
     $activitiesList[] = [
         'timestamp' => $time,
-        'icon' => "bx bx-award fs-6",
-        'color' => "#f1c40f",
-        'bg' => "rgba(241, 196, 15, 0.15)",
-        'border' => "rgba(241, 196, 15, 0.30)",
-        'text' => "Completed Quiz: scored <strong>" . $a['score'] . "/" . $a['total'] . "</strong>"
+        'icon' => 'bx bx-award fs-6',
+        'color' => '#f1c40f',
+        'bg' => 'rgba(241, 196, 15, 0.15)',
+        'border' => 'rgba(241, 196, 15, 0.30)',
+        'text' =>
+            'Completed Quiz: scored <strong>' .
+            $a['score'] .
+            '/' .
+            $a['total'] .
+            '</strong>',
     ];
 }
 
 // B. Fetch Deployed Labs
 $labs = $db->machine_labs->find(
     ['user_id' => $userId],
-    ['sort' => ['created_at' => -1], 'limit' => 5]
+    ['sort' => ['created_at' => -1], 'limit' => 5],
 );
-    foreach ($labs as $l) {
-    $time = isset($l['created_at']) ? (int)$l['created_at'] : time();
+foreach ($labs as $l) {
+    $time = isset($l['created_at']) ? (int) $l['created_at'] : time();
     $isStopped = isset($l['status']) && $l['status'] === 'stopped';
-    
+
     $activitiesList[] = [
         'timestamp' => $time,
-        'icon' => $isStopped ? "bx bx-stop-circle fs-6" : "bx bx-server fs-6",
-        'color' => $isStopped ? "#636e72" : "#10ac84",
-        'bg' => $isStopped ? "rgba(99, 110, 114, 0.15)" : "rgba(16, 172, 132, 0.15)",
-        'border' => $isStopped ? "rgba(99, 110, 114, 0.30)" : "rgba(16, 172, 132, 0.30)",
-        'text' => ($isStopped ? "Stopped" : "Deployed") . " <strong>" . ucfirst($l['lab_type'] ?? 'sandbox') . "</strong> Lab"
+        'icon' => $isStopped ? 'bx bx-stop-circle fs-6' : 'bx bx-server fs-6',
+        'color' => $isStopped ? '#636e72' : '#10ac84',
+        'bg' => $isStopped
+            ? 'rgba(99, 110, 114, 0.15)'
+            : 'rgba(16, 172, 132, 0.15)',
+        'border' => $isStopped
+            ? 'rgba(99, 110, 114, 0.30)'
+            : 'rgba(16, 172, 132, 0.30)',
+        'text' =>
+            ($isStopped ? 'Stopped' : 'Deployed') .
+            ' <strong>' .
+            ucfirst($l['lab_type'] ?? 'sandbox') .
+            '</strong> Lab',
     ];
 }
 
 // C. Fetch Domains
 $doms = $db->domains->find(
-    ['user_id' => ['$in' => [(string)$userId, $userId]]],
-    ['sort' => ['created_at' => -1], 'limit' => 5]
+    ['user_id' => ['$in' => [(string) $userId, $userId]]],
+    ['sort' => ['created_at' => -1], 'limit' => 5],
 );
-    foreach ($doms as $d) {
-    $time = isset($d['created_at']) ? (int)$d['created_at'] : time();
+foreach ($doms as $d) {
+    $time = isset($d['created_at']) ? (int) $d['created_at'] : time();
     $activitiesList[] = [
         'timestamp' => $time,
-        'icon' => "bx bx-globe fs-6",
-        'color' => "#2e86de",
-        'bg' => "rgba(46, 134, 222, 0.15)",
-        'border' => "rgba(46, 134, 222, 0.30)",
-        'text' => "Mapped domain: <strong>" . htmlspecialchars($d['domain']) . "</strong>"
+        'icon' => 'bx bx-globe fs-6',
+        'color' => '#2e86de',
+        'bg' => 'rgba(46, 134, 222, 0.15)',
+        'border' => 'rgba(46, 134, 222, 0.30)',
+        'text' =>
+            'Mapped domain: <strong>' .
+            htmlspecialchars($d['domain']) .
+            '</strong>',
     ];
 }
 
 // D. Fetch SSH Keys
 $keys = $db->ssh_keys->find(
-    ['user_id' => ['$in' => [(string)$userId, $userId]]],
-    ['sort' => ['created_at' => -1], 'limit' => 3]
+    ['user_id' => ['$in' => [(string) $userId, $userId]]],
+    ['sort' => ['created_at' => -1], 'limit' => 3],
 );
 foreach ($keys as $k) {
-    $time = isset($k['created_at']) ? (int)$k['created_at'] : time();
+    $time = isset($k['created_at']) ? (int) $k['created_at'] : time();
     $activitiesList[] = [
         'timestamp' => $time,
-        'icon' => "bx bx-key fs-6",
-        'color' => "#e74c3c",
-        'bg' => "rgba(231, 76, 60, 0.15)",
-        'border' => "rgba(231, 76, 60, 0.30)",
-        'text' => "Added SSH Key: <strong>" . htmlspecialchars($k['title']) . "</strong>"
+        'icon' => 'bx bx-key fs-6',
+        'color' => '#e74c3c',
+        'bg' => 'rgba(231, 76, 60, 0.15)',
+        'border' => 'rgba(231, 76, 60, 0.30)',
+        'text' =>
+            'Added SSH Key: <strong>' .
+            htmlspecialchars($k['title']) .
+            '</strong>',
     ];
 }
 
@@ -184,75 +240,105 @@ foreach ($keys as $k) {
 $myLessons = [];
 $chatLessons = $db->ai_chat_history->find(
     ['user_id' => $userId],
-    ['sort' => ['messages.timestamp' => -1]]
+    ['sort' => ['messages.timestamp' => -1]],
 );
 $seenLessons = [];
 foreach ($chatLessons as $chat) {
-    $lid = (string)($chat['lesson_id'] ?? '');
-    if (!$lid || isset($seenLessons[$lid])) continue;
+    $lid = (string) ($chat['lesson_id'] ?? '');
+    if (!$lid || isset($seenLessons[$lid])) {
+        continue;
+    }
     $seenLessons[$lid] = true;
 
-    $lesson = $db->ai_lessons->findOne(['_id' => new MongoDB\BSON\ObjectId($lid)]);
-    if (!$lesson) continue;
+    $lesson = $db->ai_lessons->findOne([
+        '_id' => new ObjectId($lid),
+    ]);
+    if (!$lesson) {
+        continue;
+    }
 
-    $totalChapters = (int)($lesson['chapters_count'] ?? 0);
+    $totalChapters = (int) ($lesson['chapters_count'] ?? 0);
     $completedChapters = $db->ai_chapters->countDocuments([
-        'lesson_id' => new MongoDB\BSON\ObjectId($lid),
-        'status' => 'completed'
+        'lesson_id' => new ObjectId($lid),
+        'status' => 'completed',
     ]);
     $inProgressChapters = $db->ai_chapters->countDocuments([
-        'lesson_id' => new MongoDB\BSON\ObjectId($lid),
-        'status' => 'in_progress'
+        'lesson_id' => new ObjectId($lid),
+        'status' => 'in_progress',
     ]);
-    $progress = $totalChapters > 0 ? round(($completedChapters / $totalChapters) * 100) : 0;
+    $progress =
+        $totalChapters > 0
+            ? round(($completedChapters / $totalChapters) * 100)
+            : 0;
 
     $level = $lesson['level'] ?? 'Beginner';
     $levelColor = 'success';
-    if ($level === 'Intermediate') $levelColor = 'warning';
-    if ($level === 'Advanced') $levelColor = 'danger';
+    if ($level === 'Intermediate') {
+        $levelColor = 'warning';
+    }
+    if ($level === 'Advanced') {
+        $levelColor = 'danger';
+    }
 
     $tags = $lesson['tags'] ?? [];
-    $tagColors = ['n8n' => 'info', 'ai-assistant' => 'warning', 'database-design' => 'primary', 'automation' => 'success', 'workflow' => 'info'];
+    $tagColors = [
+        'n8n' => 'info',
+        'ai-assistant' => 'warning',
+        'database-design' => 'primary',
+        'automation' => 'success',
+        'workflow' => 'info',
+    ];
 
     $myLessons[] = [
         'id' => $lid,
         'title' => $lesson['title'] ?? 'Untitled',
         'level' => $level,
         'levelColor' => $levelColor,
-        'tags' => array_slice((array)$tags, 0, 2),
+        'tags' => array_slice((array) $tags, 0, 2),
         'tagColors' => $tagColors,
         'progress' => $progress,
         'completedChapters' => $completedChapters,
         'totalChapters' => $totalChapters,
         'inProgress' => $inProgressChapters > 0,
-        'thumbnail' => $lesson['thumbnail'] ?? '/assets/images/learn/ai-assistant.png',
+        'thumbnail' =>
+            $lesson['thumbnail'] ?? '/assets/images/learn/ai-assistant.png',
     ];
 }
 
 // 6. Recommended Lessons (lessons user hasn't interacted with)
 $recommendedLessons = [];
-$allLessons = $db->ai_lessons->find(['visibility' => 'Public'], ['sort' => ['created_at' => -1], 'limit' => 10]);
+$allLessons = $db->ai_lessons->find(
+    ['visibility' => 'Public'],
+    ['sort' => ['created_at' => -1], 'limit' => 10],
+);
 foreach ($allLessons as $rl) {
-    $rlid = (string)$rl['_id'];
-    if (isset($seenLessons[$rlid])) continue;
+    $rlid = (string) $rl['_id'];
+    if (isset($seenLessons[$rlid])) {
+        continue;
+    }
     $level = $rl['level'] ?? 'Beginner';
     $levelColor = 'success';
-    if ($level === 'Intermediate') $levelColor = 'warning';
-    if ($level === 'Advanced') $levelColor = 'danger';
+    if ($level === 'Intermediate') {
+        $levelColor = 'warning';
+    }
+    if ($level === 'Advanced') {
+        $levelColor = 'danger';
+    }
     $recommendedLessons[] = [
         'id' => $rlid,
         'title' => $rl['title'] ?? 'Untitled',
         'level' => $level,
         'levelColor' => $levelColor,
         'description' => mb_substr($rl['description'] ?? '', 0, 80) . '...',
-        'tags' => array_slice((array)($rl['tags'] ?? []), 0, 2),
+        'tags' => array_slice((array) ($rl['tags'] ?? []), 0, 2),
         'chapters' => $rl['chapters_count'] ?? 0,
-        'thumbnail' => $rl['thumbnail'] ?? '/assets/images/learn/ai-assistant.png',
+        'thumbnail' =>
+            $rl['thumbnail'] ?? '/assets/images/learn/ai-assistant.png',
     ];
 }
 
 // Sort all activities by timestamp DESC
-usort($activitiesList, function($a, $b) {
+usort($activitiesList, function ($a, $b) {
     return $b['timestamp'] - $a['timestamp'];
 });
 
@@ -261,19 +347,30 @@ $activitiesList = array_slice($activitiesList, 0, 5);
 
 // Helper function to format activity elapsed time
 if (!function_exists('formatActivityTime')) {
-    function formatActivityTime($timestamp) {
+    function formatActivityTime($timestamp)
+    {
         $diff = time() - $timestamp;
-        if ($diff < 0) return 'Just now';
-        if ($diff < 60) return 'Just now';
-        if ($diff < 3600) return round($diff / 60) . 'm ago';
-        if ($diff < 86400) return round($diff / 3600) . 'h ago';
-        if ($diff < 604800) return round($diff / 86400) . 'd ago';
+        if ($diff < 0) {
+            return 'Just now';
+        }
+        if ($diff < 60) {
+            return 'Just now';
+        }
+        if ($diff < 3600) {
+            return round($diff / 60) . 'm ago';
+        }
+        if ($diff < 86400) {
+            return round($diff / 3600) . 'h ago';
+        }
+        if ($diff < 604800) {
+            return round($diff / 86400) . 'd ago';
+        }
         return date('M j', $timestamp);
     }
 }
 
 // Premium, highly motivational and situation-based dynamic greetings based on hour of the day
-$hour = (int)date('H');
+$hour = (int) date('H');
 $quotes = [];
 
 if ($hour >= 0 && $hour < 5) {
@@ -288,7 +385,7 @@ if ($hour >= 0 && $hour < 5) {
         "Silence around, brilliant code inside. You've got this, {$username}!",
         "Pushing boundaries while others dream. Keep building, {$username}!",
         "Late night commits lead to daylight success. Stay strong, {$username}!",
-        "Under the cover of night, masters refine their craft, {$username}!"
+        "Under the cover of night, masters refine their craft, {$username}!",
     ];
 } elseif ($hour >= 5 && $hour < 9) {
     // Early Morning (5 AM - 9 AM)
@@ -302,7 +399,7 @@ if ($hour >= 0 && $hour < 5) {
         "Wake up, level up. Today is your day, {$username}!",
         "Clean slate, infinite potential. Good morning, {$username}!",
         "Seize the day before it begins. Rise and shine, {$username}!",
-        "Your future is written in the steps you take this morning, {$username}!"
+        "Your future is written in the steps you take this morning, {$username}!",
     ];
 } elseif ($hour >= 9 && $hour < 12) {
     // Morning (9 AM - 12 PM)
@@ -316,7 +413,7 @@ if ($hour >= 0 && $hour < 5) {
         "Maintain the energy, master your tasks today, {$username}!",
         "Unlocking peak performance. Let's win, {$username}!",
         "Your dedication is your superpower. Stay on track, {$username}!",
-        "Focus on progress, not perfection. Keep moving, {$username}!"
+        "Focus on progress, not perfection. Keep moving, {$username}!",
     ];
 } elseif ($hour >= 12 && $hour < 17) {
     // Afternoon (12 PM - 5 PM)
@@ -330,7 +427,7 @@ if ($hour >= 0 && $hour < 5) {
         "Unleash your drive. The afternoon is yours to own, {$username}!",
         "Success is built on afternoon consistency. Keep pushing, {$username}!",
         "Keep your eyes on the prize. You are closer than you think, {$username}!",
-        "Let your passion drive your productivity this afternoon, {$username}!"
+        "Let your passion drive your productivity this afternoon, {$username}!",
     ];
 } elseif ($hour >= 17 && $hour < 21) {
     // Evening (5 PM - 9 PM)
@@ -344,7 +441,7 @@ if ($hour >= 0 && $hour < 5) {
         "Evening commits are the sweetest. Happy coding, {$username}!",
         "Reflect on how far you've come today. Proud of you, {$username}!",
         "Turn the sunset into your canvas. Keep creating, {$username}!",
-        "Consistency in the evening builds character for a lifetime, {$username}!"
+        "Consistency in the evening builds character for a lifetime, {$username}!",
     ];
 } else {
     // Night (9 PM - 12 AM)
@@ -358,13 +455,17 @@ if ($hour >= 0 && $hour < 5) {
         "End your day on a high note. One last check, {$username}!",
         "Fueling the midnight spark. Keep the dream alive, {$username}!",
         "Excellence is a habit, even under the night sky, {$username}!",
-        "Rest well soon, but be proud of the grind tonight, {$username}!"
+        "Rest well soon, but be proud of the grind tonight, {$username}!",
     ];
 }
 
 // Select a completely random quote on every page load
 $greetingText = $quotes[array_rand($quotes)];
-$greetingText = str_replace($username, '<span class="text-primary">' . htmlspecialchars($username) . '</span>', $greetingText);
+$greetingText = str_replace(
+    $username,
+    '<span class="text-primary">' . htmlspecialchars($username) . '</span>',
+    $greetingText,
+);
 ?>
 
 <div class="col-lg-11 mx-auto w-100 pb-3">
@@ -408,12 +509,16 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                     <div class="d-flex gap-3 mb-2">
                         <div class="d-flex align-items-center gap-1">
                             <i class='bx bxs-hot' style="color:#f9a825;"></i>
-                            <span class="fw-bold" style="font-size:1.1rem;"><?= number_format($zeal) ?></span>
+                            <span class="fw-bold" style="font-size:1.1rem;"><?= number_format(
+                                $zeal,
+                            ) ?></span>
                             <small class="text-body-secondary">zeal</small>
                         </div>
                         <div class="d-flex align-items-center gap-1">
                             <i class='bx bxs-zap' style="color:#7c3aed;"></i>
-                            <span class="fw-bold" style="font-size:1.1rem;"><?= number_format($jolt) ?></span>
+                            <span class="fw-bold" style="font-size:1.1rem;"><?= number_format(
+                                $jolt,
+                            ) ?></span>
                             <small class="text-body-secondary">jolt</small>
                         </div>
                         <div class="d-flex align-items-center gap-1">
@@ -426,38 +531,56 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                     <!-- Activity stats -->
                     <div class="d-flex gap-1 flex-wrap mb-3">
                         <span class="badge bg-success rounded-pill px-3 py-1">
-                            <i class='bx bx-check-double me-1'></i> <?= number_format($finishedQuizzes) ?> Quizzes
+                            <i class='bx bx-check-double me-1'></i> <?= number_format(
+                                $finishedQuizzes,
+                            ) ?> Quizzes
                         </span>
                         <span class="badge bg-danger rounded-pill px-3 py-1">
-                            <i class='bx bx-diamond me-1'></i> <?= number_format($challengesSolved) ?> Challenges
+                            <i class='bx bx-diamond me-1'></i> <?= number_format(
+                                $challengesSolved,
+                            ) ?> Challenges
                         </span>
                         <span class="badge bg-primary rounded-pill px-3 py-1">
-                            <i class='bx bx-code-block me-1'></i> <?= number_format($codeSolved) ?> Code Solved
+                            <i class='bx bx-code-block me-1'></i> <?= number_format(
+                                $codeSolved,
+                            ) ?> Code Solved
                         </span>
                         <span class="badge bg-info rounded-pill px-3 py-1">
-                            <i class='bx bx-book-reader me-1'></i> <?= number_format($lessonsCompleted) ?> Lessons
+                            <i class='bx bx-book-reader me-1'></i> <?= number_format(
+                                $lessonsCompleted,
+                            ) ?> Lessons
                         </span>
                         <span class="badge bg-warning rounded-pill px-3 py-1">
-                            <i class='bx bx-medal me-1'></i> <?= number_format($achievementsCount) ?> Achievements
+                            <i class='bx bx-medal me-1'></i> <?= number_format(
+                                $achievementsCount,
+                            ) ?> Achievements
                         </span>
                     </div>
 
                     <!-- Shortcut buttons -->
                     <div class="d-flex gap-1 flex-wrap">
                         <a href="/learn" class="badge rounded-pill shortcut-pill shortcut-pill-primary">
-                            <i class='bx bxs-brain'></i> AI Learning <span class="rounded-pill shortcut-pill-count"><?= number_format($lessonsCompleted) ?></span>
+                            <i class='bx bxs-brain'></i> AI Learning <span class="rounded-pill shortcut-pill-count"><?= number_format(
+                                $lessonsCompleted,
+                            ) ?></span>
                         </a>
                         <a href="/labs" class="badge rounded-pill shortcut-pill shortcut-pill-success">
-                            <i class='bx bx-desktop'></i> Labs <span class="rounded-pill shortcut-pill-count"><?= number_format($activeLabsCount) ?></span>
+                            <i class='bx bx-desktop'></i> Labs <span class="rounded-pill shortcut-pill-count"><?= number_format(
+                                $activeLabsCount,
+                            ) ?></span>
                         </a>
                         <a href="#" class="badge rounded-pill shortcut-pill shortcut-pill-info">
-                            <i class='bx bx-code-alt'></i> Code Arena <span class="rounded-pill shortcut-pill-count"><?= number_format($codeSolved) ?></span>
+                            <i class='bx bx-code-alt'></i> Code Arena <span class="rounded-pill shortcut-pill-count"><?= number_format(
+                                $codeSolved,
+                            ) ?></span>
                         </a>
                         <a href="#" class="badge rounded-pill shortcut-pill shortcut-pill-warning">
                             <i class='bx bx-map-alt'></i> Roadmaps
                         </a>
                         <a href="/quiz" class="badge rounded-pill shortcut-pill shortcut-pill-danger">
-                            <i class='bx bx-check-square'></i> Quizzes <span class="rounded-pill shortcut-pill-count"><?= number_format($finishedQuizzes) ?></span>
+                            <i class='bx bx-check-square'></i> Quizzes <span class="rounded-pill shortcut-pill-count"><?= number_format(
+                                $finishedQuizzes,
+                            ) ?></span>
                         </a>
                         <a href="#" class="badge rounded-pill shortcut-pill shortcut-pill-neutral">
                             <i class='bx bx-chat'></i> Discuss
@@ -542,17 +665,26 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                     </div>
                     <ul class="nav dashboard-tabs mb-3" id="dashboard-tabs" role="tablist">
                         <li class="nav-item">
-                            <button class="nav-link <?= $activeContinueTab === 'setup' ? 'active' : '' ?>" data-tab="setup" type="button" onclick="switchContinueTab('setup')">
+                            <button class="nav-link <?= $activeContinueTab ===
+                            'setup'
+                                ? 'active'
+                                : '' ?>" data-tab="setup" type="button" onclick="switchContinueTab('setup')">
                                 <i class='bx bx-desktop me-1'></i> Your Setup
                             </button>
                         </li>
                         <li class="nav-item">
-                            <button class="nav-link <?= $activeContinueTab === 'activity' ? 'active' : '' ?>" data-tab="activity" type="button" onclick="switchContinueTab('activity')">
+                            <button class="nav-link <?= $activeContinueTab ===
+                            'activity'
+                                ? 'active'
+                                : '' ?>" data-tab="activity" type="button" onclick="switchContinueTab('activity')">
                                 <i class='bx bx-time-five me-1'></i> Your Activity
                             </button>
                         </li>
                         <li class="nav-item">
-                            <button class="nav-link <?= $activeContinueTab === 'recommended' ? 'active' : '' ?>" data-tab="recommended" type="button" onclick="switchContinueTab('recommended')">
+                            <button class="nav-link <?= $activeContinueTab ===
+                            'recommended'
+                                ? 'active'
+                                : '' ?>" data-tab="recommended" type="button" onclick="switchContinueTab('recommended')">
                                 <i class='bx bx-star me-1'></i> Recommended
                             </button>
                         </li>
@@ -562,36 +694,71 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                     <div id="continue-tab-panes">
                         
                         <!-- Pane 1: Your Activity -->
-                        <div class="continue-tab-pane <?= $activeContinueTab === 'activity' ? '' : 'd-none' ?>" id="continue-pane-activity">
+                        <div class="continue-tab-pane <?= $activeContinueTab ===
+                        'activity'
+                            ? ''
+                            : 'd-none' ?>" id="continue-pane-activity">
                             <?php if (!empty($myLessons)): ?>
                             <div class="row g-3">
                                 <?php foreach ($myLessons as $ml): ?>
                                 <div class="col-md-6 col-lg-4">
-                                    <a href="/learn/lesson/<?= $ml['id'] ?>" class="text-decoration-none d-block h-100">
+                                    <a href="/learn/lesson/<?= $ml[
+                                        'id'
+                                    ] ?>" class="text-decoration-none d-block h-100">
                                         <div class="liquid-rim simple-whitebg p-3 h-100 d-flex flex-column">
                                             <div class="d-flex align-items-start gap-2 mb-2">
-                                                <div class="rounded p-2 flex-shrink-0" style="background: rgba(var(--cui-<?= $ml['levelColor'] ?>-rgb), 0.1);">
-                                                    <i class="bx bx-book" style="color: rgb(var(--cui-<?= $ml['levelColor'] ?>-rgb));"></i>
+                                                <div class="rounded p-2 flex-shrink-0" style="background: rgba(var(--cui-<?= $ml[
+                                                    'levelColor'
+                                                ] ?>-rgb), 0.1);">
+                                                    <i class="bx bx-book" style="color: rgb(var(--cui-<?= $ml[
+                                                        'levelColor'
+                                                    ] ?>-rgb));"></i>
                                                 </div>
                                                 <div class="flex-grow-1 overflow-hidden">
-                                                    <p class="fw-bold mb-0 small text-truncate" title="<?= htmlspecialchars($ml['title']) ?>"><?= htmlspecialchars($ml['title']) ?></p>
-                                                    <small class="text-body-secondary" style="font-size:0.7rem;"><?= $ml['level'] ?> · <?= $ml['completedChapters'] ?>/<?= $ml['totalChapters'] ?> chapters<?= $ml['inProgress'] ? ' · in progress' : '' ?></small>
+                                                    <p class="fw-bold mb-0 small text-truncate" title="<?= htmlspecialchars(
+                                                        $ml['title'],
+                                                    ) ?>"><?= htmlspecialchars(
+    $ml['title'],
+) ?></p>
+                                                    <small class="text-body-secondary" style="font-size:0.7rem;"><?= $ml[
+                                                        'level'
+                                                    ] ?> · <?= $ml[
+     'completedChapters'
+ ] ?>/<?= $ml['totalChapters'] ?> chapters<?= $ml['inProgress']
+     ? ' · in progress'
+     : '' ?></small>
                                                 </div>
                                             </div>
                                             <?php if (!empty($ml['tags'])): ?>
                                             <div class="d-flex gap-1 flex-wrap mb-2">
-                                                <?php foreach ($ml['tags'] as $tag): ?>
-                                                    <?php $tc = $ml['tagColors'][$tag] ?? 'secondary'; ?>
-                                                    <span class="badge bg-<?= $tc ?> rounded-pill"><?= htmlspecialchars($tag) ?></span>
+                                                <?php foreach (
+                                                    $ml['tags']
+                                                    as $tag
+                                                ): ?>
+                                                    <?php $tc =
+                                                        $ml['tagColors'][
+                                                            $tag
+                                                        ] ?? 'secondary'; ?>
+                                                    <span class="badge bg-<?= $tc ?> rounded-pill"><?= htmlspecialchars(
+     $tag,
+ ) ?></span>
                                                 <?php endforeach; ?>
                                             </div>
                                             <?php endif; ?>
                                             <div class="mt-auto">
                                                 <div class="d-flex justify-content-between align-items-center mb-1">
-                                                    <small class="fw-bold" style="font-size:0.75rem; color: rgb(var(--cui-<?= $ml['levelColor'] ?>-rgb));"><?= $ml['progress'] ?>%</small>
+                                                    <small class="fw-bold" style="font-size:0.75rem; color: rgb(var(--cui-<?= $ml[
+                                                        'levelColor'
+                                                    ] ?>-rgb));"><?= $ml[
+    'progress'
+] ?>%</small>
                                                 </div>
                                                 <div class="progress" style="height: 4px;">
-                                                    <div class="progress-bar" style="width: <?= $ml['progress'] ?>%; background: rgb(var(--cui-<?= $ml['levelColor'] ?>-rgb));"></div>
+                                                    <div class="progress-bar" style="width: <?= $ml[
+                                                        'progress'
+                                                    ] ?>%; background: rgb(var(--cui-<?= $ml[
+    'levelColor'
+] ?>-rgb));"></div>
                                                 </div>
                                             </div>
                                         </div>
@@ -617,7 +784,10 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
 
                         <!-- Pane 2: Your Setup (DYNAMIC!) -->
                         <!-- Pane 2: Your Setup (DYNAMIC!) -->
-                        <div class="continue-tab-pane <?= $activeContinueTab === 'setup' ? '' : 'd-none' ?>" id="continue-pane-setup">
+                        <div class="continue-tab-pane <?= $activeContinueTab ===
+                        'setup'
+                            ? ''
+                            : 'd-none' ?>" id="continue-pane-setup">
                             <div class="row g-3">
                                 <!-- Connected Devices Card -->
                                 <div class="col-12 col-md-6">
@@ -628,19 +798,45 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                                 <small class="text-body-secondary">Sandbox Instances</small>
                                             </div>
                                             <div class="text-end">
-                                                <span class="fw-bold fs-4"><?= sprintf("%02d", $activeLabsCount) ?></span><span class="text-body-secondary small fw-semibold">/<?= $labsLimit ?></span>
+                                                <span class="fw-bold fs-4"><?= sprintf(
+                                                    '%02d',
+                                                    $activeLabsCount,
+                                                ) ?></span><span class="text-body-secondary small fw-semibold">/<?= $labsLimit ?></span>
                                             </div>
                                         </div>
                                         <div class="d-flex flex-column device-list">
                                             <?php if ($activeLabsCount > 0): ?>
-                                                <?php foreach ($labsList as $lab): ?>
-                                                <?php 
-                                                    $bgMap = ['essentials' => '#e95420', 'minio' => '#1a8cff', 'n8n' => '#ff6b81'];
-                                                    $bgColor = $bgMap[$lab['type']] ?? '#1a8cff';
-                                                    $bgRgbaMap = ['essentials' => '233,84,32', 'minio' => '26,140,255', 'n8n' => '255,107,129'];
-                                                    $bgRgba = $bgRgbaMap[$lab['type']] ?? '26,140,255';
-                                                    $typeIconMap = ['essentials' => 'bxl-tux', 'minio' => 'bx-cube', 'n8n' => 'bx-git-repo-forked'];
-                                                    $iconClass = $typeIconMap[$lab['type']] ?? 'bxl-ubuntu';
+                                                <?php foreach (
+                                                    $labsList
+                                                    as $lab
+                                                ): ?>
+                                                <?php
+                                                $bgMap = [
+                                                    'essentials' => '#e95420',
+                                                    'minio' => '#1a8cff',
+                                                    'n8n' => '#ff6b81',
+                                                ];
+                                                $bgColor =
+                                                    $bgMap[$lab['type']] ??
+                                                    '#1a8cff';
+                                                $bgRgbaMap = [
+                                                    'essentials' => '233,84,32',
+                                                    'minio' => '26,140,255',
+                                                    'n8n' => '255,107,129',
+                                                ];
+                                                $bgRgba =
+                                                    $bgRgbaMap[$lab['type']] ??
+                                                    '26,140,255';
+                                                $typeIconMap = [
+                                                    'essentials' => 'bxl-tux',
+                                                    'minio' => 'bx-cube',
+                                                    'n8n' =>
+                                                        'bx-git-repo-forked',
+                                                ];
+                                                $iconClass =
+                                                    $typeIconMap[
+                                                        $lab['type']
+                                                    ] ?? 'bxl-ubuntu';
                                                 ?>
                                                 <div class="d-flex align-items-center justify-content-between py-2" style="border-bottom: 1px solid rgba(var(--cui-body-color-rgb, 255,255,255), 0.08);">
                                                     <div class="d-flex align-items-center gap-3 min-w-0">
@@ -648,16 +844,28 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                                             <i class='bx <?= $iconClass ?>' style="color: <?= $bgColor ?>;"></i>
                                                         </div>
                                                         <div class="min-w-0">
-                                                            <p class="fw-bold mb-0 small text-truncate"><?= htmlspecialchars($lab['name']) ?></p>
-                                                            <small class="text-body-secondary" style="font-size:0.7rem;"><?= $lab['status'] === 'running' ? 'ONLINE' : 'OFFLINE' ?></small>
+                                                            <p class="fw-bold mb-0 small text-truncate"><?= htmlspecialchars(
+                                                                $lab['name'],
+                                                            ) ?></p>
+                                                            <small class="text-body-secondary" style="font-size:0.7rem;"><?= $lab[
+                                                                'status'
+                                                            ] === 'running'
+                                                                ? 'ONLINE'
+                                                                : 'OFFLINE' ?></small>
                                                         </div>
                                                     </div>
                                                     <div class="text-end d-flex align-items-center gap-2 flex-shrink-0">
                                                         <div>
-                                                            <div class="fw-bold font-monospace" style="font-size:0.8rem;"><?= htmlspecialchars($lab['ip']) ?></div>
+                                                            <div class="fw-bold font-monospace" style="font-size:0.8rem;"><?= htmlspecialchars(
+                                                                $lab['ip'],
+                                                            ) ?></div>
                                                             <small class="text-body-secondary" style="font-size:0.6rem;">INTERNAL IP</small>
                                                         </div>
-                                                        <button class="btn btn-sm btn-link p-0 text-body-secondary hover-text-primary transition-all btn-copy" data-copy="<?= htmlspecialchars(addslashes($lab['ip'])) ?>">
+                                                        <button class="btn btn-sm btn-link p-0 text-body-secondary hover-text-primary transition-all btn-copy" data-copy="<?= htmlspecialchars(
+                                                            addslashes(
+                                                                $lab['ip'],
+                                                            ),
+                                                        ) ?>">
                                                             <i class="bx bx-copy"></i>
                                                         </button>
                                                     </div>
@@ -690,24 +898,39 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                                 <small class="text-body-secondary">Active DNS Records</small>
                                             </div>
                                             <div class="text-end">
-                                                <span class="text-success fw-bold fs-4"><?= sprintf("%02d", $domainCount) ?></span><span class="text-body-secondary small fw-semibold">/<?= $domainsLimit ?></span>
+                                                <span class="text-success fw-bold fs-4"><?= sprintf(
+                                                    '%02d',
+                                                    $domainCount,
+                                                ) ?></span><span class="text-body-secondary small fw-semibold">/<?= $domainsLimit ?></span>
                                             </div>
                                         </div>
                                         <div class="d-flex flex-column domain-list">
                                             <?php if ($domainCount > 0): ?>
-                                                <?php foreach ($domains as $d): ?>
+                                                <?php foreach (
+                                                    $domains
+                                                    as $d
+                                                ): ?>
                                                 <div class="d-flex align-items-center justify-content-between py-2" style="border-bottom: 1px solid rgba(var(--cui-body-color-rgb, 255,255,255), 0.08);">
                                                     <div class="d-flex align-items-center gap-3 min-w-0">
                                                         <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background: rgba(46, 134, 222, 0.15); border: 1px solid rgba(46, 134, 222, 0.30);">
                                                             <i class='bx bx-globe' style="color: #2e86de;"></i>
                                                         </div>
                                                         <div class="min-w-0">
-                                                            <p class="fw-bold mb-0 small text-truncate" title="<?= htmlspecialchars($d['domain']) ?>"><?= htmlspecialchars($d['domain']) ?></p>
+                                                            <p class="fw-bold mb-0 small text-truncate" title="<?= htmlspecialchars(
+                                                                $d['domain'],
+                                                            ) ?>"><?= htmlspecialchars(
+    $d['domain'],
+) ?></p>
                                                             <small class="text-body-secondary" style="font-size:0.7rem;">A RECORD</small>
                                                         </div>
                                                     </div>
                                                     <div class="text-end flex-shrink-0">
-                                                        <div class="fw-bold font-monospace" style="font-size:0.8rem;"><?= htmlspecialchars($d['ip_address'] ?? \TomLabs\Core\Env::get('SERVER_IP')) ?></div>
+                                                        <div class="fw-bold font-monospace" style="font-size:0.8rem;"><?= htmlspecialchars(
+                                                            $d['ip_address'] ??
+                                                                \TomLabs\Core\Env::get(
+                                                                    'SERVER_IP',
+                                                                ),
+                                                        ) ?></div>
                                                         <small class="text-body-secondary" style="font-size:0.6rem;">IP TARGET</small>
                                                     </div>
                                                 </div>
@@ -724,7 +947,11 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                                         </div>
                                                     </div>
                                                     <div class="text-end flex-shrink-0">
-                                                        <div class="fw-bold font-monospace" style="font-size:0.8rem;"><?= htmlspecialchars(\TomLabs\Core\Env::get('SERVER_IP')) ?></div>
+                                                        <div class="fw-bold font-monospace" style="font-size:0.8rem;"><?= htmlspecialchars(
+                                                            \TomLabs\Core\Env::get(
+                                                                'SERVER_IP',
+                                                            ),
+                                                        ) ?></div>
                                                         <small class="text-body-secondary" style="font-size:0.6rem;">IP TARGET</small>
                                                     </div>
                                                 </div>
@@ -739,7 +966,11 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                                         </div>
                                                     </div>
                                                     <div class="text-end flex-shrink-0">
-                                                        <div class="fw-bold font-monospace" style="font-size:0.8rem;"><?= htmlspecialchars(\TomLabs\Core\Env::get('SERVER_IP')) ?></div>
+                                                        <div class="fw-bold font-monospace" style="font-size:0.8rem;"><?= htmlspecialchars(
+                                                            \TomLabs\Core\Env::get(
+                                                                'SERVER_IP',
+                                                            ),
+                                                        ) ?></div>
                                                         <small class="text-body-secondary" style="font-size:0.6rem;">IP TARGET</small>
                                                     </div>
                                                 </div>
@@ -762,17 +993,62 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                         </div>
 
                                         <div id="machine-labs-container" class="d-flex flex-column gap-2 machine-labs-list">
-                                                 <?php if (!empty($labsList)): ?>
-                                                 <?php foreach ($labsList as $lab): ?>
-                                                     <?php 
-                                                      $bgMap = ['essentials' => '#e95420', 'minio' => '#1a8cff', 'n8n' => '#ff6b81', 'docker_lab' => '#2496ed'];
-                                                      $bgColor = $bgMap[$lab['type']] ?? '#1a8cff';
-                                                      $bgRgbaMap = ['essentials' => '233,84,32', 'minio' => '26,140,255', 'n8n' => '255,107,129', 'docker_lab' => '36,150,237'];
-                                                      $bgRgba = $bgRgbaMap[$lab['type']] ?? '26,140,255';
-                                                     $typeIconMap = ['essentials' => 'bxl-tux', 'minio' => 'bx-cube', 'n8n' => 'bx-git-repo-forked', 'docker_lab' => 'bxl-docker'];
-                                                     $iconClass = $typeIconMap[$lab['type']] ?? 'bxl-ubuntu';
-                                                     $labStatus = strtolower($lab['status']);
-                                                     $statusColor = ($labStatus === 'running') ? 'success' : (($labStatus === 'offline') ? 'danger' : 'warning');
+                                                 <?php if (
+                                                     !empty($labsList)
+                                                 ): ?>
+                                                 <?php foreach (
+                                                     $labsList
+                                                     as $lab
+                                                 ): ?>
+                                                     <?php
+                                                     $bgMap = [
+                                                         'essentials' =>
+                                                             '#e95420',
+                                                         'minio' => '#1a8cff',
+                                                         'n8n' => '#ff6b81',
+                                                         'docker_lab' =>
+                                                             '#2496ed',
+                                                     ];
+                                                     $bgColor =
+                                                         $bgMap[$lab['type']] ??
+                                                         '#1a8cff';
+                                                     $bgRgbaMap = [
+                                                         'essentials' =>
+                                                             '233,84,32',
+                                                         'minio' =>
+                                                             '26,140,255',
+                                                         'n8n' => '255,107,129',
+                                                         'docker_lab' =>
+                                                             '36,150,237',
+                                                     ];
+                                                     $bgRgba =
+                                                         $bgRgbaMap[
+                                                             $lab['type']
+                                                         ] ?? '26,140,255';
+                                                     $typeIconMap = [
+                                                         'essentials' =>
+                                                             'bxl-tux',
+                                                         'minio' => 'bx-cube',
+                                                         'n8n' =>
+                                                             'bx-git-repo-forked',
+                                                         'docker_lab' =>
+                                                             'bxl-docker',
+                                                     ];
+                                                     $iconClass =
+                                                         $typeIconMap[
+                                                             $lab['type']
+                                                         ] ?? 'bxl-ubuntu';
+                                                     $labStatus = strtolower(
+                                                         $lab['status'],
+                                                     );
+                                                     $statusColor =
+                                                         $labStatus ===
+                                                         'running'
+                                                             ? 'success'
+                                                             : ($labStatus ===
+                                                             'offline'
+                                                                 ? 'danger'
+                                                                 : 'warning');
                                                      ?>
                                                  <div class="liquid-rim simple-whitebg p-3">
                                                      <div class="d-flex align-items-center justify-content-between w-100">
@@ -781,7 +1057,9 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                                                  <i class="bx <?= $iconClass ?>" style="color: <?= $bgColor ?>;"></i>
                                                              </div>
                                                              <div class="d-flex flex-column gap-0.5">
-                                                                 <span class="fw-bold small"><?= $lab['name'] ?> Lab</span>
+                                                                 <span class="fw-bold small"><?= $lab[
+                                                                     'name'
+                                                                 ] ?> Lab</span>
                                                                  <div class="d-flex gap-1 align-items-center">
                                                                      <span class="badge bg-primary rounded-pill fw-bold">beta</span>
                                                                      <span class="badge bg-<?= $statusColor ?> rounded-pill"><?= $labStatus ?></span>
@@ -790,27 +1068,47 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                                          </div>
                                                          <div class="d-flex align-items-center gap-3 text-center">
                                                              <div class="d-flex flex-column align-items-center">
-                                                                 <div class="fw-bold small" id="cpu-<?= $lab['hash'] ?>">0.00%</div>
+                                                                 <div class="fw-bold small" id="cpu-<?= $lab[
+                                                                     'hash'
+                                                                 ] ?>">0.00%</div>
                                                                  <small class="text-body-secondary" style="font-size:0.6rem;">CPU</small>
                                                              </div>
                                                              <div class="d-flex flex-column align-items-center">
-                                                                 <div class="fw-bold small" id="mem-<?= $lab['hash'] ?>">0.00%</div>
+                                                                 <div class="fw-bold small" id="mem-<?= $lab[
+                                                                     'hash'
+                                                                 ] ?>">0.00%</div>
                                                                  <small class="text-body-secondary" style="font-size:0.6rem;">Mem</small>
                                                              </div>
                                                              <div class="d-flex flex-column align-items-center">
-                                                                 <div class="fw-bold small" id="load-<?= $lab['hash'] ?>" style="font-size:0.7rem;">0.00, 0.00, 0.00</div>
+                                                                 <div class="fw-bold small" id="load-<?= $lab[
+                                                                     'hash'
+                                                                 ] ?>" style="font-size:0.7rem;">0.00, 0.00, 0.00</div>
                                                                  <small class="text-body-secondary" style="font-size:0.6rem;">Load</small>
                                                              </div>
                                                          </div>
                                                      </div>
                                                      <div class="d-flex justify-content-end w-100 mt-2 gap-2">
-                                                         <a href="/labs/dashboard/<?= $lab['hash'] ?>" class="btn btn-sm btn-primary rounded-pill d-flex align-items-center gap-1">
+                                                         <a href="/labs/dashboard/<?= $lab[
+                                                             'hash'
+                                                         ] ?>" class="btn btn-sm btn-primary rounded-pill d-flex align-items-center gap-1">
                                                              <i class='bx bx-grid-alt'></i> Dashboard
                                                          </a>
-                                                         <button onclick="openCodeModal('<?= $lab['hash'] ?>', '<?= $lab['name'] ?> Lab', '<?= strtolower($lab['status']) ?>')" class="btn btn-sm btn-success rounded-pill d-flex align-items-center gap-1">
+                                                         <button onclick="openCodeModal('<?= $lab[
+                                                             'hash'
+                                                         ] ?>', '<?= $lab[
+    'name'
+] ?> Lab', '<?= strtolower(
+     $lab['status'],
+ ) ?>')" class="btn btn-sm btn-success rounded-pill d-flex align-items-center gap-1">
                                                              <i class='bx bx-code-alt'></i> Code
                                                          </button>
-                                                         <button onclick="openConnectionModal('<?= $lab['hash'] ?>', '<?= $lab['name'] ?>', '<?= strtolower($lab['status']) ?>')" class="btn btn-sm btn-secondary rounded-circle d-flex align-items-center justify-content-center" title="Connection Info">
+                                                         <button onclick="openConnectionModal('<?= $lab[
+                                                             'hash'
+                                                         ] ?>', '<?= $lab[
+    'name'
+] ?>', '<?= strtolower(
+    $lab['status'],
+) ?>')" class="btn btn-sm btn-secondary rounded-circle d-flex align-items-center justify-content-center" title="Connection Info">
                                                              <i class='bx bx-info-circle'></i>
                                                          </button>
                                                      </div>
@@ -834,29 +1132,58 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                             <h6 class="fw-bold mb-0">Challenge Labs <span class="badge bg-success rounded-pill ms-1">live</span></h6>
                                         </div>
                                         <div class="d-flex flex-column gap-2">
-                                            <?php if (!empty($challengeLabsList)): ?>
-                                                <?php foreach ($challengeLabsList as $clab): ?>
+                                            <?php if (
+                                                !empty($challengeLabsList)
+                                            ): ?>
+                                                <?php foreach (
+                                                    $challengeLabsList
+                                                    as $clab
+                                                ): ?>
                                                 <div class="liquid-rim simple-whitebg p-3 d-flex align-items-center justify-content-between">
                                                     <div class="d-flex align-items-center gap-2" style="min-width: 0;">
                                                         <div class="rounded-circle overflow-hidden flex-shrink-0" style="width: 36px; height: 36px;">
-                                                            <img src="<?= htmlspecialchars($clab['image']) ?>" alt="Challenge" class="w-100 h-100 object-fit-cover" onerror="this.src='/assets/Background_Img/challenges/mystery.png';">
+                                                            <img src="<?= htmlspecialchars(
+                                                                $clab['image'],
+                                                            ) ?>" alt="Challenge" class="w-100 h-100 object-fit-cover" onerror="this.src='/assets/Background_Img/challenges/mystery.png';">
                                                         </div>
                                                         <div class="d-flex flex-column justify-content-center min-w-0">
-                                                            <span class="fw-bold small text-truncate" title="<?= htmlspecialchars($clab['name']) ?>"><?= htmlspecialchars($clab['name']) ?></span>
+                                                            <span class="fw-bold small text-truncate" title="<?= htmlspecialchars(
+                                                                $clab['name'],
+                                                            ) ?>"><?= htmlspecialchars(
+    $clab['name'],
+) ?></span>
                                                             <div class="d-flex gap-1 align-items-center mt-1">
-                                                                <span class="badge rounded-pill fw-bold" style="font-size:0.55rem; background: <?= $clab['diffColor'] ?>22; border: 1px solid <?= $clab['diffColor'] ?>45; color: <?= $clab['diffColor'] ?>;"><?= htmlspecialchars(strtolower($clab['difficulty'])) ?></span>
-                                                                 <span class="badge bg-success rounded-pill fw-bold"><?= htmlspecialchars(strtolower($clab['status'])) ?></span>
+                                                                <span class="badge rounded-pill fw-bold" style="font-size:0.55rem; background: <?= $clab[
+                                                                    'diffColor'
+                                                                ] ?>22; border: 1px solid <?= $clab[
+    'diffColor'
+] ?>45; color: <?= $clab['diffColor'] ?>;"><?= htmlspecialchars(
+    strtolower($clab['difficulty']),
+) ?></span>
+                                                                 <span class="badge bg-success rounded-pill fw-bold"><?= htmlspecialchars(
+                                                                     strtolower(
+                                                                         $clab[
+                                                                             'status'
+                                                                         ],
+                                                                     ),
+                                                                 ) ?></span>
                                                              </div>
                                                          </div>
                                                      </div>
                                                      <div class="d-flex gap-1 align-items-center flex-shrink-0 ms-1">
-                                                        <a href="/challenges/dashboard/<?= $clab['hash'] ?>" class="btn btn-sm btn-success rounded-circle d-flex align-items-center justify-content-center" title="Dashboard">
+                                                        <a href="/challenges/dashboard/<?= $clab[
+                                                            'hash'
+                                                        ] ?>" class="btn btn-sm btn-success rounded-circle d-flex align-items-center justify-content-center" title="Dashboard">
                                                             <i class='bx bxs-grid-alt'></i>
                                                         </a>
-                                                        <a href="/challenges/challenges/<?= $clab['hash'] ?>" class="btn btn-sm btn-primary rounded-circle d-flex align-items-center justify-content-center" title="Challenge">
+                                                        <a href="/challenges/challenges/<?= $clab[
+                                                            'hash'
+                                                        ] ?>" class="btn btn-sm btn-primary rounded-circle d-flex align-items-center justify-content-center" title="Challenge">
                                                             <i class='bx bx-target-lock'></i>
                                                         </a>
-                                                        <a href="/challenges/leaderboard/<?= $clab['hash'] ?>" class="btn btn-sm btn-info rounded-circle d-flex align-items-center justify-content-center" title="Leaderboard">
+                                                        <a href="/challenges/leaderboard/<?= $clab[
+                                                            'hash'
+                                                        ] ?>" class="btn btn-sm btn-info rounded-circle d-flex align-items-center justify-content-center" title="Leaderboard">
                                                             <i class='bx bxs-trophy'></i>
                                                         </a>
                                                     </div>
@@ -877,13 +1204,18 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                         </div>
 
                         <!-- Pane 3: Recommended -->
-                        <div class="continue-tab-pane <?= $activeContinueTab === 'recommended' ? '' : 'd-none' ?>" id="continue-pane-recommended">
+                        <div class="continue-tab-pane <?= $activeContinueTab ===
+                        'recommended'
+                            ? ''
+                            : 'd-none' ?>" id="continue-pane-recommended">
                             <h6 class="fw-bold mb-3">Recommended For You</h6>
                             <?php if (!empty($recommendedLessons)): ?>
                             <div class="row g-3">
                                 <?php foreach ($recommendedLessons as $rec): ?>
                                 <div class="col-md-6 col-lg-4">
-                                    <a href="/learn/lesson/<?= $rec['id'] ?>" class="text-decoration-none d-block h-100">
+                                    <a href="/learn/lesson/<?= $rec[
+                                        'id'
+                                    ] ?>" class="text-decoration-none d-block h-100">
                                         <div class="liquid-rim simple-whitebg p-3 h-100 d-flex flex-column">
                                             <div class="d-flex justify-content-between align-items-start mb-2">
                                                 <div class="rounded p-2" style="background: rgba(var(--cui-primary-rgb), 0.1);">
@@ -891,8 +1223,14 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                                 </div>
                                                 <span class="badge bg-primary rounded-pill">Start</span>
                                             </div>
-                                            <h6 class="fw-bold mb-1" style="font-size:0.85rem;"><?= htmlspecialchars(mb_substr($rec['title'], 0, 50)) ?><?= mb_strlen($rec['title']) > 50 ? '...' : '' ?></h6>
-                                            <small class="text-body-secondary"><?= $rec['level'] ?> · <?= $rec['chapters'] ?> chapters</small>
+                                            <h6 class="fw-bold mb-1" style="font-size:0.85rem;">
+                                                <?= htmlspecialchars(mb_substr($rec['title'], 0, 50))
+                                                    . (mb_strlen($rec['title']) > 50 ? '...' : '') ?>
+                                            </h6>
+                                            <small class="text-body-secondary">
+                                                <?= htmlspecialchars((string) $rec['level']) ?> ·
+                                                <?= (int) $rec['chapters'] ?> chapters
+                                            </small>
                                         </div>
                                     </a>
                                 </div>
@@ -928,32 +1266,58 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                 </div>
                 <div id="streak-content">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="fw-bold">Day <?= htmlspecialchars((int)$streakState['current_day']) ?></span>
+                        <span class="fw-bold">Day <?= htmlspecialchars(
+                            (int) $streakState['current_day'],
+                        ) ?></span>
                         <span class="badge bg-danger-gradient" style="font-size:0.55rem;">
-                            <?= htmlspecialchars((int)$streakState['misses_left']) ?> miss left
+                            <?= htmlspecialchars(
+                                (int) $streakState['misses_left'],
+                            ) ?> miss left
                         </span>
                     </div>
                     <div class="d-flex gap-2 mb-2" style="font-size:0.7rem;">
                         <span class="text-body-secondary">🔥 +<?= Streak::DAILY_ZEAL ?> zeal/day</span>
-                        <span class="text-danger"><?= $streakState['penalty_pct'] > 0 ? '-' . $streakState['penalty_pct'] . '% penalty' : 'No penalty' ?></span>
+                        <span class="text-danger"><?= $streakState[
+                            'penalty_pct'
+                        ] > 0
+                            ? '-' . $streakState['penalty_pct'] . '% penalty'
+                            : 'No penalty' ?></span>
                     </div>
                     <div class="streak-timeline">
                         <?php
                         $days = [9, 10, 11, 12, 13, 14];
-                        $currentDay = (int)$streakState['current_day'];
-                        $milestonesReached = array_values((array)($streakState['milestones_reached'] ?? []));
+                        $currentDay = (int) $streakState['current_day'];
+                        $milestonesReached = array_values(
+                            (array) ($streakState['milestones_reached'] ?? []),
+                        );
                         foreach ($days as $d):
+
                             $done = $d < $currentDay;
                             $today = $d === $currentDay;
                             $milestone = Streak::isMilestone($d);
-                            $awarded = $milestone && in_array($d, $milestonesReached, true);
+                            $awarded =
+                                $milestone &&
+                                in_array($d, $milestonesReached, true);
                             $cls = 'streak-dot';
-                            $cls .= $awarded ? ' done milestone awarded' : ($done ? ' done' : ($today ? ' today' : ' upcoming'));
-                            $title = $milestone && $awarded ? "Day $d — bonus" : "Day $d";
-                        ?>
-                            <div class="<?= htmlspecialchars($cls) ?>" title="<?= htmlspecialchars($title) ?>">
+                            $cls .= $awarded
+                                ? ' done milestone awarded'
+                                : ($done
+                                    ? ' done'
+                                    : ($today
+                                        ? ' today'
+                                        : ' upcoming'));
+                            $title =
+                                $milestone && $awarded
+                                    ? "Day $d — bonus"
+                                    : "Day $d";
+                            ?>
+                            <div class="<?= htmlspecialchars(
+                                $cls,
+                            ) ?>" title="<?= htmlspecialchars($title) ?>">
                                 <?php if ($awarded): ?>
-                                    <span class="streak-reward-label">+<?= $streakState['total_zeal_today'] ?? 0 ?></span>
+                                    <span class="streak-reward-label">+<?= $streakState[
+                                        'total_zeal_today'
+                                    ] ?? 0 ?></span>
                                     🔥
                                 <?php elseif ($today): ?>
                                     🔥
@@ -964,30 +1328,44 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                                 <?php endif; ?>
                             </div>
                             <?php if ($d < 14): ?>
-                            <div class="streak-seg <?= $done ? 'done' : '' ?>"></div>
+                            <div class="streak-seg <?= $done
+                                ? 'done'
+                                : '' ?>"></div>
                             <?php endif; ?>
-                        <?php endforeach; ?>
+                        <?php
+                        endforeach;
+                        ?>
                     </div>
                     <?php
                     $nextMilestone = null;
                     foreach ([5, 10, 15, 21] as $m) {
-                        if ($m > $currentDay) { $nextMilestone = $m; break; }
+                        if ($m > $currentDay) {
+                            $nextMilestone = $m;
+                            break;
+                        }
                     }
                     if ($nextMilestone):
+
                         $daysUntil = $nextMilestone - $currentDay;
                         $mr = Streak::getMilestoneReward($nextMilestone);
-                    ?>
+                        ?>
                     <div class="d-flex align-items-center gap-1 mb-1" style="font-size:0.75rem;">
                         <span class="text-warning fw-bold">🔥</span>
                         <span class="text-secondary small">
                             <?= $daysUntil ?> days until day <?= $nextMilestone ?>
-                            <span class="text-warning fw-bold">+<?= $mr['zeal'] ?? 0 ?></span>
+                            <span class="text-warning fw-bold">+<?= $mr[
+                                'zeal'
+                            ] ?? 0 ?></span>
                             🔥
-                            <span class="text-info fw-bold">&amp; +<?= $mr['jolt'] ?? 0 ?></span>
+                            <span class="text-info fw-bold">&amp; +<?= $mr[
+                                'jolt'
+                            ] ?? 0 ?></span>
                             ⚡
                         </span>
                     </div>
-                    <?php endif; ?>
+                    <?php
+                    endif;
+                    ?>
                     <small class="text-warning d-block mt-2">Do an activity today to keep your streak!</small>
                 </div>
                 <hr class="my-3" style="border-color: rgba(var(--cui-body-color-rgb), 0.1);">
@@ -996,15 +1374,30 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                 </div>
                 <div class="d-flex flex-column gap-2">
                     <?php if (!empty($activitiesList)): ?>
-                        <?php foreach (array_slice($activitiesList, 0, 3) as $act): ?>
+                        <?php foreach (
+                            array_slice($activitiesList, 0, 3)
+                            as $act
+                        ): ?>
                         <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 28px; height: 28px; background: <?= $act['bg'] ?> !important; border: 1px solid <?= $act['border'] ?> !important;">
-                                <i class='<?= $act['icon'] ?>' style="color: <?= $act['color'] ?> !important; font-size: 0.75rem;"></i>
+                            <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 28px; height: 28px; background: <?= $act[
+                                'bg'
+                            ] ?> !important; border: 1px solid <?= $act[
+     'border'
+ ] ?> !important;">
+                                <i class='<?= $act[
+                                    'icon'
+                                ] ?>' style="color: <?= $act[
+    'color'
+] ?> !important; font-size: 0.75rem;"></i>
                             </div>
                             <div class="min-w-0 flex-grow-1">
-                                <span class="activity-text d-block text-truncate" style="font-size:0.78rem; color: var(--cui-body-color);"><?= $act['text'] ?></span>
+                                <span class="activity-text d-block text-truncate" style="font-size:0.78rem; color: var(--cui-body-color);"><?= $act[
+                                    'text'
+                                ] ?></span>
                             </div>
-                            <span class="activity-time text-body-secondary opacity-60" style="font-size:0.65rem;"><?= formatActivityTime($act['timestamp']) ?></span>
+                            <span class="activity-time text-body-secondary opacity-60" style="font-size:0.65rem;"><?= formatActivityTime(
+                                $act['timestamp'],
+                            ) ?></span>
                         </div>
                         <?php endforeach; ?>
                     <?php else: ?>
@@ -1152,11 +1545,15 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
                     <div class="d-flex flex-column gap-2" style="flex: 1; min-width: 0; overflow-y: auto;">
                         <div class="d-flex gap-2 mb-3 flex-shrink-0">
                             <div class="liquid-rim p-2 text-center flex-fill">
-                                <div class="fw-bold" style="font-size:1.05rem;color:rgb(var(--cui-warning-rgb));"><?= htmlspecialchars((int)$streakState['max_zeal'] ?? 1500) ?></div>
+                                <div class="fw-bold" style="font-size:1.05rem;color:rgb(var(--cui-warning-rgb));"><?= htmlspecialchars(
+                                    (int) $streakState['max_zeal'] ?? 1500,
+                                ) ?></div>
                                 <small class="text-body-secondary" style="font-size:0.65rem;">🔥 Max Zeal</small>
                             </div>
                             <div class="liquid-rim p-2 text-center flex-fill">
-                                <div class="fw-bold" style="font-size:1.05rem;color:rgb(var(--cui-info-rgb));"><?= htmlspecialchars((int)$streakState['max_jolt'] ?? 500) ?></div>
+                                <div class="fw-bold" style="font-size:1.05rem;color:rgb(var(--cui-info-rgb));"><?= htmlspecialchars(
+                                    (int) $streakState['max_jolt'] ?? 500,
+                                ) ?></div>
                                 <small class="text-body-secondary" style="font-size:0.65rem;">⚡ Max Jolt</small>
                             </div>
                         </div>
@@ -1209,7 +1606,9 @@ $greetingText = str_replace($username, '<span class="text-primary">' . htmlspeci
 window.onPageLoad(function() {
     // Initialize premium lab metrics polling
     if (typeof window.initDashboardPolling === 'function') {
-        window.initDashboardPolling(<?= json_encode(array_column($labsList, 'hash')) ?>);
+        window.initDashboardPolling(<?= json_encode(
+            array_column($labsList, 'hash'),
+        ) ?>);
     }
     // Initialize Smart Insights activity chart animation
     if (typeof window.initDashboardInsights === 'function') {

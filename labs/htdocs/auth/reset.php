@@ -3,64 +3,76 @@ define('IS_LOGIN_PAGE', true);
 require_once '../src/load.php';
 use Auth\EmailAuth;
 
+// The reset token is in the URL: never leak it via Referer or caches.
+header('Referrer-Policy: no-referrer');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: Thu, 01 Jan 1970 00:00:00 GMT');
+
+// Token must be a string of exactly 64 hex chars (bin2hex(random_bytes(32))).
 $token = $_GET['token'] ?? null;
-if (!$token) {
-    header("Location: /signin");
+if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) {
+    header('Location: /signin');
     exit;
 }
 
 $error = null;
 
-if (isset($_POST['password'])) {
-    // CSRF validation
-    if (!Session::validateCsrf($_POST['_csrf_token'] ?? '')) {
-        $error = "Invalid security token. Please try again.";
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['password'])) {
+    if (!Session::validateCsrf(post_str('_csrf_token', 256) ?? '')) {
+        http_response_code(403);
+        $error = 'Invalid security token. Please try again.';
     } else {
-        $password = $_POST['password'];
-        // Password strength validation
-        $passwordErrors = [];
-        if (strlen($password) < 8) {
-            $passwordErrors[] = "at least 8 characters";
-        }
-        if (!preg_match('/[A-Za-z]/', $password)) {
-            $passwordErrors[] = "at least one letter";
-        }
-        if (!preg_match('/[0-9]/', $password)) {
-            $passwordErrors[] = "at least one number";
-        }
-        
-        if (!empty($passwordErrors)) {
-            $error = "Password must contain " . implode(', ', $passwordErrors) . ".";
+        $password = post_str('password', 1024);
+        $confirm  = post_str('password_confirm', 1024);
+
+        if ($password === null) {
+            http_response_code(400);
+            $error = 'Invalid request.';
+        } elseif (($pwError = validate_password_strength($password)) !== null) {
+            http_response_code(422);
+            $error = $pwError;
+        } elseif ($confirm === null || $password !== $confirm) {
+            http_response_code(422);
+            $error = 'Passwords do not match.';
         } else {
-            $auth = new EmailAuth();
-            if ($auth->resetPassword($token, $password)) {
-                header("Location: /signin?reset=success");
-                exit;
-            } else {
-                $error = "Invalid or expired token.";
+            try {
+                $auth = new EmailAuth();
+                if ($auth->resetPassword($token, $password)) {
+                    header('Location: /signin?reset=success');
+                    exit;
+                }
+                http_response_code(400);
+                $error = 'Invalid or expired token.';
+            } catch (\Throwable $e) {
+                error_log('Reset error: ' . get_class($e) . ': ' . $e->getMessage());
+                http_response_code(503);
+                $error = 'Service temporarily unavailable. Please try again shortly.';
             }
         }
     }
 }
 
-Session::$pageTitle = "New Password | " . Session::siteName();
+Session::$pageTitle = 'New Password | ' . Session::siteName();
 ?>
 <!DOCTYPE html>
 <html lang="en" data-coreui-theme="dark">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
-    <title><?= Session::$pageTitle ?></title>
-    <link rel="icon" type="image/png" href="<?= Session::favicon() ?>">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex, nofollow">
+    <title><?= htmlspecialchars(Session::$pageTitle) ?></title>
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(Session::favicon()) ?>">
     <link href="https://cdn.jsdelivr.net/npm/@coreui/coreui@5.0.2/dist/css/coreui.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link href='https://cdn.jsdelivr.net/npm/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
     <style>
-        body { 
-            margin: 0; padding: 0; 
-            background-color: #0f172a; 
-            color: white; 
-            font-family: 'Ubuntu', sans-serif; 
+        body {
+            margin: 0; padding: 0;
+            background-color: #0f172a;
+            color: white;
+            font-family: 'Ubuntu', sans-serif;
             overflow-x: hidden;
             background-image: radial-gradient(circle at top right, rgba(56, 189, 248, 0.15), transparent 500px),
                               radial-gradient(circle at bottom left, rgba(251, 146, 60, 0.15), transparent 500px);
@@ -77,26 +89,39 @@ Session::$pageTitle = "New Password | " . Session::siteName();
                 <div class="card shadow-lg border-0 rounded-4 p-4" style="background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1) !important;">
                     <div class="card-body">
                         <div class="text-center mb-4">
-                            <img src="<?= Session::logo() ?>" width="60" class="mb-3" alt="Logo">
+                            <img src="<?= htmlspecialchars(Session::logo()) ?>" width="60" class="mb-3" alt="Logo">
                             <h3 class="fw-bold mb-2 text-white">New Password</h3>
-                            <p class="text-secondary small mb-0">Choose a strong enterprise password.</p>
+                            <p class="text-secondary small mb-0">Use 8-72 characters with at least one letter and one number.</p>
                         </div>
 
-                        <?php if (isset($error)): ?>
+                        <?php if ($error): ?>
                         <div class="alert alert-danger border-0 text-white bg-danger bg-opacity-75 rounded-3 py-3 small mb-4">
                             <i class='bx bx-error-circle me-1'></i> <?= htmlspecialchars($error) ?>
                         </div>
                         <?php endif; ?>
 
-                        <form method="POST">
+                        <form method="POST" autocomplete="off">
                             <?= Session::csrfField() ?>
-                            <div class="mb-4">
-                                <label class="small fw-bold text-secondary mb-1">NEW PASSWORD</label>
+                            <div class="mb-3">
+                                <label class="small fw-bold text-secondary mb-1" for="new-password">NEW PASSWORD</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-transparent border-end-0 text-secondary">
                                         <i class="bx bx-lock-alt"></i>
                                     </span>
-                                    <input class="form-control border-start-0 ps-0 text-white" type="password" name="password" required placeholder="••••••••" style="background: transparent;">
+                                    <input id="new-password" class="form-control border-start-0 ps-0 text-white" type="password" name="password"
+                                           required minlength="8" maxlength="72" autocomplete="new-password"
+                                           placeholder="••••••••" style="background: transparent;">
+                                </div>
+                            </div>
+                            <div class="mb-4">
+                                <label class="small fw-bold text-secondary mb-1" for="confirm-password">CONFIRM PASSWORD</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-transparent border-end-0 text-secondary">
+                                        <i class="bx bx-lock-alt"></i>
+                                    </span>
+                                    <input id="confirm-password" class="form-control border-start-0 ps-0 text-white" type="password" name="password_confirm"
+                                           required minlength="8" maxlength="72" autocomplete="new-password"
+                                           placeholder="••••••••" style="background: transparent;">
                                 </div>
                             </div>
                             <button class="btn btn-warning btn-lg w-100 fw-bold py-3 shadow-sm rounded-3" type="submit" style="background: linear-gradient(135deg, #fb923c, #f97316); border: none; color: #fff;">

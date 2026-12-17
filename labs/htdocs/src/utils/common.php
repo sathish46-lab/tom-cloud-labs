@@ -1,71 +1,113 @@
 <?php
+// ============================================================
+// PASTE THIS BLOCK INTO src/utils/common.php  (no second <?php tag
+// needed if you paste below existing code).
+// Required by: reset.php, signin.php, signup.php
+// ============================================================
 
 /**
- * Takes an iterator or object, and convert it into an array.
+ * Read a POST field as a string with a max length.
+ * Returns null if missing, not a string (e.g. email[$ne]=x arrays), or too long.
  */
-function purify_array($obj){
-    return json_decode(json_encode($obj), true);
-}
-
-/**
- * Base64 URL Encoding
- */
-function base64_urlencode($string) {
-    return rtrim(strtr(base64_encode($string), '+/', '-_'), '=');
-}
-
-/**
- * Standard cURL Helper for API calls
- * Updated to check if cURL is installed
- */
-function http($url, $params = []) {
-    if (!function_exists('curl_init')) {
-        error_log("CRITICAL: cURL extension is not installed.");
-        return (object)['error' => 'cURL missing'];
+if (!function_exists('post_str')) {
+    function post_str(string $key, int $max = 255): ?string {
+        $v = $_POST[$key] ?? null;
+        return (is_string($v) && strlen($v) <= $max) ? $v : null;
     }
+}
 
-    $ch = curl_init($url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    if ($params) {
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($params));
+/**
+ * Only allow same-site relative paths. Blocks //evil.com, /\evil.com,
+ * absolute URLs, control chars (header injection).
+ */
+if (!function_exists('safe_redirect_target')) {
+    function safe_redirect_target($raw, string $default = '/home'): string {
+        if (!is_string($raw) || $raw === '' || strlen($raw) > 512) return $default;
+        if ($raw[0] !== '/' || str_starts_with($raw, '//')) return $default;
+        if (str_contains($raw, '\\') || preg_match('/[\x00-\x1F\x7F]/', $raw)) return $default;
+        return $raw;
     }
-    $response = curl_exec($ch);
-    curl_close($ch);
-    return json_decode($response);
 }
 
 /**
- * Emit a pretty-printed, consistent JSON API response and exit.
- *
- * Every API endpoint should use this instead of echoing json_encode()
- * directly, so all responses share:
- *   - Content-Type: application/json; charset=utf-8
- *   - JSON_PRETTY_PRINT (human-readable multi-line output)
- *   - JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
- *   - An explicit HTTP status code
- *
- * @param array $payload   The response body (must be an array)
- * @param int   $status    HTTP status code (default 200)
+ * One password policy for signup + reset + change-password.
+ * Returns an error message, or null if the password is acceptable.
+ * 72 = bcrypt's real limit (anything longer is silently ignored).
  */
-function api_json(array $payload, int $status = 200): void {
-    http_response_code($status);
-    header('Content-Type: application/json; charset=utf-8');
-    echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    exit;
+if (!function_exists('validate_password_strength')) {
+    function validate_password_strength(string $p): ?string {
+        if (strlen($p) > 72) return 'Password must be at most 72 characters.';
+        $need = [];
+        if (strlen($p) < 8)                $need[] = 'at least 8 characters';
+        if (!preg_match('/[A-Za-z]/', $p)) $need[] = 'at least one letter';
+        if (!preg_match('/[0-9]/', $p))    $need[] = 'at least one number';
+        return $need ? 'Password must contain ' . implode(', ', $need) . '.' : null;
+    }
 }
 
 /**
- * Emit a standardized JSON error response and exit.
- *
- * Payload shape: { status: "error", error: "<message>", ...$extra }
- *
- * @param string $message  Human-readable error message (non-technical)
- * @param int    $status   HTTP status code (default 400)
- * @param array  $extra    Additional payload keys (e.g. ['ref' => 'ERR-...'])
+ * Google OIDC metadata, cached for 1 hour (APCu if installed) so a slow
+ * Google never slows down or breaks your login page.
  */
-function api_error(string $message, int $status = 400, array $extra = []): void {
-    api_json(array_merge(['status' => 'error', 'error' => $message], $extra), $status);
+if (!function_exists('cached_google_metadata')) {
+    function cached_google_metadata() {
+        $key = 'google_oidc_metadata';
+        if (function_exists('apcu_fetch')) {
+            $hit = apcu_fetch($key, $ok);
+            if ($ok) return $hit;
+        }
+        $m = http(get_config('google_oauth')['metadata_url']);
+        if ($m && function_exists('apcu_store')) apcu_store($key, $m, 3600);
+        return $m;
+    }
 }
 
+// ------------------------------------------------------------------
+// Existing helpers retained (used by many API files across the app).
+// ------------------------------------------------------------------
 
+if (!function_exists('purify_array')) {
+    function purify_array($obj) {
+        return json_decode(json_encode($obj), true);
+    }
+}
+
+if (!function_exists('base64_urlencode')) {
+    function base64_urlencode($string) {
+        return rtrim(strtr(base64_encode($string), '+/', '-_'), '=');
+    }
+}
+
+if (!function_exists('http')) {
+    function http($url, $params = []) {
+        if (!function_exists('curl_init')) {
+            error_log('CRITICAL: cURL extension is not installed.');
+            return (object)['error' => 'cURL missing'];
+        }
+
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        if ($params) {
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($params));
+        }
+        $response = curl_exec($ch);
+        curl_close($ch);
+        return json_decode($response);
+    }
+}
+
+if (!function_exists('api_json')) {
+    function api_json(array $payload, int $status = 200): void {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
+
+if (!function_exists('api_error')) {
+    function api_error(string $message, int $status = 400, array $extra = []): void {
+        api_json(array_merge(['status' => 'error', 'error' => $message], $extra), $status);
+    }
+}
