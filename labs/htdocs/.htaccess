@@ -7,10 +7,11 @@ RewriteBase /
 # Hide server language — do not expose PHP
 Header unset X-Powered-By
 
-# Block direct access to .php files (404 — no redirect, no warning)
-# Uses THE_REQUEST so internal rewrites (extensionless → .php) still work
-# NOTE: API routing rules below (lines 210-213) must come BEFORE this block
-# so that API .php requests are rewritten before they hit this block.
+# ----------------------------------------------------------------------
+# 1. Block direct access to .php files (404 — no redirect, no warning)
+# Uses THE_REQUEST so internal rewrites (extensionless → .php) still work.
+# /api/ requests are handled by the front-controller (api.php).
+# ----------------------------------------------------------------------
 RewriteCond %{THE_REQUEST} ^[A-Z]+\ /[^?]*\.php
 RewriteCond %{THE_REQUEST} !\ /api/
 RewriteRule ^(.+)\.php$ - [R=404,L]
@@ -18,28 +19,129 @@ RewriteRule ^(.+)\.php$ - [R=404,L]
 # Custom 404 Error Handler - Secure against server information disclosure
 ErrorDocument 404 /app/error.php
 
-# 1. Force HTTPS — not needed when behind Cloudflare Flexible SSL
-# Cloudflare handles HTTPS→HTTP translation at the edge.
-# Do NOT redirect here to avoid redirect loops with Flexible SSL.
-# RewriteCond %{HTTPS} off
-# RewriteCond %{HTTP:CF-Connecting-IP} ^$
-# RewriteCond %{HTTP:X-Forwarded-Proto} !https
-# RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-
-# Block sensitive config files from web access
+# ----------------------------------------------------------------------
+# 2. Block sensitive config & debug files from web access
+# ----------------------------------------------------------------------
 RewriteRule ^env\.json$ - [F,L]
 RewriteRule ^session\.json$ - [F,L]
 RewriteRule ^ip\.json$ - [F,L]
 RewriteRule ^src/config/chat\.json$ - [F,L]
 RewriteRule ^src/config/notification\.json$ - [F,L]
-
-# Block debug API files from web access
 RewriteRule ^src/api/debug_ - [F,L]
 
-# 2. Skip real files
+# ----------------------------------------------------------------------
+# 3. Skip real files and directories (serve them directly)
+# ----------------------------------------------------------------------
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
+
+# ----------------------------------------------------------------------
+# 4. API Front-Controller — all /api/ requests go through api.php
+#    /api/{namespace}              → api.php?request={namespace}
+#    /api/{namespace}/{endpoint}   → api.php?request={endpoint}&namespace={namespace}
+# ----------------------------------------------------------------------
+RewriteRule ^api/([^/]+)/?$ api.php?request=$1 [L,QSA,NC]
+RewriteRule ^api/([^/]+)/(.+)$ api.php?request=$2&namespace=$1 [L,QSA,NC]
+
+# ----------------------------------------------------------------------
+# 5. Authentication Routing
+# ----------------------------------------------------------------------
+RewriteRule ^signin$ auth/signin.php [L,QSA]
+RewriteRule ^signup$ auth/signup.php [L,QSA]
+RewriteRule ^logout$ auth/logout.php [L,QSA]
+RewriteRule ^forgot$ auth/forgot.php [L,QSA]
+RewriteRule ^reset$ auth/reset.php [L,QSA]
+
+# ----------------------------------------------------------------------
+# 6. App Routing
+# ----------------------------------------------------------------------
+
+# Account alias → unified profile page
+RewriteCond %{DOCUMENT_ROOT}/app/profile.php -f
+RewriteRule ^account/?$ app/profile.php [L,QSA]
+
+# Intelligent Folder Routing — auth/ and app/ folders
+RewriteCond %{DOCUMENT_ROOT}/auth/$1.php -f
+RewriteRule ^([^/]+)$ auth/$1.php [L,QSA]
+
+RewriteCond %{DOCUMENT_ROOT}/app/$1.php -f
+RewriteRule ^([^/]+)$ app/$1.php [L,QSA]
+
+# Admin / Superuser Routing
+RewriteRule ^admin/?$ app/admin/dashboard.php [L,QSA]
+RewriteRule ^admin/users/?$ app/admin/users.php [L,QSA]
+RewriteRule ^admin/user/([^/]+)/?$ app/admin/user_view.php?email=$1 [L,QSA]
+RewriteRule ^admin/server-monitor/?$ app/admin/server_monitor.php [L,QSA]
+RewriteRule ^admin/services/?$ app/admin/services.php [L,QSA]
+RewriteRule ^admin/api/?$ app/admin/api.php [L,QSA]
+RewriteRule ^admin/modules/?$ app/admin/api.php [L,QSA]
+RewriteRule ^admin/acl/?$ app/admin/acl.php [L,QSA]
+RewriteRule ^admin/mcp/?$ app/admin/mcp_tools.php [L,QSA]
+RewriteRule ^admin/instances/?$ app/admin/instances.php [L,QSA]
+RewriteRule ^admin/storage/?$ app/admin/storage.php [L,QSA]
+RewriteRule ^admin/transactions/?$ app/admin/transactions.php [L,QSA]
+RewriteRule ^admin/errors/?$ app/admin/errors.php [L,QSA]
+RewriteRule ^admin/deleted-users/?$ app/admin/deleted_users.php [L,QSA]
+RewriteRule ^admin/deleted-users/([a-f0-9]{24})/?$ app/admin/deleted_users.php?id=$1 [L,QSA]
+RewriteRule ^admin/appearance/?$ app/admin/appearance.php [L,QSA]
+RewriteRule ^admin/chat/?$ app/admin/chat_settings.php [L,QSA]
+RewriteRule ^admin/notifications/?$ app/admin/notifications_settings.php [L,QSA]
+RewriteRule ^admin/news-logs/?$ app/admin/news_logs.php [L,QSA]
+RewriteRule ^admin/sessions/?$ app/admin/sessions.php [L,QSA]
+RewriteRule ^admin/ip-control/?$ app/admin/ipcontrol.php [L,QSA]
+
+RewriteRule ^home$ app/home.php [L,QSA]
+
+# Mastery Hall (must stay before the /<username> catch-all below)
+RewriteRule ^leaderboard-global/?$ app/leaderboard-global.php [L,QSA]
+RewriteRule ^leagues/?$ app/leagues.php [L,QSA]
+
+# Services Routing
+RewriteRule ^services$ app/services.php [L,QSA]
+RewriteRule ^services/mysql$ app/services/mysql/dashboard.php [L,QSA]
+RewriteRule ^services/mysql/database$ app/services/mysql/database.php [L,QSA]
+RewriteRule ^services/mariadb$ app/services/mariadb/dashboard.php [L,QSA]
+RewriteRule ^services/mariadb/database$ app/services/mariadb/database.php [L,QSA]
+RewriteRule ^services/postgresql$ app/services/postgresql/dashboard.php [L,QSA]
+RewriteRule ^services/postgresql/database$ app/services/postgresql/database.php [L,QSA]
+RewriteRule ^services/mongodb$ app/services/mongodb/dashboard.php [L,QSA]
+RewriteRule ^services/mongodb/database$ app/services/mongodb/database.php [L,QSA]
+RewriteRule ^services/rabbitmq$ app/services/rabbitmq/dashboard.php [L,QSA]
+RewriteRule ^services/rabbitmq/vhost$ app/services/rabbitmq/vhost.php [L,QSA]
+RewriteRule ^services/redis$ app/services/redis/dashboard.php [L,QSA]
+
+# News Routing (Cybersecurity news feed)
+RewriteRule ^news/?$ app/news.php [L,QSA]
+RewriteRule ^news/_list\.php$ app/news/_list.php [L,QSA]
+RewriteRule ^news/categories$ src/api/news/categories.php [L,QSA]
+
+# Network Interfaces
+RewriteRule ^network/interfaces/?$ app/network/interfaces.php [L,QSA]
+
+# Instances Routing
+RewriteRule ^instances$ instances/templates [L,QSA]
+RewriteRule ^instances/templates$ app/instances/dashboard.php [L,QSA]
+RewriteRule ^instances/trash$ app/instances/dashboard.php [L,QSA]
+RewriteRule ^instances/([^/]+)/([^/]+)$ app/instances/manage.php?slug=$1&tab=$2 [L,QSA]
+RewriteRule ^instances/([^/]+)$ app/instances/manage.php?slug=$1 [L,QSA]
+
+# Quiz Module Routing (AI Powered)
+RewriteRule ^quiz/v/([a-f0-9]+)/?$ app/quiz/v.php?hash=$1 [L,QSA]
+RewriteRule ^quiz/generate/?$ app/quiz/generate.php [L,QSA]
+RewriteRule ^quiz/([a-zA-Z0-9-]+)/(Recent|trending|completed|leaderboard)/([a-zA-Z0-9-]+)/?$ app/quiz/start.php?parent=$1&tab=$2&topic_id=$3 [L,QSA]
+RewriteRule ^quiz/([a-zA-Z0-9-]+)/(Recent|trending|completed|leaderboard)/?$ app/quiz/quiz_view.php?id=$1&tab=$2 [L,QSA]
+RewriteRule ^quiz/([a-zA-Z0-9-]+)/?$ app/quiz/quiz_view.php?id=$1 [L,QSA]
+RewriteRule ^quiz$ app/quiz/quiz_hub.php [L,QSA]
+
+# Learn AI Routing
+RewriteRule ^learn$ app/learnAI/dashboard.php [L,QSA]
+RewriteRule ^learn/lesson/([^/]+)$ app/learnAI/course_view.php?id=$1 [L,QSA]
+RewriteRule ^learn/lesson/([^/]+)/map$ app/learnAI/course_view.php?id=$1&view=map [L,QSA]
+RewriteRule ^learn/lesson/([^/]+)/chapter/([^/]+)$ app/learnAI/course_view.php?id=$1&chapter_id=$2 [L,QSA]
+
+# System User Files Routing (Avatar & Private)
+RewriteRule ^system/user/(avatar|private)/([a-zA-Z0-9_-]+)/(.+)$ src/api/system/user_files.php?type=$1&user_id=$2&filename=$3 [L,QSA]
 
 # Lab API - extensionless URLs
 RewriteRule ^api/labs/lab_data/?$ src/api/labs/lab_data.php [L,QSA]
@@ -74,127 +176,7 @@ RewriteRule ^mcp/?$ app/mcp.php [L,QSA]
 # /mcp/activity page route
 RewriteRule ^mcp/activity/?$ app/mcp-activity.php [L,QSA]
 
-# 3. Authentication Routing
-RewriteRule ^signin$ auth/signin.php [L,QSA]
-RewriteRule ^signup$ auth/signup.php [L,QSA]
-RewriteRule ^logout$ auth/logout.php [L,QSA]
-RewriteRule ^forgot$ auth/forgot.php [L,QSA]
-RewriteRule ^reset$ auth/reset.php [L,QSA]
-
-# Account alias → unified profile page (also serves /<username> via the catch-all below)
-RewriteCond %{DOCUMENT_ROOT}/app/profile.php -f
-RewriteRule ^account/?$ app/profile.php [L,QSA]
-
-# 4. Intelligent Folder Routing
-RewriteCond %{DOCUMENT_ROOT}/auth/$1.php -f
-RewriteRule ^([^/]+)$ auth/$1.php [L,QSA]
-
-RewriteCond %{DOCUMENT_ROOT}/app/$1.php -f
-RewriteRule ^([^/]+)$ app/$1.php [L,QSA]
-
-# Admin/Superuser Routing
-RewriteRule ^admin/?$ app/admin/dashboard.php [L,QSA]
-RewriteRule ^admin/users/?$ app/admin/users.php [L,QSA]
-RewriteRule ^admin/user/([^/]+)/?$ app/admin/user_view.php?email=$1 [L,QSA]
-# Labels per the Admin guide; these two pages keep their original scripts.
-RewriteRule ^admin/server-monitor/?$ app/admin/server_monitor.php [L,QSA]
-RewriteRule ^admin/services/?$ app/admin/services.php [L,QSA]
-RewriteRule ^admin/api/?$ app/admin/api.php [L,QSA]
-RewriteRule ^admin/modules/?$ app/admin/api.php [L,QSA]
-RewriteRule ^admin/acl/?$ app/admin/acl.php [L,QSA]
-RewriteRule ^admin/mcp/?$ app/admin/mcp_tools.php [L,QSA]
-RewriteRule ^admin/instances/?$ app/admin/instances.php [L,QSA]
-RewriteRule ^admin/storage/?$ app/admin/storage.php [L,QSA]
-RewriteRule ^admin/transactions/?$ app/admin/transactions.php [L,QSA]
-RewriteRule ^admin/errors/?$ app/admin/errors.php [L,QSA]
-RewriteRule ^admin/deleted-users/?$ app/admin/deleted_users.php [L,QSA]
-RewriteRule ^admin/deleted-users/([a-f0-9]{24})/?$ app/admin/deleted_users.php?id=$1 [L,QSA]
-RewriteRule ^admin/appearance/?$ app/admin/appearance.php [L,QSA]
-RewriteRule ^admin/chat/?$ app/admin/chat_settings.php [L,QSA]
-RewriteRule ^admin/notifications/?$ app/admin/notifications_settings.php [L,QSA]
-RewriteRule ^admin/news-logs/?$ app/admin/news_logs.php [L,QSA]
-RewriteRule ^admin/sessions/?$ app/admin/sessions.php [L,QSA]
-RewriteRule ^admin/ip-control/?$ app/admin/ipcontrol.php [L,QSA]
-
-RewriteRule ^home$ app/home.php [L,QSA]
-
-# Mastery Hall (must stay before the /<username> catch-all below)
-RewriteRule ^leaderboard-global/?$ app/leaderboard-global.php [L,QSA]
-RewriteRule ^leagues/?$ app/leagues.php [L,QSA]
-
-# 8. Services Routing
-RewriteRule ^services$ app/services.php [L,QSA]
-
-# 8. News Routing (Cybersecurity news feed)
-RewriteRule ^news/?$ app/news.php [L,QSA]
-RewriteRule ^news/_list\.php$ app/news/_list.php [L,QSA]
-RewriteRule ^news/categories$ src/api/news/categories.php [L,QSA]
-
-# News API endpoints
-RewriteRule ^api/news/list\.php$ src/api/news/list.php [L,QSA]
-RewriteRule ^api/news/categories\.php$ src/api/news/categories.php [L,QSA]
-RewriteRule ^api/news/fetch\.php$ src/api/news/fetch.php [L,QSA]
-RewriteRule ^api/news/delete\.php$ src/api/news/delete.php [L,QSA]
-RewriteRule ^api/news/get\.php$ src/api/news/get.php [L,QSA]
-RewriteRule ^api/admin/news_fetch_logs\.php$ src/api/admin/news_fetch_logs.php [L,QSA]
-RewriteRule ^api/admin/clear_sessions\.php$ src/api/admin/clear_sessions.php [L,QSA]
-
-# Network Interfaces
-RewriteRule ^network/interfaces/?$ app/network/interfaces.php [L,QSA]
-
-# MySQL
-RewriteRule ^services/mysql$ app/services/mysql/dashboard.php [L,QSA]
-RewriteRule ^services/mysql/database$ app/services/mysql/database.php [L,QSA]
-
-# MariaDB
-RewriteRule ^services/mariadb$ app/services/mariadb/dashboard.php [L,QSA]
-RewriteRule ^services/mariadb/database$ app/services/mariadb/database.php [L,QSA]
-
-# PostgreSQL
-RewriteRule ^services/postgresql$ app/services/postgresql/dashboard.php [L,QSA]
-RewriteRule ^services/postgresql/database$ app/services/postgresql/database.php [L,QSA]
-
-# MongoDB
-RewriteRule ^services/mongodb$ app/services/mongodb/dashboard.php [L,QSA]
-RewriteRule ^services/mongodb/database$ app/services/mongodb/database.php [L,QSA]
-
-# RabbitMQ
-RewriteRule ^services/rabbitmq$ app/services/rabbitmq/dashboard.php [L,QSA]
-RewriteRule ^services/rabbitmq/vhost$ app/services/rabbitmq/vhost.php [L,QSA]
-
-# Redis
-RewriteRule ^services/redis$ app/services/redis/dashboard.php [L,QSA]
-
-# 3. Quiz Module Routing (AI Powered)
-RewriteRule ^quiz/v/([a-f0-9]+)/?$ app/quiz/v.php?hash=$1 [L,QSA]
-RewriteRule ^quiz/generate/?$ app/quiz/generate.php [L,QSA]
-RewriteRule ^quiz/([a-zA-Z0-9-]+)/(Recent|trending|completed|leaderboard)/([a-zA-Z0-9-]+)/?$ app/quiz/start.php?parent=$1&tab=$2&topic_id=$3 [L,QSA]
-RewriteRule ^quiz/([a-zA-Z0-9-]+)/(Recent|trending|completed|leaderboard)/?$ app/quiz/quiz_view.php?id=$1&tab=$2 [L,QSA]
-RewriteRule ^quiz/([a-zA-Z0-9-]+)/?$ app/quiz/quiz_view.php?id=$1 [L,QSA]
-RewriteRule ^quiz$ app/quiz/quiz_hub.php [L,QSA]
-
-# 7. Learn AI Routing
-RewriteRule ^learn$ app/learnAI/dashboard.php [L,QSA]
-RewriteRule ^learn/lesson/([^/]+)$ app/learnAI/course_view.php?id=$1 [L,QSA]
-RewriteRule ^learn/lesson/([^/]+)/map$ app/learnAI/course_view.php?id=$1&view=map [L,QSA]
-RewriteRule ^learn/lesson/([^/]+)/chapter/([^/]+)$ app/learnAI/course_view.php?id=$1&chapter_id=$2 [L,QSA]
-
-# 8. System User Files Routing (Avatar & Private)
-RewriteRule ^system/user/(avatar|private)/([a-zA-Z0-9_-]+)/(.+)$ src/api/system/user_files.php?type=$1&user_id=$2&filename=$3 [L,QSA]
-
-# 9. Network Interfaces Routing
-RewriteRule ^network/interfaces/?$ app/network/interfaces.php [L,QSA]
-
-# 10. Instances Routing
-RewriteRule ^instances$ instances/templates [L,QSA]
-RewriteRule ^instances/templates$ app/instances/dashboard.php [L,QSA]
-RewriteRule ^instances/trash$ app/instances/dashboard.php [L,QSA]
-RewriteRule ^instances/([^/]+)/([^/]+)$ app/instances/manage.php?slug=$1&tab=$2 [L,QSA]
-RewriteRule ^instances/([^/]+)$ app/instances/manage.php?slug=$1 [L,QSA]
-
-# ------------------------------------------------------------------
 # Roadmaps Routing (before catch-all user profile)
-# ------------------------------------------------------------------
 RewriteRule ^roadmaps$ app/roadmaps/dashboard.php [L,QSA]
 RewriteRule ^roadmaps/new/?$ app/roadmaps/new.php [L,QSA]
 RewriteRule ^roadmaps/([a-z0-9-]+)/?$ app/roadmaps/roadmap_view.php?slug=$1 [L,QSA]
@@ -210,39 +192,16 @@ RewriteRule ^clans/?$    app/coming-soon.php?module=clans    [L,QSA]
 RewriteRule ^lucky/?$    app/coming-soon.php?module=lucky    [L,QSA]
 RewriteRule ^discussion(/.*)?$ app/coming-soon.php?module=discussions [L,QSA]
 
-# Root-level pages — extensionless URLs (e.g. /about → about.php)
+# ----------------------------------------------------------------------
+# 7. Root-level pages — extensionless URLs (e.g. /about → about.php)
+# ----------------------------------------------------------------------
 RewriteCond %{ENV:REDIRECT_STATUS} ^$
 RewriteCond %{REQUEST_URI} !\.php$
 RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI}.php -f
 RewriteRule ^([^/]+)$ $1.php [L,QSA]
 
-# 5. USER PROFILE ROUTING
+# ----------------------------------------------------------------------
+# 8. User Profile Routing (catch-all — must stay at the end)
+# ----------------------------------------------------------------------
 RewriteCond %{DOCUMENT_ROOT}/app/profile.php -f
 RewriteRule ^([a-zA-Z0-9_.-]+)$ app/profile.php?username=$1 [L,QSA]
-
-# 6. API ROUTING (front-controller — all /api/ requests go through api.php)
-RewriteRule ^api/([^/]+)/?$ api.php?request=$1 [L,QSA,NC]
-RewriteRule ^api/([^/]+)/(.+)$ api.php?request=$2&namespace=$1 [L,QSA,NC]
-
-
-# 1. Existing Lab Tabs (Dashboard, Domains, Prefs)
-RewriteRule ^labs/(dashboard|domains|preferences|activity)/([a-f0-9]{32})$ app/labs/$1.php [L,QSA]
-
-# ------------------------------------------------------------------
-# Challenge Routing — Pattern: /challenges/{tab}/{hash-or-slug}
-# ------------------------------------------------------------------
-
-# Redirect /labs/challenges/... to /challenges/... (Compatibility)
-RewriteRule ^labs/(challenges|leaderboard|dashboard|achievements)/([a-zA-Z0-9_-]+)$ challenges/$1/$2 [R=301,L]
-
-# Challenge Tabs
-# Pattern: /challenges/{tab}/{hash}
-RewriteRule ^challenges/(dashboard|challenges|leaderboard|achievements)/([a-f0-9]{32})$ app/challenges/$1.php [L,QSA]
-
-# Pattern: /challenges/{tab}/{slug}
-RewriteRule ^challenges/(dashboard|challenges|leaderboard|achievements)/([a-zA-Z0-9_-]+)$ app/challenges/$1.php [L,QSA]
-
-# Global Leaderboard Fallback
-RewriteRule ^leaderboard/([a-f0-9]{32})$        app/challenges/leaderboard.php [L,QSA]
-RewriteRule ^leaderboard/([a-zA-Z0-9_-]+)$      app/challenges/leaderboard.php [L,QSA]
-
