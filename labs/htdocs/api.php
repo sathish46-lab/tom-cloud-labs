@@ -11,7 +11,7 @@
  */
 
 require_once __DIR__ . '/src/load.php';
-require_once __DIR__ . '/src/lib/core/REST.class.php';
+require_once __DIR__ . '/src/lib/core/API.class.php';
 
 $api = new API();
 try {
