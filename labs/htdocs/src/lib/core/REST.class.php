@@ -107,12 +107,12 @@ class REST {
     }
 
     public function processApi() {
+        $fp = fopen('/tmp/rest_debug.log', 'a');
+        fwrite($fp, "ENTERED: REQUEST_URI=" . ($_SERVER['REQUEST_URI'] ?? 'NOT SET') . "\n");
+        fclose($fp);
         $request = strtolower(trim($_REQUEST['request'] ?? ''));
-        if ($request === '') {
-            $this->response($this->json(['error' => 'missing_request']), 400);
-        }
-
         $func = basename($request);
+        error_log("DEBUG processApi: request='$request', func='$func', namespace=" . (isset($_GET['namespace']) ? $_GET['namespace'] : 'NOT_SET'));
 
         if (!isset($_GET['namespace'])) {
             // No namespace — look for a method on this class
@@ -132,11 +132,13 @@ class REST {
             }
 
             include $file;
+            error_log("DEBUG processApi: AFTER include, file=$file, function_exists(" . $func . ")=" . (function_exists($func) ? 'true' : 'false'));
 
             // Dynamically call the endpoint function if it exists (new-style).
             // If the file is a legacy standalone script that calls api_json()
             // directly, just let it run — it will send its own response.
             if (function_exists($func)) {
+                error_log("DEBUG processApi: CALLING $func(\$this)");
                 $func($this);
             } // else: standalone script already sent its own response via api_json()
         }
