@@ -181,7 +181,7 @@ class API extends REST {
     /**
      * Encode array into JSON.
      */
-    private function json($data) {
+    public function json($data) {
         if (is_array($data)) {
             return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         }
