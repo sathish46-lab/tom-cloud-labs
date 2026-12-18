@@ -30,7 +30,7 @@ class API extends REST {
             $this->response($this->json(['error' => 'missing_request']), 400);
         }
 
-        $func = basename($request);
+        $func = preg_replace('/\.php$/i', '', basename($request));
 
         // No namespace — look for a method on this API class
         if (!isset($_GET['namespace'])) {
@@ -49,8 +49,8 @@ class API extends REST {
             $this->response($this->json(['error' => 'invalid_namespace']), 400);
         }
 
-        // Validate endpoint function name: only alphanumeric, underscore
-        if (!preg_match('/^[a-zA-Z0-9_]+$/', $func)) {
+        // Validate endpoint function name: alphanumeric, underscore, hyphen
+        if (!preg_match('/^[a-zA-Z0-9_-]+$/', $func)) {
             $this->response($this->json(['error' => 'invalid_endpoint']), 400);
         }
 

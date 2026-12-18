@@ -137,7 +137,7 @@ class REST {
             // If the file is a legacy standalone script that calls api_json()
             // directly, just let it run — it will send its own response.
             if (function_exists($func)) {
-                $this->$func();
+                $func($this);
             } // else: standalone script already sent its own response via api_json()
         }
     }
