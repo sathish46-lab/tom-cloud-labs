@@ -1,17 +1,7 @@
 <?php
-/**
- * API endpoint: auth/resend_verification
- * Called via: /api/auth/resend_verification → api.php?request=resend_verification&namespace=auth
- *
- * This file defines a function named after the endpoint. The REST front controller
- * includes this file and calls the function dynamically.
- */
-
 require_once __DIR__ . '/../../../src/load.php';
 
-function resend_verification() {
-    global $api;
-
+function resend_verification($api) {
     if (!$api->paramsExists(['email'])) {
         $api->response($api->json(['status' => 'error', 'error' => 'Invalid email address.']), 400);
     }
@@ -36,6 +26,5 @@ function resend_verification() {
         \Auth\Mailer::sendVerification($email, $user['username'] ?? $email, $token);
     }
 
-    // Always respond generically — never reveal whether an email exists or is verified.
     $api->response($api->json(['status' => 'success', 'message' => 'If an unverified account exists for this email, a verification link has been sent.']), 200);
 }
