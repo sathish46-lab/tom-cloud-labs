@@ -25,33 +25,34 @@ class API extends REST {
      * and must define a function named after the endpoint.
      */
     public function processApi() {
-        $request = strtolower(trim($_REQUEST['request'] ?? ''));
+        $request = strtolower(trim($_GET['request'] ?? ''));
         if ($request === '') {
             $this->response($this->json(['error' => 'missing_request']), 400);
         }
 
         $func = preg_replace('/\.php$/i', '', basename($request));
 
-        // No namespace — look for a method on this API class
+        // No namespace — no public endpoints allowed at top level
         if (!isset($_GET['namespace'])) {
-            if (method_exists($this, $func)) {
-                $this->$func();
-            } else {
-                $this->response($this->json(['error' => 'method_not_found']), 404);
-            }
+            $this->response($this->json(['error' => 'method_not_found']), 404);
             return;
         }
 
         $namespace = $_GET['namespace'];
 
-        // Validate namespace: only alphanumeric, underscore, hyphen, dot
-        if (!preg_match('/^[a-zA-Z0-9_.-]+$/', $namespace)) {
+        // Validate namespace: only alphanumeric, underscore, hyphen (no dots)
+        if (!preg_match('/^[a-zA-Z0-9_-]+$/', $namespace)) {
             $this->response($this->json(['error' => 'invalid_namespace']), 400);
         }
 
-        // Validate endpoint function name: alphanumeric, underscore, hyphen
+        // Validate endpoint name: alphanumeric, underscore, hyphen
         if (!preg_match('/^[a-zA-Z0-9_-]+$/', $func)) {
             $this->response($this->json(['error' => 'invalid_endpoint']), 400);
+        }
+
+        // Reject debug_ prefixed endpoints
+        if (str_starts_with($func, 'debug_')) {
+            $this->response($this->json(['error' => 'method_not_found']), 404);
         }
 
         // Build path relative to this class file:
@@ -63,9 +64,9 @@ class API extends REST {
         // the resolved file is under src/api/
         $realDir = @realpath($dir);
         $realFile = @realpath($file);
-        $expectedDir = @realpath(__DIR__ . '/../../api');
+        $expectedDir = realpath(__DIR__ . '/../../api');
 
-        if ($realDir === false || $realFile === false || strpos($realFile, $expectedDir) !== 0) {
+        if ($realDir === false || $realFile === false || strpos($realFile, $expectedDir . DIRECTORY_SEPARATOR) !== 0) {
             $this->response($this->json(['error' => 'method_not_found']), 404);
         }
 
@@ -76,10 +77,14 @@ class API extends REST {
         include $file;
 
         if (function_exists($func)) {
-            $this->$func();
-        } else {
-            $this->response($this->json(['error' => 'endpoint_not_callable']), 404);
-        }
+            // Map hyphenated endpoint names to function names (e.g. release-ip → release_ip)
+            $callable = str_replace('-', '_', $func);
+            if (function_exists($callable)) {
+                $callable($this);
+            } else {
+                $this->response($this->json(['error' => 'endpoint_not_callable']), 404);
+            }
+        } // else: standalone script already sent its own response via api_json()
     }
 
     public function isAuthenticated() {
@@ -138,44 +143,6 @@ class API extends REST {
         $this->response($this->json($error), 404);
     }
 
-    /************* API SPACE START *************/
-
-    private function test() {
-        $data = $this->json(getallheaders());
-        $this->response($data, 200);
-    }
-
-    private function gen_hash() {
-        $st = microtime(true);
-        if (isset($this->_request['pass'])) {
-            $cost = (int)($this->_request['cost']);
-            $options = ['cost' => $cost];
-            $hash = password_hash($this->_request['pass'], PASSWORD_BCRYPT, $options);
-            $data = [
-                'hash' => $hash,
-                'info' => password_get_info($hash),
-                'val' => $this->_request['pass'],
-                'verified' => password_verify($this->_request['pass'], $hash),
-                'time_in_ms' => microtime(true) - $st,
-            ];
-            $data = $this->json($data);
-            $this->response($data, 200);
-        }
-    }
-
-    private function verify_hash() {
-        if (isset($this->_request['pass']) && isset($this->_request['hash'])) {
-            $hash = $this->_request['hash'];
-            $data = [
-                'hash' => $hash,
-                'info' => password_get_info($hash),
-                'val' => $this->_request['pass'],
-                'verified' => password_verify($this->_request['pass'], $hash),
-            ];
-            $data = $this->json($data);
-            $this->response($data, 200);
-        }
-    }
     /************* API SPACE END *************/
 
     /**

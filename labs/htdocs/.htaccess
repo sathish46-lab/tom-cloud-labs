@@ -55,8 +55,8 @@ RewriteRule ^ - [L]
 #    Anything under src/api/{namespace}/{endpoint}.php is reachable here,
 #    including /api/labs/lab_data.
 # ----------------------------------------------------------------------
-RewriteRule ^api/([^/]+)/?$        api.php?%{QUERY_STRING}&request=$1 [L,NC]
-RewriteRule ^api/([^/]+)/([^/]+)/?$ api.php?%{QUERY_STRING}&namespace=$1&request=$2 [L,NC]
+RewriteRule ^api/([^/]+)/?$       api.php?%{QUERY_STRING}&request=$1 [L,NC]
+RewriteRule ^api/([^/]+)/(.+?)/?$ api.php?%{QUERY_STRING}&namespace=$1&request=$2 [L,NC]
 
 # ----------------------------------------------------------------------
 # 4. AUTO PAGE ROUTING

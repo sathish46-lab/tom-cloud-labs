@@ -1,0 +1,4 @@
+GET /api/auth/resend_verification?namespace=admin 40[0-9]
+GET /api/account/settings?namespace=admin&request=x 40[13]
+GET /api/vpn/release-ip 40[0-9]
+GET /api/labs/debug_anything 404

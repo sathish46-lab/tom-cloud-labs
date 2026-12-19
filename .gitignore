@@ -18,6 +18,7 @@
 !/.prettierrc.json
 !/.php-cs-fixer.dist.php
 !/php-cs-fixer.phar
+!/tests/
 !/session.json
 !/Dockerfile
 !/docker-compose.yml
