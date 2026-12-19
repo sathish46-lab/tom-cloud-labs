@@ -26,22 +26,32 @@ if (empty($refs)) {
 
 $actor = (string)($admin->getEmail() ?? '');
 $results = [];
+$totalModified = 0;
+$failedRefs  = [];
 foreach ($refs as $ref) {
-    $ok = errors_set_status($ref, $status, $actor);
-    $results[] = [
-        'ref'  => strtoupper($ref),
-        'state'=> $status,
-        'ok'   => $ok,
-    ];
+    $modified = (int)errors_set_status($ref, $status, $actor);
+    if ($modified > 0) {
+        $totalModified += $modified;
+        $results[] = [
+            'ref'       => strtoupper($ref),
+            'state'     => $status,
+            'modified'  => $modified,
+            'ok'        => true,
+        ];
+    } else {
+        $failedRefs[] = strtoupper($ref);
+        $results[] = [
+            'ref'  => strtoupper($ref),
+            'state'=> $status,
+            'ok'   => false,
+        ];
+    }
 }
 
-$updated = array_filter($results, fn($r) => $r['ok'] === true);
-$failed  = array_filter($results, fn($r) => $r['ok'] === false);
-
 api_json([
-    'status'  => empty($failed) ? 'success' : 'partial',
-    'error'   => empty($failed) ? '' : count($failed) . ' reference(s) not found.',
-    'updated' => count($updated),
-    'failed'  => count($failed),
+    'status'  => empty($failedRefs) ? 'success' : 'partial',
+    'error'   => empty($failedRefs) ? '' : count($failedRefs) . ' reference(s) not found.',
+    'updated' => $totalModified,
+    'failed'  => count($failedRefs),
     'results' => $results,
 ], 200);

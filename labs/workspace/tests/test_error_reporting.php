@@ -173,6 +173,37 @@ test("event is open again", ($db->error_events->findOne(['ref' => $ref1])['statu
 test("unknown status is rejected", !errors_set_status($ref1, 'wibble', 'boss@example.com'));
 test("unknown reference is rejected", !errors_set_status('ERR-NOPE0', 'open', 'boss@example.com'));
 
+// ── updateMany: one ref can own many documents ──
+$dupRefs = [];
+for ($i = 0; $i < 5; $i++) {
+    $dupRefs[] = errors_report([
+        'context'    => 'quiz.generate',
+        'message'    => 'Duplicate ref test message',
+        'user_email' => $email,
+    ]);
+}
+$refs = array_merge($refs, $dupRefs);
+test("5 duplicate-ref events created",
+    $db->error_events->countDocuments(['ref' => $dupRefs[0]]) === 5);
+test("updateMany moves ALL documents with the same ref",
+    errors_set_status($dupRefs[0], 'acknowledged', 'boss@example.com') === 5);
+test("all 5 duplicates are acknowledged",
+    $db->error_events->countDocuments([
+        'ref'    => $dupRefs[0],
+        'status' => 'acknowledged',
+    ]) === 5);
+test("none remain open for that ref",
+    $db->error_events->countDocuments([
+        'ref'    => $dupRefs[0],
+        'status' => 'open',
+    ]) === 0);
+// Re-open them all
+test("updateMany re-opens ALL documents with the same ref",
+    errors_set_status($dupRefs[0], 'open', 'boss@example.com') === 5);
+test("all 5 duplicates are open again",
+    $db->error_events->countDocuments(['ref' => $dupRefs[0], 'status' => 'open']) === 5);
+
+// ── API bulk update via HTTP ──
 test("filter defaults to the open queue", errors_filter(['status' => 'open']) === ['status' => 'open']);
 test("filter drops an unknown status", errors_filter(['status' => 'nonsense']) === []);
 $ctxFilter = errors_filter(['context' => 'quiz.generate', 'user' => $email]);

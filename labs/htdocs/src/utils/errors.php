@@ -425,13 +425,15 @@ function errors_today_start(): int
     return $ts->getTimestamp();
 }
 
-/** Move an event through the review flow. Admin-only; callers enforce auth. */
-function errors_set_status(string $ref, string $status, string $actor = ''): bool
+/** Move all events sharing a ref through the review flow. Admin-only; callers enforce auth.
+ * @return int number of documents actually modified (0 when ref not found)
+ */
+function errors_set_status(string $ref, string $status, string $actor = ''): int
 {
     $ref = strtoupper(trim($ref));
-    if ($ref === '' || !isset(error_statuses()[$status])) return false;
+    if ($ref === '' || !isset(error_statuses()[$status])) return 0;
     try {
-        $res = DatabaseConnection::getDefaultDatabase()->error_events->updateOne(
+        $res = DatabaseConnection::getDefaultDatabase()->error_events->updateMany(
             ['ref' => $ref],
             ['$set' => [
                 'status'     => $status,
@@ -440,9 +442,9 @@ function errors_set_status(string $ref, string $status, string $actor = ''): boo
                 'handled_by' => $status === 'open' ? '' : $actor,
             ]]
         );
-        return $res->getMatchedCount() > 0;
+        return (int)$res->getModifiedCount();
     } catch (Throwable $e) {
         error_log('errors_set_status: ' . $e->getMessage());
-        return false;
+        return 0;
     }
 }
