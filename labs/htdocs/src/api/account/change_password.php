@@ -15,8 +15,8 @@ if (empty($currentPassword) || empty($newPassword)) {
 api_json(['status' => 'error', 'error' => 'Current and new password are required.'], 400);
 }
 
-if (strlen($newPassword) < 8) {
-api_json(['status' => 'error', 'error' => 'New password must be at least 8 characters.'], 400);
+if (($pwError = validate_password_strength($newPassword)) !== null) {
+    api_json(['status' => 'error', 'error' => $pwError], 400);
 }
 
 try {
