@@ -14,6 +14,7 @@ if (defined('LABS_LOAD_BOOTSTRAPPED')) {
 define('LABS_LOAD_BOOTSTRAPPED', true);
 
 require_once __DIR__ . '/utils/config.php';
+require_once __DIR__ . '/utils/common.php';
 
 // 1. Start session first (without using any classes yet)
 if (session_status() === PHP_SESSION_NONE) {
