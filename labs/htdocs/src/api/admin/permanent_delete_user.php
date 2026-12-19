@@ -12,6 +12,10 @@ require_once __DIR__ . '/../../utils/user_delete.php';
 $admin = AuthMiddleware::requireAdmin();
 AuthMiddleware::requireCsrf();
 
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    api_json(['status' => 'error', 'error' => 'Method not allowed'], 405);
+}
+
 $snapshotId = trim($_POST['id'] ?? '');
 $confirm    = trim($_POST['confirm'] ?? '');
 
@@ -25,7 +29,15 @@ if (!$snap) {
     api_json(['status' => 'error', 'error' => 'Snapshot not found'], 400);
 }
 
+if ((string)($snap['status'] ?? '') !== 'deleted') {
+    api_json(['status' => 'error', 'error' => 'Snapshot is not in deleted state'], 409);
+}
+
 $email = (string)($snap['email'] ?? '');
+if ($email !== '' && $email === (string)($admin->getEmail() ?? '')) {
+    api_json(['status' => 'error', 'error' => 'Cannot permanently delete your own snapshot'], 409);
+}
+
 if (!hash_equals('PERMANENT DELETE ' . $email, $confirm)) {
     api_json(['status' => 'error', 'error' => 'Type exactly: PERMANENT DELETE ' . $email], 400);
 }
@@ -34,11 +46,33 @@ if (!hash_equals('PERMANENT DELETE ' . $email, $confirm)) {
 $files = $snap['snapshot']['files'] ?? [];
 $files = is_array($files) ? $files : (array)$files;
 $backupPath = $files['backup_path'] ?? '';
-if ($backupPath !== '' && is_dir($backupPath)) {
-    try {
-        @shell_exec('rm -rf ' . escapeshellarg($backupPath) . ' 2>/dev/null');
-    } catch (Throwable $e) {
-        error_log('permanent_delete_user home cleanup: ' . $e->getMessage());
+$backupBase = user_delete_home_backup_root();
+$isOk = false;
+if ($backupPath !== '') {
+    $real = realpath($backupPath);
+    $isOk = $real !== false
+        && is_dir($real)
+        && str_starts_with($real, $backupBase . DIRECTORY_SEPARATOR);
+    if ($isOk) {
+        $it = new RecursiveDirectoryIterator($real, RecursiveDirectoryIterator::SKIP_DOTS);
+        $rit = new RecursiveIteratorIterator($it, RecursiveIteratorIterator::CHILD_FIRST, RecursiveIteratorIterator::CATCH_GET_CHILD);
+        foreach ($rit as $path) {
+            $path->isDir() ? @rmdir($path->getPathname()) : @unlink($path->getPathname());
+        }
+        @rmdir($real);
+    } else {
+        error_log('permanent_delete_user home cleanup rejected path: ' . $backupPath);
+        try {
+            AuditLog::log('permanent_delete_user', 'user', $email, [
+                'snapshot_id' => $snapshotId,
+                'home_removed' => false,
+                'home_rejected' => true,
+                'home_path' => $backupPath,
+            ], (string)($admin->getUserId() ?? ''));
+        } catch (Throwable $e) {
+            error_log('permanent_delete_user audit: ' . $e->getMessage());
+        }
+        api_json(['status' => 'error', 'error' => 'Backup path failed safety check'], 409);
     }
 }
 
@@ -55,7 +89,7 @@ try {
 try {
     AuditLog::log('permanent_delete_user', 'user', $email, [
         'snapshot_id' => $snapshotId,
-        'home_removed' => $backupPath !== '',
+        'home_removed' => $backupPath !== '' && $isOk,
     ], (string)($admin->getUserId() ?? ''));
 } catch (Throwable $e) {
     error_log('permanent_delete_user audit: ' . $e->getMessage());
