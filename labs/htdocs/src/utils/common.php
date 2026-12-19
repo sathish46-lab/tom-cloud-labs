@@ -111,3 +111,17 @@ if (!function_exists('api_error')) {
         api_json(array_merge(['status' => 'error', 'error' => $message], $extra), $status);
     }
 }
+
+if (!function_exists('is_https_request')) {
+    /**
+     * Detect whether the original browser connection was HTTPS, even when
+     * terminated by a reverse proxy / load balancer (Cloudflare, etc.).
+     * Mirrors the detection used for the session Secure flag in load.php.
+     */
+    function is_https_request(): bool {
+        return (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on')
+            || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
+            || (isset($_SERVER['REQUEST_SCHEME']) && $_SERVER['REQUEST_SCHEME'] === 'https')
+            || (isset($_SERVER['HTTP_CF_CONNECTING_IP']));
+    }
+}

@@ -35,10 +35,7 @@ if (session_status() === PHP_SESSION_NONE) {
     // Behind Cloudflare Flexible SSL, Apache receives HTTP from Cloudflare
     // but the browser connected via HTTPS. Detect Cloudflare via
     // CF-Connecting-IP header to treat the request as HTTPS.
-    $isHttps = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ||
-               (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') ||
-               (isset($_SERVER['REQUEST_SCHEME']) && $_SERVER['REQUEST_SCHEME'] === 'https') ||
-               (isset($_SERVER['HTTP_CF_CONNECTING_IP']));
+    $isHttps = is_https_request();
     ini_set('session.cookie_secure', $isHttps ? '1' : '0');
     ini_set('session.cookie_samesite', 'Lax');
 

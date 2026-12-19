@@ -75,7 +75,7 @@ public function getAuthUrl($metadata) {
     chmod($cacheFile, 0600);
 
     // Store in persistent cookies (for redundancy)
-    $isSecure = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on');
+    $isSecure = \is_https_request();
     setcookie('oauth_state', $actualState, [
         'expires'  => time() + 600, // 10 minute expiry
         'path'     => '/',
