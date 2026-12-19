@@ -244,6 +244,20 @@ summary::marker { content: ''; }
         </div>
     </div>
 
+    <!-- ============================ Bulk actions ============================ -->
+    <div class="tx-card blur p-3 mb-4 d-flex align-items-center gap-2 flex-wrap" id="errBulkBar">
+        <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 err-bulk-act" data-status="acknowledged">
+            <i class='bx bx-error-circle me-1'></i>Mark all open as acknowledged
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 err-bulk-act" data-status="resolved">
+            <i class='bx bx-check me-1'></i>Mark all open as resolved
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 err-bulk-act" data-status="open">
+            <i class='bx bx-revision me-1'></i>Re-open all resolved
+        </button>
+        <span class="ms-auto small text-body-secondary" id="errBulkMsg"></span>
+    </div>
+
     <!-- =============================== Table =============================== -->
     <div class="tx-card blur overflow-hidden mb-3">
         <div class="table-responsive">
@@ -561,12 +575,12 @@ summary::marker { content: ''; }
                 const res = await fetch('/api/admin/update_error', {
                     method: 'POST',
                     headers: { 'X-CSRF-Token': CSRF, 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: new URLSearchParams({ ref, status })
+                    body: new URLSearchParams({ refs: ref, status })
                 });
                 const data = await res.json();
-                if (data.status === 'success') {
+                if (data.status === 'success' || data.status === 'partial') {
                     notify(ref + ' → ' + status, 'Error updated', 'success');
-                    setTimeout(() => location.reload(), 500);
+                    updateErrorBadge(ref, status);
                 } else {
                     notify(data.error || 'Could not update that error.', 'Error', 'error');
                     btn.disabled = false;
@@ -577,5 +591,97 @@ summary::marker { content: ''; }
             }
         });
     });
+
+    document.querySelectorAll('.err-bulk-act').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const status = btn.dataset.status;
+            const rows   = document.querySelectorAll('table.tx-table tbody tr[data-ref]');
+            const refs   = Array.from(rows).map(r => r.dataset.ref);
+            if (refs.length === 0) {
+                notify('No errors to update.', 'Info', 'info');
+                return;
+            }
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/admin/update_error', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-Token': CSRF, 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({ refs: refs.join(','), status })
+                });
+                const data = await res.json();
+                if (data.status === 'success' || data.status === 'partial') {
+                    notify(data.updated + ' error(s) → ' + status, 'Bulk update', 'success');
+                    refs.forEach(ref => updateErrorBadge(ref, status));
+                } else {
+                    notify(data.error || 'Bulk update failed.', 'Error', 'error');
+                    btn.disabled = false;
+                }
+            } catch (e) {
+                notify('Network error — try again.', 'Error', 'error');
+                btn.disabled = false;
+            }
+        });
+    });
+
+    function updateErrorBadge(ref, newStatus) {
+        const row = document.querySelector('table.tx-table tbody tr[data-ref="' + ref + '"]');
+        if (!row) return;
+        const badge = row.querySelector('.err-act')?.closest('td')?.previousElementSibling
+            ? row.querySelector('td .badge.rounded-pill.text-bg-' + (newStatus === 'open' ? 'danger' : newStatus === 'acknowledged' ? 'warning' : 'success'))
+            : null;
+        const statusTd = row.querySelector('td:nth-child(7)');
+        if (!statusTd) return;
+        const labelMap = { open: 'Open', acknowledged: 'Acknowledged', resolved: 'Resolved' };
+        const colorMap = { open: 'danger', acknowledged: 'warning', resolved: 'success' };
+        statusTd.innerHTML = '<span class="badge rounded-pill text-bg-' + colorMap[newStatus] + '">'
+            + (labelMap[newStatus] || newStatus) + '</span>';
+        // Swap the action button in that row
+        const actBtn = row.querySelector('.err-act[data-ref="' + ref + '"]');
+        if (actBtn) {
+            if (newStatus === 'acknowledged') {
+                actBtn.dataset.status = 'resolved';
+                actBtn.innerHTML = '<i class=\'bx bx-check me-1\'></i>Resolve';
+                actBtn.className = 'btn btn-sm btn-outline-success rounded-pill px-2 me-1 err-act';
+            } else if (newStatus === 'resolved') {
+                actBtn.dataset.status = 'open';
+                actBtn.innerHTML = '<i class=\'bx bx-revision me-1\'></i>Re-open';
+                actBtn.className = 'btn btn-sm btn-outline-secondary rounded-pill px-2 me-1 err-act';
+            } else {
+                actBtn.dataset.status = 'acknowledged';
+                actBtn.innerHTML = '<i class=\'bx bx-error-circle me-1\'></i>Acknowledge';
+                actBtn.className = 'btn btn-sm btn-outline-warning rounded-pill px-2 me-1 err-act';
+            }
+            // Re-bind click listener (clone to remove old listeners)
+            const newBtn = actBtn.cloneNode(true);
+            actBtn.parentNode.replaceChild(newBtn, actBtn);
+            bindErrorAct(newBtn);
+        }
+    }
+
+    function bindErrorAct(btn) {
+        btn.addEventListener('click', async () => {
+            const ref    = btn.dataset.ref;
+            const status = btn.dataset.status;
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/admin/update_error', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-Token': CSRF, 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({ refs: ref, status })
+                });
+                const data = await res.json();
+                if (data.status === 'success' || data.status === 'partial') {
+                    notify(ref + ' → ' + status, 'Error updated', 'success');
+                    updateErrorBadge(ref, status);
+                } else {
+                    notify(data.error || 'Could not update that error.', 'Error', 'error');
+                    btn.disabled = false;
+                }
+            } catch (e) {
+                notify('Network error — try again.', 'Error', 'error');
+                btn.disabled = false;
+            }
+        });
+    }
 })();
 </script>

@@ -421,6 +421,43 @@ $json = json_decode($resp['body'], true);
 test("Normal user cannot move the queue", in_array($resp['status'], [401, 403, 302], true)
     || ($json['status'] ?? '') === 'error', 'status=' . $resp['status'] . ' body=' . $resp['body']);
 
+// ── Bulk update ──
+$bulkRefs = [];
+foreach (['exception.api', 'quiz.job_status', 'learnAI.ask'] as $ctx) {
+    $bulkRefs[] = errors_report([
+        'context'    => $ctx,
+        'message'    => 'Bulk test failure for ' . $ctx,
+        'user_email' => $email,
+    ]);
+}
+$bulkResp = $act(['refs' => implode(',', $bulkRefs), 'status' => 'acknowledged'], $httpAdmin['cookie'], $httpAdmin['csrf']);
+$bulkJson = json_decode($bulkResp['body'], true);
+test("Bulk acknowledge accepts multiple refs",
+    ($bulkJson['status'] ?? '') === 'success' && ($bulkJson['updated'] ?? 0) === 3,
+    $bulkResp['body']);
+foreach ($bulkRefs as $br) {
+    $refs[] = $br;
+    test("Bulk updated event is acknowledged",
+        ($db->error_events->findOne(['ref' => $br])['status'] ?? '') === 'acknowledged');
+}
+// Re-open all three via bulk
+$reopenResp = $act(['refs' => implode(',', $bulkRefs), 'status' => 'open'], $httpAdmin['cookie'], $httpAdmin['csrf']);
+$reopenJson = json_decode($reopenResp['body'], true);
+test("Bulk re-open returns success",
+    ($reopenJson['status'] ?? '') === 'success' && ($reopenJson['updated'] ?? 0) === 3,
+    $reopenResp['body']);
+foreach ($bulkRefs as $br) {
+    test("Bulk re-opened event is open again",
+        ($db->error_events->findOne(['ref' => $br])['status'] ?? '') === 'open');
+}
+// Bulk update with one unknown ref should be partial
+$mixedResp = $act(['refs' => implode(',', array_merge($bulkRefs, ['ERR-NOPE0'])), 'status' => 'resolved'], $httpAdmin['cookie'], $httpAdmin['csrf']);
+$mixedJson = json_decode($mixedResp['body'], true);
+test("Bulk partial update reports failures",
+    ($mixedJson['status'] ?? '') === 'partial' && ($mixedJson['updated'] ?? 0) === 3 && ($mixedJson['failed'] ?? 0) === 1,
+    $mixedResp['body']);
+
+
 $resp = http_request('GET', '/admin', ['cookie' => $httpAdmin['cookie']]);
 test("Admin dashboard warns about open errors", strpos($resp['body'], 'awaiting review') !== false,
     'status=' . $resp['status']);
