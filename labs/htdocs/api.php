@@ -8,7 +8,7 @@ error_log("DEBUG api.php: REQUEST_URI=" . ($_SERVER['REQUEST_URI'] ?? 'NOT SET')
 global $api;
 $api = new API();
 
-$request = strtolower(trim($_REQUEST['request'] ?? ''));
+$request = strtolower(trim($_GET['request'] ?? ''));
 if ($request === '') {
     http_response_code(400);
     header("Content-Type: application/json");
