@@ -23,9 +23,16 @@ if (!function_exists('post_str')) {
 if (!function_exists('safe_redirect_target')) {
     function safe_redirect_target($raw, string $default = '/home'): string {
         if (!is_string($raw) || $raw === '' || strlen($raw) > 512) return $default;
-        if ($raw[0] !== '/' || str_starts_with($raw, '//')) return $default;
-        if (str_contains($raw, '\\') || preg_match('/[\x00-\x1F\x7F]/', $raw)) return $default;
-        return $raw;
+    if ($raw[0] !== '/' || str_starts_with($raw, '//')) return $default;
+    if (str_contains($raw, '\\') || preg_match('/[\x00-\x1F\x7F]/', $raw)) return $default;
+
+    // Reject URL-encoded variants that decode to an unsafe target.
+    $decoded = rawurldecode($raw);
+    if ($decoded === '' || $decoded[0] !== '/' || str_starts_with($decoded, '//')
+        || str_contains($decoded, '\\') || preg_match('/[\x00-\x1F\x7F]/', $decoded)) {
+        return $default;
+    }
+    return $raw;
     }
 }
 
