@@ -1901,12 +1901,6 @@ function wire() {
     let storedGuestId = null;
     try { storedGuestId = localStorage.getItem("tom-chat-guest-id"); } catch (e) {}
     if (storedGuestId) {
-      fetch("/api/chat/merge_guest", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: csrfHeaders(),
-        body: JSON.stringify({ guest_id: storedGuestId }),
-      }).catch(() => {}); // non-fatal; unread may over-count slightly
       try { localStorage.removeItem("tom-chat-guest-id"); } catch (e) {}
     }
     connectSocket();
