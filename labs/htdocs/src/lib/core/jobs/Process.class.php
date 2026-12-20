@@ -9,7 +9,7 @@ class Process {
     private $tmp;
     private $nohup = true;
 
-    public function __construct($cmd = false, $nohup = true, $tempfile) {
+    public function __construct($tempfile, $cmd = false, $nohup = true) {
         $this->nohup = $nohup;
         if ($cmd !== false) {
             $this->command = $cmd;

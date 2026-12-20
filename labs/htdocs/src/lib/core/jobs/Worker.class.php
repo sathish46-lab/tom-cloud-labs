@@ -39,7 +39,7 @@ class Worker {
             $cmd = $phpPath . ' "' . $this->worker . '" ' . $this->arg1 . ' ' . $this->arg2;
 
             $tempFile = $this->name . "_" . time() . ".log";
-            return new Process($cmd, true, $tempFile);
+            return new Process($tempFile, $cmd, true);
         }
         return false;
     }

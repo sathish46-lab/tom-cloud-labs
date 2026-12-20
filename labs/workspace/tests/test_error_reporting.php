@@ -173,6 +173,37 @@ test("event is open again", ($db->error_events->findOne(['ref' => $ref1])['statu
 test("unknown status is rejected", !errors_set_status($ref1, 'wibble', 'boss@example.com'));
 test("unknown reference is rejected", !errors_set_status('ERR-NOPE0', 'open', 'boss@example.com'));
 
+// ── updateMany: one ref can own many documents ──
+$dupRefs = [];
+for ($i = 0; $i < 5; $i++) {
+    $dupRefs[] = errors_report([
+        'context'    => 'quiz.generate',
+        'message'    => 'Duplicate ref test message',
+        'user_email' => $email,
+    ]);
+}
+$refs = array_merge($refs, $dupRefs);
+test("5 duplicate-ref events created",
+    $db->error_events->countDocuments(['ref' => $dupRefs[0]]) === 5);
+test("updateMany moves ALL documents with the same ref",
+    errors_set_status($dupRefs[0], 'acknowledged', 'boss@example.com') === 5);
+test("all 5 duplicates are acknowledged",
+    $db->error_events->countDocuments([
+        'ref'    => $dupRefs[0],
+        'status' => 'acknowledged',
+    ]) === 5);
+test("none remain open for that ref",
+    $db->error_events->countDocuments([
+        'ref'    => $dupRefs[0],
+        'status' => 'open',
+    ]) === 0);
+// Re-open them all
+test("updateMany re-opens ALL documents with the same ref",
+    errors_set_status($dupRefs[0], 'open', 'boss@example.com') === 5);
+test("all 5 duplicates are open again",
+    $db->error_events->countDocuments(['ref' => $dupRefs[0], 'status' => 'open']) === 5);
+
+// ── API bulk update via HTTP ──
 test("filter defaults to the open queue", errors_filter(['status' => 'open']) === ['status' => 'open']);
 test("filter drops an unknown status", errors_filter(['status' => 'nonsense']) === []);
 $ctxFilter = errors_filter(['context' => 'quiz.generate', 'user' => $email]);
@@ -420,6 +451,43 @@ $resp = $act(['ref' => $ref1, 'status' => 'resolved'], $httpUser['cookie'], $htt
 $json = json_decode($resp['body'], true);
 test("Normal user cannot move the queue", in_array($resp['status'], [401, 403, 302], true)
     || ($json['status'] ?? '') === 'error', 'status=' . $resp['status'] . ' body=' . $resp['body']);
+
+// ── Bulk update ──
+$bulkRefs = [];
+foreach (['exception.api', 'quiz.job_status', 'learnAI.ask'] as $ctx) {
+    $bulkRefs[] = errors_report([
+        'context'    => $ctx,
+        'message'    => 'Bulk test failure for ' . $ctx,
+        'user_email' => $email,
+    ]);
+}
+$bulkResp = $act(['refs' => implode(',', $bulkRefs), 'status' => 'acknowledged'], $httpAdmin['cookie'], $httpAdmin['csrf']);
+$bulkJson = json_decode($bulkResp['body'], true);
+test("Bulk acknowledge accepts multiple refs",
+    ($bulkJson['status'] ?? '') === 'success' && ($bulkJson['updated'] ?? 0) === 3,
+    $bulkResp['body']);
+foreach ($bulkRefs as $br) {
+    $refs[] = $br;
+    test("Bulk updated event is acknowledged",
+        ($db->error_events->findOne(['ref' => $br])['status'] ?? '') === 'acknowledged');
+}
+// Re-open all three via bulk
+$reopenResp = $act(['refs' => implode(',', $bulkRefs), 'status' => 'open'], $httpAdmin['cookie'], $httpAdmin['csrf']);
+$reopenJson = json_decode($reopenResp['body'], true);
+test("Bulk re-open returns success",
+    ($reopenJson['status'] ?? '') === 'success' && ($reopenJson['updated'] ?? 0) === 3,
+    $reopenResp['body']);
+foreach ($bulkRefs as $br) {
+    test("Bulk re-opened event is open again",
+        ($db->error_events->findOne(['ref' => $br])['status'] ?? '') === 'open');
+}
+// Bulk update with one unknown ref should be partial
+$mixedResp = $act(['refs' => implode(',', array_merge($bulkRefs, ['ERR-NOPE0'])), 'status' => 'resolved'], $httpAdmin['cookie'], $httpAdmin['csrf']);
+$mixedJson = json_decode($mixedResp['body'], true);
+test("Bulk partial update reports failures",
+    ($mixedJson['status'] ?? '') === 'partial' && ($mixedJson['updated'] ?? 0) === 3 && ($mixedJson['failed'] ?? 0) === 1,
+    $mixedResp['body']);
+
 
 $resp = http_request('GET', '/admin', ['cookie' => $httpAdmin['cookie']]);
 test("Admin dashboard warns about open errors", strpos($resp['body'], 'awaiting review') !== false,

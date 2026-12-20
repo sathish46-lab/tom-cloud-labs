@@ -233,15 +233,26 @@ $udKv = static function (string $label, $value) use ($udEsc): void {
                             </td>
                             <td><?= $udStatusBadge($rStatus) ?></td>
                             <td class="text-end text-nowrap">
-                                <a href="/admin/deleted-users/<?= $udEsc($rid) ?>" class="btn btn-sm btn-outline-primary rounded-pill">
-                                    <i class='bx bx-show me-1'></i>View
-                                </a>
-                                <?php if ($rStatus !== 'restored'): ?>
-                                    <button type="button" class="btn btn-sm btn-outline-warning rounded-pill"
-                                            data-ud-restore="<?= $udEsc($rid) ?>" data-email="<?= $udEsc($rEmail) ?>">
-                                        <i class='bx bx-undo me-1'></i>Return Back
+                                <div class="dropdown d-inline-block">
+                                    <button class="btn btn-sm btn-outline-secondary rounded-circle dropdown-toggle" data-coreui-toggle="dropdown" aria-expanded="false">
+                                        <i class='bx bx-dots-vertical-rounded'></i>
                                     </button>
-                                <?php endif; ?>
+                                    <div class="dropdown-menu dropdown-menu-end">
+                                        <a class="dropdown-item" href="/admin/deleted-users/<?= $udEsc($rid) ?>">
+                                            <i class='bx bx-show me-2 text-primary'></i>View
+                                        </a>
+                                        <?php if ($rStatus !== 'restored'): ?>
+                                            <button class="dropdown-item ud-action-restore" type="button"
+                                                    data-ud-restore="<?= $udEsc($rid) ?>" data-email="<?= $udEsc($rEmail) ?>">
+                                                <i class='bx bx-undo me-2 text-warning'></i>Return Back
+                                            </button>
+                                        <?php endif; ?>
+                                        <button class="dropdown-item ud-action-permanent-delete text-danger" type="button"
+                                                data-ud-permanent-delete="<?= $udEsc($rid) ?>" data-email="<?= $udEsc($rEmail) ?>">
+                                            <i class='bx bx-trash me-2 text-danger'></i>Permanent Delete
+                                        </button>
+                                    </div>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -579,5 +590,79 @@ $udTable('Other stored data', $udOther, ['collection' => 'Collection', 'document
         }
         this.disabled = false;
     });
+
+    let pendingDeleteId = null;
+
+    document.querySelectorAll('[data-ud-permanent-delete]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            pendingDeleteId = btn.getAttribute('data-ud-permanent-delete');
+            const email = btn.getAttribute('data-email') || '';
+            const modalEl = document.getElementById('udPermanentDeleteModal');
+            document.getElementById('udPermanentDeleteEmail').value = email;
+            document.getElementById('udPermanentDeletePhrase').textContent = 'PERMANENT DELETE ' + email;
+            document.getElementById('udPermanentDeleteConfirm').value = '';
+            new coreui.Modal(modalEl).show();
+        });
+    });
+
+    document.getElementById('udPermanentDeleteGo')?.addEventListener('click', async function () {
+        const expected = 'PERMANENT DELETE ' + (document.getElementById('udPermanentDeleteEmail').value || '');
+        const typed = document.getElementById('udPermanentDeleteConfirm').value.trim();
+        if (typed !== expected) {
+            notify('Type exactly: ' + expected, 'Confirmation required', 'warning');
+            return;
+        }
+        if (!pendingDeleteId) return;
+        this.disabled = true;
+        try {
+            const res = await post('/api/admin/permanent_delete_user', { id: pendingDeleteId, confirm: typed });
+            if (res.status === 'success') {
+                notify(res.message || 'Account permanently deleted', 'Permanent Delete complete');
+                coreui.Modal.getInstance(document.getElementById('udPermanentDeleteModal'))?.hide();
+                setTimeout(() => location.reload(), 900);
+            } else {
+                notify(res.error || 'Permanent delete failed', 'Error', 'error');
+            }
+        } catch (e) {
+            notify('Network error', 'Error', 'error');
+        }
+        this.disabled = false;
+    });
 })();
 </script>
+
+<!-- ====================== Permanent Delete modal ====================== -->
+<div class="modal fade" id="udPermanentDeleteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 blur shadow-lg">
+            <div class="modal-header border-bottom border-body-secondary border-opacity-10">
+                <h5 class="modal-title fw-bold text-danger"><i class='bx bx-trash me-2 text-danger'></i>Permanent Delete</h5>
+                <button type="button" class="btn-close" data-coreui-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger border-0 rounded-3 small mb-3 py-2">
+                    This permanently removes the account snapshot. It <strong>cannot be restored</strong> —
+                    documents, labs, instances and the home folder backup will be deleted forever.
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small text-body-secondary mb-1">Account</label>
+                    <input type="text" class="form-control bg-transparent border-secondary border-opacity-25"
+                           id="udPermanentDeleteEmail" disabled>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small text-body-secondary mb-1" for="udPermanentDeleteConfirm">
+                        Type <code id="udPermanentDeletePhrase"></code> to confirm
+                    </label>
+                    <input type="text" id="udPermanentDeleteConfirm"
+                           class="form-control bg-transparent border-secondary border-opacity-25"
+                           placeholder="PERMANENT DELETE someone@example.com" autocomplete="off">
+                </div>
+                <div class="form-text">Written to the audit log with your admin identity.</div>
+            </div>
+            <div class="modal-footer border-top border-body-secondary border-opacity-10">
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" data-coreui-dismiss="modal">Cancel</button>
+                <button type="button" id="udPermanentDeleteGo" class="btn btn-sm btn-danger fw-semibold rounded-pill px-3">Permanent Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
