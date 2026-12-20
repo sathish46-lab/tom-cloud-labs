@@ -175,6 +175,53 @@
         });
     }
 
+    const portalDropdowns = new WeakMap();
+    const portalRecords = new Set();
+
+    document.addEventListener('show.coreui.dropdown', function (event) {
+        const toggle = event.target;
+        if (!(toggle instanceof Element)) return;
+        const wrap = toggle.closest('.dropdown');
+        const menu = wrap ? wrap.querySelector('.dropdown-menu') : null;
+        if (!menu || !menu.closest('.table-responsive') || portalDropdowns.has(toggle)) return;
+        const record = {
+            toggle: toggle,
+            menu: menu,
+            parent: menu.parentNode,
+            next: menu.nextSibling
+        };
+        portalDropdowns.set(toggle, record);
+        portalRecords.add(record);
+        menu.setAttribute('data-dropdown-portal', 'true');
+        menu.style.visibility = 'hidden';
+        menu.style.display = 'block';
+        document.body.appendChild(menu);
+        requestAnimationFrame(function () {
+            if (!menu.isConnected) return;
+            menu.style.visibility = '';
+            menu.style.display = '';
+        });
+    });
+
+    document.addEventListener('hidden.coreui.dropdown', function (event) {
+        const toggle = event.target;
+        if (!(toggle instanceof Element)) return;
+        const record = portalDropdowns.get(toggle);
+        if (!record) return;
+        portalDropdowns.delete(toggle);
+        portalRecords.delete(record);
+        record.menu.removeAttribute('data-dropdown-portal');
+        record.parent.insertBefore(record.menu, record.next);
+    });
+
+    document.addEventListener('htmx:afterSettle', function () {
+        portalRecords.forEach(function (record) {
+            if (record.toggle.isConnected) return;
+            portalRecords.delete(record);
+            if (record.menu.isConnected) record.menu.remove();
+        });
+    });
+
     // =========================================================================
     // 6. Global Master Initialization Bridge (Fires on DOMContentLoaded + HTMX Swaps)
     // =========================================================================

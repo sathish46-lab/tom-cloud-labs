@@ -105,7 +105,7 @@ $udTable = function (
             <?php if (!$docs): ?>
                 <div class="text-body-secondary small"><?= $udEsc($emptyText) ?></div>
             <?php else: ?>
-                <div class="table-responsive" style="max-height:320px; overflow:auto;">
+                <div class="table-responsive hide-scrollbar" style="max-height:320px; overflow:auto;">
                     <table class="table table-sm table-hover align-middle mb-0 small">
                         <thead class="table-light position-sticky top-0">
                             <tr>
@@ -187,17 +187,17 @@ $udKv = static function (string $label, $value) use ($udEsc): void {
     </div>
 </div>
 
-<div class="container-fluid px-4 pb-4">
+<div class="container-fluid px-4 pb-4 ud-list-page">
 
-<div class="card border-0 rounded-4 blur shadow-sm">
+<div class="card border-0 rounded-4 blur shadow-sm ud-list-card">
     <div class="card-body">
         <?php if (!$records): ?>
-            <div class="text-center text-body-secondary py-5">
+            <div class="text-center text-body-secondary py-5 ud-list-empty">
                 <i class='bx bx-archive display-6 d-block mb-2'></i>
                 No deleted users yet.
             </div>
         <?php else: ?>
-            <div class="table-responsive">
+            <div class="table-responsive hide-scrollbar">
                 <table class="table table-hover align-middle mb-0 small">
                     <thead>
                         <tr>
@@ -234,7 +234,7 @@ $udKv = static function (string $label, $value) use ($udEsc): void {
                             <td><?= $udStatusBadge($rStatus) ?></td>
                             <td class="text-end text-nowrap">
                                 <div class="dropdown d-inline-block">
-                                    <button class="btn btn-sm btn-outline-secondary rounded-circle dropdown-toggle" data-coreui-toggle="dropdown" aria-expanded="false">
+                                    <button class="btn btn-sm p-0 border-0 bg-transparent text-body-secondary shadow-none" data-coreui-toggle="dropdown" aria-expanded="false" aria-label="Actions">
                                         <i class='bx bx-dots-vertical-rounded'></i>
                                     </button>
                                     <div class="dropdown-menu dropdown-menu-end">

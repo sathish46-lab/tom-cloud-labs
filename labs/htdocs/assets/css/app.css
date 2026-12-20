@@ -15439,6 +15439,10 @@ body {
 /*════════════════════════════════════════════
   4.  THEME & BACKGROUND SELECTOR CARDS
   ════════════════════════════════════════════*/
+.dropdown-menu[data-dropdown-portal] {
+  transition: none !important;
+}
+
 /* The invisible wrapper that holds both cards */
 .theme-mega-container {
   align-items: flex-start;
@@ -30286,6 +30290,55 @@ html[data-coreui-theme=light] .league_badge {
   padding: 4px;
   margin: 2px;
   cursor: pointer;
+}
+
+.wrapper:has(.ud-list-page) {
+  height: 100dvh;
+  min-height: 0 !important;
+  overflow: hidden;
+}
+.wrapper:has(.ud-list-page) > .body {
+  min-height: 0;
+}
+.wrapper:has(.ud-list-page) > .body > .banner {
+  flex: 0 0 auto;
+}
+
+.ud-list-page {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ud-list-page .ud-list-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.ud-list-page .ud-list-card > .card-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ud-list-page .ud-list-card .ud-list-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.ud-list-page .ud-list-card .table-responsive {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.ud-list-page .ud-list-card thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
 .lb-hero {

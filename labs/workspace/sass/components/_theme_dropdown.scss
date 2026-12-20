@@ -2,6 +2,10 @@
   4.  THEME & BACKGROUND SELECTOR CARDS
   ════════════════════════════════════════════*/
 
+.dropdown-menu[data-dropdown-portal] {
+    transition: none !important;
+}
+
 /* The invisible wrapper that holds both cards */
 .theme-mega-container {
     align-items: flex-start;
